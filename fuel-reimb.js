@@ -895,20 +895,57 @@
     const { data: rd, error } = await sb.from('fr_readings').select('*').gte('day', f.cycle).lte('day', end).limit(50000);
     if (error) { main.innerHTML = `<div class="fr-card fr-empty">${notReady(error) ? 'Please run <b>migration_70.sql</b> first.' : h(em(error))}</div>`; return; }
     const by = {}; (rd || []).forEach(r => { by[r.person_id + '|' + r.day] = r; });
+    // v122: weekly day off from the Roster (riders on the roster only); read-only, and nothing breaks if it can't be read
+    const offBy = {};
+    try {
+      const pids = people.map(p => p.profile_id).filter(Boolean);
+      for (let i = 0; i < pids.length; i += 300) {
+        const { data: ro } = await sb.from('roster_entries').select('rider_id, day_off, status').in('rider_id', pids.slice(i, i + 300));
+        (ro || []).forEach(e => { if (e.status === 'removed' || !e.day_off) return; offBy[e.rider_id] = String(e.day_off).split(/[,;/]+/).map(x => x.trim().toLowerCase().slice(0, 3)).filter(Boolean); });
+      }
+    } catch (_e) {}
+    const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const isOff = (p, d) => { const o = offBy[p.profile_id]; return !!(o && o.includes(WD[new Date(d + 'T12:00:00').getDay()])); };
+    if (!document.getElementById('frd-css')) {
+      const st = document.createElement('style'); st.id = 'frd-css';
+      st.textContent = `.frd{border-collapse:separate;border-spacing:0}
+        .frd th.frd-d,.frd td.frd-c{min-width:44px;width:44px;max-width:44px;text-align:center;padding:6px 2px;border-left:1px solid #e3e7f2;cursor:pointer;font-variant-numeric:tabular-nums}
+        .frd th.frd-d{line-height:1.15} .frd th.frd-d small{display:block;font-size:10px;font-weight:600;opacity:.65;text-transform:none}
+        .frd th.frd-d.today{background:#1E2A6E;color:#fff;border-radius:8px 8px 0 0} .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #1E2A6E}
+        .frd td.frd-c.miss{background:#fdeceb;color:#c0392b} .frd td.frd-c.half{background:#fff3df;color:#9a5b00} .frd td.frd-c.chk{background:#fff3df;color:#9a5b00;font-weight:700}
+        .frd td.frd-c.ok{background:#eef7f1;color:#14532d;font-weight:600} .frd td.frd-c.off{background:#e6e9f2;color:#6a7397;font-size:11px;font-weight:700;letter-spacing:.3px}
+        .frd td.frd-c.offrd{background:#e6e9f2;color:#14532d;font-weight:600}
+        .frd td.frd-c:hover{filter:brightness(.95)}
+        .frd-key{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 10px;font-size:12.5px} .frd-key span{display:inline-flex;align-items:center;gap:6px} .frd-key i{display:inline-block;width:22px;height:16px;border-radius:4px;border:1px solid rgba(0,0,0,.08)}
+        .frd-key .ok{background:#eef7f1}.frd-key .miss{background:#fdeceb}.frd-key .half{background:#fff3df}.frd-key .off{background:#e6e9f2}.frd-key .today{background:#1E2A6E}
+        html.fh-dark .frd-key .ok{background:rgba(52,210,123,.30)}html.fh-dark .frd-key .miss{background:rgba(229,72,77,.40)}html.fh-dark .frd-key .half{background:rgba(224,178,59,.40)}html.fh-dark .frd-key .off{background:#0b1030}html.fh-dark .frd-key .today{background:#E0B23B}
+        html.fh-dark .frd th.frd-d,html.fh-dark .frd td.frd-c{border-left-color:#2a3470}
+        html.fh-dark .frd th.frd-d.today{background:#E0B23B;color:#151C3F} html.fh-dark .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #E0B23B}
+        html.fh-dark .frd td.frd-c.miss{background:rgba(229,72,77,.20);color:#ffb3b3} html.fh-dark .frd td.frd-c.half,html.fh-dark .frd td.frd-c.chk{background:rgba(224,178,59,.20);color:#ffd88a}
+        html.fh-dark .frd td.frd-c.ok{background:rgba(52,210,123,.14);color:#a8f0c6} html.fh-dark .frd td.frd-c.off{background:#070b22;color:#6f79a8} html.fh-dark .frd td.frd-c.offrd{background:#070b22;color:#a8f0c6}
+        html.fh-dark .frd td.frd-c:hover{filter:brightness(1.25)}
+        html.fh-dark .frd-key i{border-color:rgba(255,255,255,.12)}`;
+      document.head.appendChild(st);
+    }
     const checks = (rd || []).filter(r => r.status === 'check');
     const pById = {}; people.forEach(p => { pById[p.id] = p; });
     const canEnter = (p) => S || (A.can_enter && (A.regions || []).includes(p.region_id) && (!(A.groups || []).length || A.groups.includes(p.group_id)));
     const canReview = S || A.can_review;
     const shown = days.filter(d => d <= today);
     const cell = (p, d) => {
-      const r = by[p.id + '|' + d];
-      if (!r || r.opening == null) return `<td class="fr-n" data-cell="${h(p.id)}|${d}" style="background:#fdeceb;cursor:pointer" title="missing">·</td>`;
-      if (r.closing == null) return `<td class="fr-n" data-cell="${h(p.id)}|${d}" style="background:#fff3df;cursor:pointer" title="Opening ${num(r.opening)} · no Closing">${r.status === 'check' ? '⚠' : '½'}</td>`;
-      return `<td class="fr-n" data-cell="${h(p.id)}|${d}" style="cursor:pointer;${r.status === 'check' ? 'background:#fff3df' : ''}" title="${num(r.opening)} → ${num(r.closing)}">${r.status === 'check' ? '⚠' : ''}${num(r.closing - r.opening)}</td>`;
+      const r = by[p.id + '|' + d], off = isOff(p, d), tc = d === today ? ' today' : '', dl = fmtDay(d);
+      if (!r || r.opening == null) {
+        if (off) return `<td class="frd-c off${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · day off (Roster)">Off</td>`;
+        if (d === today) return `<td class="frd-c${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · today, nothing yet">–</td>`;
+        return `<td class="frd-c miss${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · missing">✕</td>`;
+      }
+      if (r.closing == null) return `<td class="frd-c ${r.status === 'check' ? 'chk' : 'half'}${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · Opening ${num(r.opening)} · no Closing${off ? ' · day off (Roster)' : ''}">${r.status === 'check' ? '⚠' : '½'}</td>`;
+      return `<td class="frd-c ${r.status === 'check' ? 'chk' : off ? 'offrd' : 'ok'}${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · ${num(r.opening)} → ${num(r.closing)}${off ? ' · worked on day off' : ''}">${r.status === 'check' ? '⚠ ' : ''}${num(r.closing - r.opening)}</td>`;
     };
     const tot = (p) => shown.reduce((t, d) => { const r = by[p.id + '|' + d]; return t + (r && r.opening != null && r.closing != null ? r.closing - r.opening : 0); }, 0);
-    const miss = (p) => shown.filter(d => d < today && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;
-    main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Red = missing, ½ = no Closing, ⚠ = waiting for a check. Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
+    const miss = (p) => shown.filter(d => d < today && !isOff(p, d) && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;   // a day off is not missing
+    main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
+      <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span></div>
       ${checks.length && canReview ? `<div class="fr-card" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th>Problem and reason</th><th></th></tr></thead><tbody>
         ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}</td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
@@ -919,7 +956,7 @@
         <input id="d-q" placeholder="Search name / ID" value="${h(f.q)}">
         <span style="flex:1"></span><button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
       </div>
-      <div class="fr-wrap"><table class="fv-table" style="font-size:12px"><thead><tr><th>Rider</th><th class="fr-n">KM</th><th class="fr-n">Missing</th>${shown.map(d => `<th class="fr-n" style="padding:6px 4px">${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
+      <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th>Rider</th><th class="fr-n">KM</th><th class="fr-n">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
       ${people.map(p => `<tr><td style="white-space:nowrap">${h(p.full_name)}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')} · ${h(nm(FR.d.regions, p.region_id))}</div></td><td class="fr-n"><b>${num(tot(p))}</b></td><td class="fr-n">${miss(p) ? `<span class="fr-pill r">${miss(p)}</span>` : '0'}</td>${shown.map(d => cell(p, d)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + shown.length}" class="fr-empty">No riders with a login in this selection.</td></tr>`}
       </tbody></table></div>
       <p class="fr-hint">People without a login (couriers etc.) are entered monthly on the "Monthly entry" page.</p>`;
