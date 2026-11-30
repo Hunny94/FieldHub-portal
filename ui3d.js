@@ -8,7 +8,8 @@
 //   - buttons are raised and press in, typing boxes are set into the page, big numbers and the page title have depth
 // The sign-in page is not touched (it stays plain and light).
 //
-// Each person can switch it: the "3D" button at the top, or My Profile → Display: 3D look (Auto / On / Off), saved on that device.
+// Each person can switch it: the "3D: …" button at the top (it shows On / Off / Auto with a green or grey dot and opens a small menu),
+// or My Profile → Display: 3D look (Auto / On / Off), saved on that device.
 //   Auto = on, except on weak phones, data saver, or when the phone asks for less motion.
 // TO REMOVE IT FOR EVERYONE: delete this file (ui3d.js) on GitHub. The portal works exactly as before without it.
 (function () {
@@ -74,8 +75,6 @@
     /* the open menu item is raised */
     body.fh3d-on .sidebar :is(.active,.nav-link.active,[aria-current]){box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px -2px rgba(0,0,0,.35)}
     @media (prefers-reduced-motion:reduce){body.fh3d-on #main-content .stat-card .sico{animation:none}}
-    #fh3d-btn{font-weight:700;letter-spacing:.3px;min-width:44px}
-    #fh3d-btn[data-m="off"]{opacity:.6}
   `;
   document.head.appendChild(css);
 
@@ -173,24 +172,75 @@
   // signs in and out are noticed here (a cheap check, no drawing)
   setInterval(() => { try { if (inApp() && enabled()) { if (!active) enter(); } else if (active) leave(); } catch (_e) {} }, 1200);
 
-  // ---------------------------------------------------------------- the 3D button at the top (Auto / On / Off)
+  // ---------------------------------------------------------------- the 3D button at the top: it shows its state in words, and opens a small menu
   const LABEL = { auto: '3D Auto', on: '3D On', off: '3D Off' };
+  // what the button says: the choice, and for Auto whether 3D is actually showing on this device
+  function stateText() {
+    const m = mode();
+    if (m === 'on') return { txt: '3D: On', dot: 'on', tip: '3D look is ON' };
+    if (m === 'off') return { txt: '3D: Off', dot: 'off', tip: '3D look is OFF' };
+    return enabled() ? { txt: '3D: Auto', dot: 'on', tip: '3D look is on Auto, and showing on this device' }
+                     : { txt: '3D: Auto', dot: 'off', tip: '3D look is on Auto, but switched off on this device (weak device, data saver or "reduce motion")' };
+  }
+  function paint() {
+    const b = document.getElementById('fh3d-btn'); if (!b) return;
+    const st = stateText(); b.dataset.m = mode();
+    b.innerHTML = '<i class="fh3d-dot ' + st.dot + '"></i><span>' + st.txt + '</span><i class="fh3d-car">▾</i>';
+    b.title = st.tip + ' — tap to change'; b.setAttribute('aria-label', b.title);
+  }
   function setMode(next) {
     try { localStorage.setItem(KEY, next); } catch (_e) {}
-    const b = document.getElementById('fh3d-btn'); if (b) { b.dataset.m = next; b.title = LABEL[next] + ' — tap to change'; b.setAttribute('aria-label', b.title); }
     document.querySelectorAll('#fh3d-prof input').forEach((x) => { x.checked = x.value === next; });
     leave(); if (next !== 'off') enter();
-    try { toast(next === 'auto' ? '3D look: Auto (off on weak phones)' : next === 'on' ? '3D look: On' : '3D look: Off'); } catch (_e) {}
+    paint(); closeMenu();
+    try { toast(next === 'auto' ? (enabled() ? '3D look: Auto — on for this device' : '3D look: Auto — off on this device') : next === 'on' ? '3D look: On' : '3D look: Off'); } catch (_e) {}
   }
+  function closeMenu() { const m = document.getElementById('fh3d-menu'); if (m) m.remove(); document.removeEventListener('pointerdown', outside, true); }
+  function outside(e) { if (!e.target.closest('#fh3d-menu,#fh3d-btn')) closeMenu(); }
+  function openMenu(b) {
+    if (document.getElementById('fh3d-menu')) { closeMenu(); return; }
+    const m = mode(), r = b.getBoundingClientRect();
+    const it = (v, t, d) => '<button type="button" role="menuitemradio" aria-checked="' + (m === v) + '" data-v="' + v + '"><i class="fh3d-tick">' + (m === v ? '✓' : '') + '</i><span><b>' + t + '</b><small>' + d + '</small></span></button>';
+    const menu = document.createElement('div'); menu.id = 'fh3d-menu'; menu.setAttribute('role', 'menu');
+    menu.innerHTML = '<div class="fh3d-mh">3D look</div>' +
+      it('auto', 'Auto (recommended)', 'On, but switches itself off on weak phones, data saver or "reduce motion". On this device right now: ' + (weakDevice() ? '<b style="display:inline">off</b>' : '<b style="display:inline">on</b>')) +
+      it('on', 'On', 'Always show the 3D look') +
+      it('off', 'Off', 'Plain look, no 3D') +
+      '<div class="fh3d-mf">Saved on this device only. Also on My Profile.</div>';
+    document.body.appendChild(menu);
+    const w = 280, left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+    menu.style.left = left + 'px'; menu.style.top = (r.bottom + 6) + 'px';
+    menu.querySelectorAll('[data-v]').forEach((x) => x.onclick = () => setMode(x.dataset.v));
+    setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  }
+  const bcss = document.createElement('style'); bcss.id = 'fh3d-btn-css';
+  bcss.textContent = `
+    #fh3d-btn{display:inline-flex!important;align-items:center;gap:6px;font-weight:700;white-space:nowrap;min-width:0!important;width:auto!important;padding:0 10px!important}
+    #fh3d-btn .fh3d-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+    #fh3d-btn .fh3d-dot.on{background:#34d27b;box-shadow:0 0 0 3px rgba(52,210,123,.25)}
+    #fh3d-btn .fh3d-dot.off{background:#9aa6c8}
+    #fh3d-btn .fh3d-car{font-style:normal;font-size:10px;opacity:.75}
+    @media (max-width:560px){#fh3d-btn span{font-size:12px}#fh3d-btn .fh3d-car{display:none}}
+    #fh3d-menu{position:fixed;z-index:10050;width:280px;background:#fff;color:#151C3F;border:1px solid #e3e7f2;border-radius:14px;box-shadow:0 18px 40px rgba(20,28,80,.28);padding:6px;font-size:14px}
+    html.fh-dark #fh3d-menu{background:#171e46;color:#e8ecff;border-color:#273066}
+    #fh3d-menu .fh3d-mh{font-weight:700;padding:8px 10px 4px}
+    #fh3d-menu .fh3d-mf{font-size:11.5px;opacity:.65;padding:6px 10px 6px}
+    #fh3d-menu button{all:unset;box-sizing:border-box;display:flex;gap:8px;width:100%;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:flex-start}
+    #fh3d-menu button:hover,#fh3d-menu button:focus-visible{background:rgba(30,42,110,.08)} html.fh-dark #fh3d-menu button:hover{background:rgba(255,255,255,.07)}
+    #fh3d-menu button[aria-checked=true]{background:rgba(30,42,110,.10)} html.fh-dark #fh3d-menu button[aria-checked=true]{background:rgba(224,178,59,.14)}
+    #fh3d-menu .fh3d-tick{font-style:normal;width:16px;flex:0 0 16px;font-weight:700;color:#1E8A5A}
+    #fh3d-menu b{display:block} #fh3d-menu small{display:block;opacity:.7;font-size:12px;line-height:1.35;margin-top:2px}
+  `;
+  document.head.appendChild(bcss);
   function button() {
     if (document.getElementById('fh3d-btn')) return;
     const ref = document.getElementById('ribbon-theme'); if (!ref || !ref.parentNode) return;
-    const b = document.createElement('button'); b.id = 'fh3d-btn'; b.type = 'button'; b.className = ref.className; b.textContent = '3D';
-    const m = mode(); b.dataset.m = m; b.title = LABEL[m] + ' — tap to change'; b.setAttribute('aria-label', b.title);
-    b.onclick = () => setMode({ auto: 'on', on: 'off', off: 'auto' }[mode()]);
-    ref.parentNode.insertBefore(b, ref);
+    const b = document.createElement('button'); b.id = 'fh3d-btn'; b.type = 'button'; b.className = ref.className;
+    b.setAttribute('aria-haspopup', 'menu');
+    b.onclick = (e) => { e.stopPropagation(); openMenu(b); };
+    ref.parentNode.insertBefore(b, ref); paint();
   }
-  setInterval(button, 2000); button();
+  setInterval(() => { button(); }, 2000); button();
 
   // ---------------------------------------------------------------- the same switch on My Profile ("Display" card)
   function profileCard() {
@@ -200,7 +250,7 @@
     const opt = (v, t, d) => '<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer"><input type="radio" name="fh3d-m" value="' + v + '" style="width:auto;margin-top:3px"><span><b>' + t + '</b><br><small style="opacity:.75">' + d + '</small></span></label>';
     c.innerHTML = '<h3 style="margin-top:0">Display: 3D look</h3><p style="margin:0 0 6px;opacity:.8">Raised 3D cards and a 3D floor on every page, in light and dark mode. Saved on this device only.</p>' +
       opt('auto', 'Auto (recommended)', 'On, but off by itself on weak phones, data saver or "reduce motion"') + opt('on', 'On', 'Always on') + opt('off', 'Off', 'Plain look, no 3D') +
-      '<p style="margin:8px 0 0;font-size:12px;opacity:.6">Look version 114' + (window.fhLoader && window.fhLoader.version ? ' · loader ' + window.fhLoader.version : ' · loader not loaded') + '</p>';
+      '<p style="margin:8px 0 0;font-size:12px;opacity:.6">Look version 121' + (window.fhLoader && window.fhLoader.version ? ' · loader ' + window.fhLoader.version : ' · loader not loaded') + '</p>';
     main.insertBefore(c, main.firstElementChild);
     c.querySelectorAll('input').forEach((i) => { i.checked = i.value === mode(); i.onchange = () => setMode(i.value); });
   }
