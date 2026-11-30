@@ -7,7 +7,7 @@
 // =====================================================================================
 (function () {
   'use strict';
-  const FR = { d: null, tab: 'general', pf: { region: '', group: '', status: 'active', q: '' }, df: { cycle: '', region: '', group: '', q: '' }, me: null, acc: null };
+  const FR = { d: null, tab: 'general', pf: { region: '', group: '', status: 'active', q: '' }, df: { cycle: '', region: '', group: '', regions: [], groups: [], q: '' }, me: null, acc: null };
   const h = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s));
   const say = (m) => { try { toast(m); } catch (_e) { alert(m); } };
   const em = (e) => String((e && e.message) || e || 'Something went wrong');
@@ -883,6 +883,54 @@
   // =====================================================================================
   // STAFF: Daily readings (grid per cycle) + "Needs check"
   // =====================================================================================
+  // v123: a drop-down where you can tick all, one or several (regions, groups). Nothing ticked = all.
+  function msel(host, allText, noun, items, chosen, onApply) {
+    if (!document.getElementById('frms-css')) {
+      const st = document.createElement('style'); st.id = 'frms-css';
+      st.textContent = `.frms{position:relative;display:inline-block}
+        .frms>button{display:inline-flex;align-items:center;gap:8px;min-width:170px;justify-content:space-between;padding:9px 12px;border:1px solid #d6daec;border-radius:10px;background:#fff;color:#151C3F;font:inherit;font-size:14px;cursor:pointer}
+        .frms>button b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+        .frms-pop{position:absolute;z-index:60;top:calc(100% + 6px);left:0;width:260px;max-height:340px;display:flex;flex-direction:column;background:#fff;border:1px solid #e3e7f2;border-radius:12px;box-shadow:0 14px 34px rgba(20,28,80,.22);padding:8px}
+        .frms-pop input[type=search]{width:100%;box-sizing:border-box;margin-bottom:6px}
+        .frms-list{overflow:auto;flex:1} .frms-list label{display:flex;gap:8px;align-items:center;padding:6px 6px;border-radius:8px;cursor:pointer;font-size:13.5px} .frms-list label:hover{background:rgba(30,42,110,.06)}
+        .frms-list input{width:auto;margin:0} .frms-all{border-bottom:1px solid #e3e7f2;margin-bottom:4px;font-weight:600}
+        .frms-foot{display:flex;gap:8px;justify-content:flex-end;padding-top:8px;border-top:1px solid #e3e7f2;margin-top:6px}
+        html.fh-dark .frms>button{background:#171e46;color:#e8ecff;border-color:#2a3470} html.fh-dark .frms-pop{background:#171e46;color:#e8ecff;border-color:#2a3470}
+        html.fh-dark .frms-all,html.fh-dark .frms-foot{border-color:#2a3470} html.fh-dark .frms-list label:hover{background:rgba(255,255,255,.06)}`;
+      document.head.appendChild(st);
+    }
+    const list = (items || []).map(x => ({ id: x.id, name: x.name || x.title || String(x.id) })).sort((a, b) => a.name.localeCompare(b.name));
+    const valid = new Set(list.map(x => x.id)); let sel = (chosen || []).filter(id => valid.has(id));
+    const label = () => !sel.length || sel.length === list.length ? allText : sel.length === 1 ? (list.find(x => x.id === sel[0]) || {}).name : sel.length + ' ' + noun;
+    host.className = 'frms';
+    host.innerHTML = `<button type="button" aria-haspopup="true"><b>${h(label())}</b><span aria-hidden="true">▾</span></button>`;
+    const btn = host.querySelector('button');
+    let pop = null;
+    const close = (apply) => {
+      if (!pop) return; pop.remove(); pop = null; document.removeEventListener('pointerdown', outside, true);
+      if (apply) { const same = sel.length === (chosen || []).length && sel.every(x => (chosen || []).includes(x)); if (!same) onApply(sel.length === list.length ? [] : sel.slice()); }
+    };
+    const outside = (e) => { if (!host.contains(e.target)) close(true); };
+    btn.onclick = () => {
+      if (pop) { close(true); return; }
+      pop = document.createElement('div'); pop.className = 'frms-pop';
+      pop.innerHTML = (list.length > 8 ? `<input type="search" placeholder="Search ${h(noun)}…">` : '') +
+        `<div class="frms-list"><label class="frms-all"><input type="checkbox" data-all> All ${h(noun)}</label>` +
+        list.map(x => `<label data-n="${h(x.name.toLowerCase())}"><input type="checkbox" value="${h(x.id)}"${sel.includes(x.id) ? ' checked' : ''}> ${h(x.name)}</label>`).join('') +
+        `</div><div class="frms-foot"><button type="button" class="fv-btn ghost" data-clear>Clear</button><button type="button" class="fv-btn" data-ok>Apply</button></div>`;
+      host.appendChild(pop);
+      const boxes = [...pop.querySelectorAll('input[value]')], all = pop.querySelector('[data-all]');
+      const sync = () => { all.checked = !sel.length || sel.length === list.length; all.indeterminate = false; btn.querySelector('b').textContent = label(); };
+      sync();
+      all.onchange = () => { sel = []; boxes.forEach(b => { b.checked = false; }); sync(); };
+      boxes.forEach(b => b.onchange = () => { sel = boxes.filter(x => x.checked).map(x => x.value); sync(); });
+      const q = pop.querySelector('input[type=search]'); if (q) { q.oninput = () => { const t = q.value.trim().toLowerCase(); pop.querySelectorAll('label[data-n]').forEach(l => { l.style.display = !t || l.dataset.n.includes(t) ? '' : 'none'; }); }; setTimeout(() => q.focus(), 0); }
+      pop.querySelector('[data-clear]').onclick = () => { sel = []; boxes.forEach(b => { b.checked = false; }); sync(); };
+      pop.querySelector('[data-ok]').onclick = () => close(true);
+      setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+    };
+  }
+
   async function pageDaily(main) {
     const S = sup(), A = FR.d.myAccess || {}, f = FR.df, today = pkToday();
     const cur = cycleStart(today), cycles = [cur, cycleStart(addDays(cur, -1)), cycleStart(addDays(cycleStart(addDays(cur, -1)), -1))];
@@ -891,7 +939,7 @@
     main.innerHTML = '<p class="fr-hint">Loading…</p>';
     let people = await fvFetchAll(() => sb.from('fr_people').select('*').eq('status', 'active').not('profile_id', 'is', null).order('full_name').order('id'));
     const myRegions = S ? FR.d.regions : FR.d.regions.filter(r => (A.regions || []).includes(r.id));
-    people = people.filter(p => (!f.region || p.region_id === f.region) && (!f.group || p.group_id === f.group) && (!f.q || (p.full_name + ' ' + (p.employee_id || '')).toLowerCase().includes(f.q.toLowerCase())));
+    people = people.filter(p => (!f.regions.length || f.regions.includes(p.region_id)) && (!f.groups.length || f.groups.includes(p.group_id)) && (!f.q || (p.full_name + ' ' + (p.employee_id || '')).toLowerCase().includes(f.q.toLowerCase())));
     const { data: rd, error } = await sb.from('fr_readings').select('*').gte('day', f.cycle).lte('day', end).limit(50000);
     if (error) { main.innerHTML = `<div class="fr-card fr-empty">${notReady(error) ? 'Please run <b>migration_70.sql</b> first.' : h(em(error))}</div>`; return; }
     const by = {}; (rd || []).forEach(r => { by[r.person_id + '|' + r.day] = r; });
@@ -911,7 +959,9 @@
       st.textContent = `.frd{border-collapse:separate;border-spacing:0}
         .frd th.frd-d,.frd td.frd-c{min-width:44px;width:44px;max-width:44px;text-align:center;padding:6px 2px;border-left:1px solid #e3e7f2;cursor:pointer;font-variant-numeric:tabular-nums}
         .frd th.frd-d{line-height:1.15} .frd th.frd-d small{display:block;font-size:10px;font-weight:600;opacity:.65;text-transform:none}
-        .frd th.frd-d.today{background:#1E2A6E;color:#fff;border-radius:8px 8px 0 0} .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #1E2A6E}
+        .frd thead th.frd-d.today{background:#1E2A6E!important;color:#fff!important;border-radius:8px 8px 0 0;opacity:1!important} .frd th.frd-d.today small{opacity:.9}
+        .frd th.frd-name,.frd td.frd-name{text-align:left!important;white-space:nowrap;min-width:170px}
+        .frd th.frd-num,.frd td.frd-num{text-align:center!important;width:78px;min-width:78px;padding-left:6px;padding-right:6px} .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #1E2A6E}
         .frd td.frd-c.miss{background:#fdeceb;color:#c0392b} .frd td.frd-c.half{background:#fff3df;color:#9a5b00} .frd td.frd-c.chk{background:#fff3df;color:#9a5b00;font-weight:700}
         .frd td.frd-c.ok{background:#eef7f1;color:#14532d;font-weight:600} .frd td.frd-c.off{background:#e6e9f2;color:#6a7397;font-size:11px;font-weight:700;letter-spacing:.3px}
         .frd td.frd-c.offrd{background:#e6e9f2;color:#14532d;font-weight:600}
@@ -920,7 +970,7 @@
         .frd-key .ok{background:#eef7f1}.frd-key .miss{background:#fdeceb}.frd-key .half{background:#fff3df}.frd-key .off{background:#e6e9f2}.frd-key .today{background:#1E2A6E}
         html.fh-dark .frd-key .ok{background:rgba(52,210,123,.30)}html.fh-dark .frd-key .miss{background:rgba(229,72,77,.40)}html.fh-dark .frd-key .half{background:rgba(224,178,59,.40)}html.fh-dark .frd-key .off{background:#0b1030}html.fh-dark .frd-key .today{background:#E0B23B}
         html.fh-dark .frd th.frd-d,html.fh-dark .frd td.frd-c{border-left-color:#2a3470}
-        html.fh-dark .frd th.frd-d.today{background:#E0B23B;color:#151C3F} html.fh-dark .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #E0B23B}
+        html.fh-dark .frd thead th.frd-d.today{background:#E0B23B!important;color:#151C3F!important} html.fh-dark .frd td.frd-c.today{box-shadow:inset 0 0 0 2px #E0B23B}
         html.fh-dark .frd td.frd-c.miss{background:rgba(229,72,77,.20);color:#ffb3b3} html.fh-dark .frd td.frd-c.half,html.fh-dark .frd td.frd-c.chk{background:rgba(224,178,59,.20);color:#ffd88a}
         html.fh-dark .frd td.frd-c.ok{background:rgba(52,210,123,.14);color:#a8f0c6} html.fh-dark .frd td.frd-c.off{background:#070b22;color:#6f79a8} html.fh-dark .frd td.frd-c.offrd{background:#070b22;color:#a8f0c6}
         html.fh-dark .frd td.frd-c:hover{filter:brightness(1.25)}
@@ -951,19 +1001,19 @@
         </tbody></table></div></div>` : ''}
       <div class="fr-tb">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
-        <select id="d-r"><option value="">All my regions</option>${opts(myRegions, f.region)}</select>
-        <select id="d-g"><option value="">All groups</option>${opts(FR.d.groups, f.group)}</select>
+        <span id="d-r"></span>
+        <span id="d-g"></span>
         <input id="d-q" placeholder="Search name / ID" value="${h(f.q)}">
         <span style="flex:1"></span><button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
       </div>
-      <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th>Rider</th><th class="fr-n">KM</th><th class="fr-n">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
-      ${people.map(p => `<tr><td style="white-space:nowrap">${h(p.full_name)}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')} · ${h(nm(FR.d.regions, p.region_id))}</div></td><td class="fr-n"><b>${num(tot(p))}</b></td><td class="fr-n">${miss(p) ? `<span class="fr-pill r">${miss(p)}</span>` : '0'}</td>${shown.map(d => cell(p, d)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + shown.length}" class="fr-empty">No riders with a login in this selection.</td></tr>`}
+      <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th class="frd-name">Rider</th><th class="frd-num">KM</th><th class="frd-num">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
+      ${people.map(p => `<tr><td class="frd-name">${h(p.full_name)}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')} · ${h(nm(FR.d.regions, p.region_id))}</div></td><td class="frd-num"><b>${num(tot(p))}</b></td><td class="frd-num">${miss(p) ? `<span class="fr-pill r">${miss(p)}</span>` : '0'}</td>${shown.map(d => cell(p, d)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + shown.length}" class="fr-empty">No riders with a login in this selection.</td></tr>`}
       </tbody></table></div>
       <p class="fr-hint">People without a login (couriers etc.) are entered monthly on the "Monthly entry" page.</p>`;
     const redraw = () => pageDaily(main);
     main.querySelector('#d-c').onchange = (e) => { f.cycle = e.target.value; redraw(); };
-    main.querySelector('#d-r').onchange = (e) => { f.region = e.target.value; redraw(); };
-    main.querySelector('#d-g').onchange = (e) => { f.group = e.target.value; redraw(); };
+    msel(main.querySelector('#d-r'), 'All my regions', 'regions', myRegions, f.regions, (v) => { f.regions = v; redraw(); });
+    msel(main.querySelector('#d-g'), 'All groups', 'groups', FR.d.groups || [], f.groups, (v) => { f.groups = v; redraw(); });
     let tq; main.querySelector('#d-q').oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { f.q = e.target.value; redraw(); }, 400); };
     main.querySelector('#d-csv').onclick = () => {
       const out = []; people.forEach(p => shown.forEach(d => { const r = by[p.id + '|' + d] || {}; out.push({ Rider: p.full_name, 'Employee ID': p.employee_id || '', Region: nm(FR.d.regions, p.region_id), Group: nm(FR.d.groups, p.group_id), Day: d, Opening: r.opening == null ? '' : r.opening, Closing: r.closing == null ? '' : r.closing, KM: r.opening != null && r.closing != null ? r.closing - r.opening : '', Status: r.status === 'check' ? 'Waiting for check' : (r.opening == null ? 'Missing' : 'OK') }); }));
