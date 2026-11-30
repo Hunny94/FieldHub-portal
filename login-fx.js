@@ -2,7 +2,8 @@
 //   - computer: the navy panel gets a diagonal edge; switching "Sign in" <-> "Create account" sweeps a navy curtain
 //     diagonally across the page, the panel and the form swap sides, and the form fields come in one by one
 //   - phone / app: the same diagonal curtain sweeps over the screen and the form fields come in one by one
-//   - "reduce motion" on the device: a plain quick fade instead
+//   - when the sign-in page opens, the curtain also plays once: it covers the page and pulls back into the navy side
+//   - a gold light runs along the slanted edge every few seconds
 // The sign-in page stays light. TO REMOVE IT: delete this file (login-fx.js) on GitHub; the page works exactly as before.
 (function () {
   'use strict';
@@ -19,7 +20,14 @@
       #auth-screen.fx-swap{flex-direction:row-reverse}
       #auth-screen.fx-swap .auth-left{clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
       #auth-screen.fx-swap .auth-left-inner{transform:translateX(7%)}
+      #auth-screen .fx-edge{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+      #auth-screen .fx-edge line{stroke-width:3;vector-effect:non-scaling-stroke}
+      #auth-screen .fx-edge .base{stroke:rgba(224,178,59,.55)}
+      #auth-screen .fx-edge .run{stroke:#f5c84a;stroke-dasharray:18 100;stroke-dashoffset:118;animation:fxRun 5s ease-in-out infinite;filter:drop-shadow(0 0 4px rgba(245,200,74,.9))}
+      #auth-screen .fx-edge .r{display:none} #auth-screen.fx-swap .fx-edge .l{display:none} #auth-screen.fx-swap .fx-edge .r{display:inline}
     }
+    @media (max-width:860px){#auth-screen .fx-edge{display:none}}
+    @keyframes fxRun{0%{stroke-dashoffset:118}60%,100%{stroke-dashoffset:0}}
   `;
   document.head.appendChild(css);
 
@@ -47,12 +55,8 @@
     if (busy || !scr || scr.offsetParent === null || !document.body.animate || !scr.animate) return orig(showSignup);
     const from = document.getElementById(showSignup ? 'login-form' : 'signup-form');
     const to = document.getElementById(showSignup ? 'signup-form' : 'login-form');
-    if (reduce()) {
-      orig(showSignup);
-      try { to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); } catch (_e) {}
-      return;
-    }
     busy = true;
+    const speed = reduce() ? 0.6 : 1;   // phones/computers set to "reduce motion" get a quicker version
     const cur = document.createElement('div'); cur.id = 'fx-curtain'; cur.setAttribute('aria-hidden', 'true');
     document.body.appendChild(cur);
     let a, b;
@@ -70,7 +74,7 @@
     fieldsOut(from);
     const done = () => { try { cur.remove(); } catch (_e) {} if (from) { try { from.getAnimations().forEach((x) => x.cancel()); } catch (_e) {} } busy = false; };
     let anim;
-    try { anim = cur.animate([{ clipPath: a[0] }, { clipPath: a[1] }], { duration: 460, easing: EASE, fill: 'forwards' }); }
+    try { anim = cur.animate([{ clipPath: a[0] }, { clipPath: a[1] }], { duration: 520 * speed, easing: EASE, fill: 'forwards' }); }
     catch (_e) { done(); return orig(showSignup); }
     const failSafe = setTimeout(() => { if (busy) { orig(showSignup); done(); } }, 2500);
     anim.onfinish = () => {
@@ -80,15 +84,49 @@
       scr.classList.toggle('fx-swap', !!showSignup && wide());
       fieldsIn(to);
       let anim2;
-      try { anim2 = cur.animate([{ clipPath: b[0] }, { clipPath: b[1] }], { duration: 520, easing: EASE, fill: 'forwards' }); } catch (_e) { clearTimeout(failSafe); done(); return; }
+      try { anim2 = cur.animate([{ clipPath: b[0] }, { clipPath: b[1] }], { duration: 600 * speed, easing: EASE, fill: 'forwards' }); } catch (_e) { clearTimeout(failSafe); done(); return; }
       anim2.onfinish = () => { clearTimeout(failSafe); try { cur.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }).onfinish = done; } catch (_e) { done(); } };
     };
   }
 
+  // the gold edge along the slant (computer only)
+  function edge() {
+    const left = document.querySelector('#auth-screen .auth-left');
+    if (!left || left.querySelector('.fx-edge')) return;
+    left.insertAdjacentHTML('beforeend', '<svg class="fx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+      '<line class="base l" x1="99.7" y1="0" x2="81.7" y2="100"/><line class="run l" x1="99.7" y1="0" x2="81.7" y2="100" pathLength="100"/>' +
+      '<line class="base r" x1="18.3" y1="0" x2="0.3" y2="100"/><line class="run r" x1="18.3" y1="0" x2="0.3" y2="100" pathLength="100"/></svg>');
+  }
+  // when the sign-in page appears, the curtain plays once: it covers the page and pulls back into the navy side
+  let introDone = false;
+  function intro() {
+    const scr = document.getElementById('auth-screen');
+    if (introDone || !scr || scr.offsetParent === null || !document.body.animate || busy) return;
+    if (getComputedStyle(scr).display === 'none') return;
+    // wait until the start-up and welcome screens have gone, so the curtain is seen
+    const sp = document.getElementById('fh-splash'), bl = document.getElementById('boot-loading');
+    if ((sp && sp.offsetParent !== null && getComputedStyle(sp).opacity !== '0') || (bl && bl.offsetParent !== null)) return;
+    introDone = true; edge();
+    const cur = document.createElement('div'); cur.id = 'fx-curtain'; cur.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(cur);
+    const swap = scr.classList.contains('fx-swap');
+    const end = wide() ? (swap ? P([[59, 0], [100, 0], [100, 100], [50, 100]]) : P([[0, 0], [50, 0], [41, 100], [0, 100]])) : P([[0, 0], [100, 0], [100, 0], [0, 0]]);
+    const start = wide() ? (swap ? P([[-35, 0], [100, 0], [100, 100], [-15, 100]]) : P([[0, 0], [135, 0], [115, 100], [0, 100]])) : P([[0, 0], [100, 0], [100, 120], [0, 140]]);
+    const form = document.querySelector('#auth-screen .auth-form:not([style*="display: none"]):not([style*="display:none"])');
+    try {
+      const a = cur.animate([{ clipPath: start }, { clipPath: start, offset: 0.25 }, { clipPath: end }], { duration: 1100 * (reduce() ? 0.6 : 1), easing: EASE, fill: 'forwards' });
+      fieldsIn(form);
+      a.onfinish = () => { try { cur.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => cur.remove(); } catch (_e) { cur.remove(); } };
+      setTimeout(() => { try { cur.remove(); } catch (_e) {} }, 3000);
+    } catch (_e) { cur.remove(); }
+  }
+  const introTimer = setInterval(() => { try { intro(); if (introDone) clearInterval(introTimer); } catch (_e) { clearInterval(introTimer); } }, 150);
+  setTimeout(() => clearInterval(introTimer), 20000);
+
   function hook() {
     if (typeof window.toggleAuthForms !== 'function' || window.toggleAuthForms.__fx) return;
     const orig = window.toggleAuthForms;
-    const w = function (showSignup) { try { return run(orig, showSignup); } catch (_e) { busy = false; return orig(showSignup); } };
+    const w = function (showSignup) { try { edge(); return run(orig, showSignup); } catch (_e) { busy = false; return orig(showSignup); } };
     w.__fx = true; window.toggleAuthForms = w;
   }
   hook(); window.addEventListener('load', hook); setTimeout(hook, 0);
