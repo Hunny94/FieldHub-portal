@@ -12794,6 +12794,40 @@ function fhTour(force) {
   } catch (_) {}
 }
 
+// v124: say in plain words what an error message means (for the Health page and its download)
+function fhExplainError(msg, src) {
+  const m = String(msg || '') + ' ' + String(src || '');
+  const K = [
+    [/failed to fetch|networkerror|load failed|network request failed|err_internet|err_network|offline/i, 'Internet problem', 'The connection dropped or was too slow while the page was loading or saving. Usually fixed by trying again with better signal.'],
+    [/jwt|token|refresh_token|session|not authenticated|auth session missing|401/i, 'Sign-in expired', 'The person\'s sign-in had run out, so the portal could not load their data. Signing out and in again fixes it.'],
+    [/permission denied|row-level security|violates row-level|rls|42501|not allowed|403/i, 'Not allowed', 'The person tried to see or change something their role is not allowed to. Check their role/permissions if this keeps happening.'],
+    [/timeout|timed out|aborterror|aborted/i, 'Too slow', 'The server took too long to answer, so the request was stopped. Try again; if it repeats, the internet or server was busy.'],
+    [/quota|storage.*full|exceeded the quota/i, 'Phone storage full', 'The phone or browser has no space left to save data. Clearing space or the app cache fixes it.'],
+    [/geolocation|location|position unavailable|gps/i, 'Location blocked', 'Location was blocked or GPS was off, so a location could not be read.'],
+    [/camera|getusermedia|notallowederror|notreadableerror|media/i, 'Camera blocked', 'The camera could not be opened (permission refused, or another app was using it).'],
+    [/chunk|importing a module|loading css|unexpected token '<'|syntaxerror/i, 'Old copy of the app', 'The device was using an old saved copy of the portal. Closing and reopening the app (or Ctrl+F5) fixes it.'],
+    [/is not defined|referenceerror|is not a function/i, 'Part of the page not loaded', 'A part of the portal had not loaded yet (often an old saved copy or a weak connection). Reloading usually fixes it.'],
+    [/cannot read prop|undefined|null|typeerror/i, 'Missing information', 'The page expected some information that was missing (for example an empty field or a record that was deleted).'],
+    [/resizeobserver/i, 'Harmless', 'A screen-resizing notice from the browser. It can be ignored.'],
+    [/duplicate key|23505|already exists/i, 'Already saved', 'The same item was saved twice (for example a double tap). Nothing is lost.'],
+    [/violates foreign key|23503/i, 'Linked item missing', 'The item it points to (a rider, region, tool…) no longer exists.'],
+    [/^promise:/i, 'Background task failed', 'Something the page was doing in the background failed.']
+  ];
+  for (const [re, kind, plain] of K) if (re.test(m)) return { kind, plain };
+  return { kind: 'Unexpected problem', plain: 'Something unexpected went wrong on this page. If it repeats for many people, send the technical details to IT.' };
+}
+function fhDeviceName(ua) {
+  ua = String(ua || '');
+  if (!ua) return '—';
+  const app = /; wv\)|FieldHub|Capacitor/i.test(ua);
+  if (/Android/i.test(ua)) return app ? 'Android app' : 'Android phone (browser)';
+  if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  if (/Windows/i.test(ua)) return 'Windows PC · ' + br;
+  if (/Mac OS X/i.test(ua)) return 'Mac · ' + br;
+  return br;
+}
+
 const FH_BACKUP_FN = 'clever-action';   // the last part of the backup function's URL (change only if you named it differently)
 async function renderHealthSettings(body) {
   if (!isSuperAdmin()) { body.innerHTML = '<p class="hint">Only the Super Admin can open this.</p>'; return; }
@@ -12801,28 +12835,67 @@ async function renderHealthSettings(body) {
   const since = new Date(Date.now() - 30 * 86400000).toLocaleDateString('en-CA');
   const [us, er, dl] = await Promise.all([
     sb.from('usage_daily').select('day, view, hits').gte('day', since).limit(3000),
-    sb.from('error_logs').select('id, user_id, message, source, page, device, created_at').order('created_at', { ascending: false }).limit(100),
-    sb.from('account_deletion_requests').select('id, user_id, reason, status, created_at, profiles:user_id(full_name, employee_id)').order('created_at', { ascending: false }).limit(50)
+    sb.from('error_logs').select('id, user_id, message, source, page, device, created_at').order('created_at', { ascending: false }).limit(1000),
+    sb.from('account_deletion_requests').select('id, user_id, reason, status, created_at').order('created_at', { ascending: false }).limit(50)
   ]);
+  // v124: names are looked up separately (the request table may point at the sign-in table, so a joined read can fail and showed "No requests")
+  const pids = [...new Set([...(er.data || []), ...(dl.data || [])].map(x => x.user_id).filter(Boolean))];
+  const who = {};
+  for (let i = 0; i < pids.length; i += 200) {
+    try { const { data } = await sb.from('profiles').select('id, full_name, employee_id, role, phone').in('id', pids.slice(i, i + 200)); (data || []).forEach(p => { who[p.id] = p; }); } catch (_e) {}
+  }
+  (dl.data || []).forEach(d => { d.profiles = who[d.user_id] || null; });
   if ([us, er].some(x => x.error && /relation|does not exist|schema/i.test(x.error.message || ''))) { body.innerHTML = '<h3>Health, Backup &amp; Privacy</h3><p class="hint">Not set up yet: run <b>migration_55.sql</b> in Supabase (SQL Editor), then reopen this page.</p>'; return; }
   const usage = us.data || [], errs = er.data || [], dels = dl.data || [];
   const byView = {}; usage.forEach(u => byView[u.view] = (byView[u.view] || 0) + u.hits);
+  const pageName = (v) => NAV_LABEL[v] || (document.querySelector('[data-view="' + v + '"] .nav-label, [data-view="' + v + '"]') || {}).textContent || String(v || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
   const top = Object.entries(byView).sort((a, b) => b[1] - a[1]).slice(0, 12);
   const total = usage.reduce((a, u) => a + u.hits, 0), max = top.length ? top[0][1] : 1;
   const pend = dels.filter(d => d.status === 'pending');
+  const errRows = errs.map(e => { const x = fhExplainError(e.message, e.source), p = who[e.user_id];
+    return Object.assign({}, e, x, { who: p ? p.full_name || '—' : 'Unknown user', whoMeta: p ? [p.employee_id, ROLE_LABEL[p.role] || p.role].filter(Boolean).join(' · ') : String(e.user_id || '').slice(0, 8),
+      pageName: e.page ? String(pageName(e.page)).trim() : 'Sign-in / start-up', dev: fhDeviceName(e.device), when: new Date(e.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) }); });
+  const errSummary = Object.values(errRows.reduce((m, e) => { (m[e.kind] = m[e.kind] || { kind: e.kind, plain: e.plain, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n);
+  if (!document.getElementById('hl-css')) {
+    const st = document.createElement('style'); st.id = 'hl-css';
+    st.textContent = `.hl-vrow{display:grid;grid-template-columns:150px 1fr 150px;align-items:center;gap:12px;margin:6px 0}
+      .hl-vname{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .hl-vbar{height:12px;border-radius:999px;background:#e9ecf6;overflow:hidden} .hl-vbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#1E2A6E,#4a5bc2)}
+      .hl-vnum{white-space:nowrap;font-size:13.5px} .hl-vnum small{opacity:.65;font-size:11.5px}
+      html.fh-dark .hl-vbar{background:#0d1233} html.fh-dark .hl-vbar i{background:linear-gradient(90deg,#E0B23B,#f5d27a)}
+      @media(max-width:600px){.hl-vrow{grid-template-columns:100px 1fr 90px;gap:8px}.hl-vnum small{display:none}}
+      .hl-muted{opacity:.72;font-size:12.5px} .hl-erow details{margin-top:4px} .hl-erow summary{list-style:revert}
+      .hl-esum{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0} .hl-echip{padding:4px 10px;border-radius:999px;background:#fdeceb;color:#8a1f1f;font-size:12.5px}
+      html.fh-dark .hl-echip{background:rgba(229,72,77,.18);color:#ffc2c2}
+      .hl-errs{max-height:520px;overflow:auto} .hl-erow{padding:10px 0;border-top:1px solid var(--border,#e5e7ef)} html.fh-dark .hl-erow{border-color:#2a3470}
+      .hl-etop{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .hl-ewhen{margin-left:auto}
+      .hl-eplain{font-size:13.5px;margin:3px 0} .hl-ekind{display:inline-block;padding:1px 8px;border-radius:999px;background:#fff3df;color:#8a5200;font-size:12px;font-weight:600;margin-right:4px}
+      html.fh-dark .hl-ekind{background:rgba(224,178,59,.2);color:#ffd88a}`;
+    document.head.appendChild(st);
+  }
+  const delErr = dl.error ? '<p class="hint" style="color:#c0392b">Could not read the requests: ' + escapeHtml(dl.error.message || '') + '</p>' : '';
   body.innerHTML = `
     <h3 style="margin-top:0">Health, Backup &amp; Privacy</h3>
     <h4>Weekly backup</h4>
     <p class="hint">Every Sunday 07:00 a ZIP of CSV files (open in Excel) is e-mailed to the Super Admin. You can also send one right now.</p>
     <button class="btn small" id="hl-bk">Send backup now</button> <span class="hint" id="hl-bk-res"></span>
     <h4 style="margin-top:22px">Account deletion requests ${pend.length ? '<span class="badge">' + pend.length + ' pending</span>' : ''}</h4>
-    <div id="hl-del">${dels.length ? dels.map(d => `<div class="card" style="padding:10px;margin-bottom:8px"><b>${escapeHtml((d.profiles && d.profiles.full_name) || '—')}</b> <span class="hint">${escapeHtml((d.profiles && d.profiles.employee_id) || '')} · ${escapeHtml(new Date(d.created_at).toLocaleDateString())} · ${escapeHtml(d.status)}</span>${d.reason ? '<div class="hint">“' + escapeHtml(d.reason) + '”</div>' : ''}${d.status === 'pending' ? `<div style="margin-top:6px;display:flex;gap:6px"><button class="btn small" data-del-ok="${d.id}" data-uid="${d.user_id}">Disable login &amp; mark done</button><button class="btn small outline" data-del-no="${d.id}">Reject</button></div>` : ''}</div>`).join('') : '<p class="hint">No requests.</p>'}</div>
+    ${delErr}<div id="hl-del">${dels.length ? dels.map(d => `<div class="card" style="padding:10px;margin-bottom:8px"><b>${escapeHtml((d.profiles && d.profiles.full_name) || 'Unknown user (' + String(d.user_id || '').slice(0, 8) + ')')}</b> <span class="hint">${escapeHtml((d.profiles && d.profiles.employee_id) || '')} · ${escapeHtml(new Date(d.created_at).toLocaleDateString())} · ${escapeHtml(d.status)}</span>${d.reason ? '<div class="hint">“' + escapeHtml(d.reason) + '”</div>' : ''}${d.status === 'pending' ? `<div style="margin-top:6px;display:flex;gap:6px"><button class="btn small" data-del-ok="${d.id}" data-uid="${d.user_id}">Disable login &amp; mark done</button><button class="btn small outline" data-del-no="${d.id}">Reject</button></div>` : ''}</div>`).join('') : '<p class="hint">No requests.</p>'}</div>
     <p class="hint">Disabling keeps the person’s history (issued tools, requests) for audit. For complete erasure, delete the user in Supabase → Authentication after disabling.</p>
     <h4 style="margin-top:22px">Page visits (last 30 days)</h4>
-    <p class="hint">${total} page views. Counts only: no names or content are stored.</p>
-    ${top.map(([v, c]) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span style="width:130px;font-size:13px">${escapeHtml(NAV_LABEL[v] || v)}</span><div style="flex:1;background:#eef1ff;border-radius:6px;height:14px"><div style="width:${Math.max(3, Math.round(c / max * 100))}%;background:var(--ink,#1E2A6E);height:14px;border-radius:6px"></div></div><span class="hint" style="width:44px;text-align:right">${c}</span></div>`).join('') || '<p class="hint">No visits recorded yet.</p>'}
-    <h4 style="margin-top:22px">Errors (kept 14 days) ${errs.length ? '<button class="btn small outline" id="hl-ec" style="margin-left:8px">Clear</button>' : ''}</h4>
-    <div style="max-height:360px;overflow:auto">${errs.length ? errs.map(e => `<div style="padding:7px 0;border-top:1px solid var(--border,#e5e7ef)"><div class="hint">${escapeHtml(new Date(e.created_at).toLocaleString())} · page: ${escapeHtml(e.page || '—')} · ${escapeHtml(e.source || '')}</div><div style="font-size:13px">${escapeHtml(e.message)}</div><div class="hint" style="font-size:11px">${escapeHtml((e.device || '').slice(0, 90))}</div></div>`).join('') : '<p class="hint">✅ No errors recorded.</p>'}</div>`;
+    <p class="hint">How many times each page was opened in the last 30 days, by everyone together (<b>${total.toLocaleString()}</b> in total). Counts only: no names or content are stored.</p>
+    <div class="hl-visits">${top.map(([v, c]) => `<div class="hl-vrow"><span class="hl-vname">${escapeHtml(String(pageName(v)).trim())}</span><div class="hl-vbar"><i style="width:${Math.max(2, Math.round(c / max * 100))}%"></i></div><span class="hl-vnum"><b>${c.toLocaleString()}</b> <small>visits · ${total ? Math.round(c / total * 100) : 0}%</small></span></div>`).join('') || '<p class="hint">No visits recorded yet.</p>'}</div>
+    <h4 style="margin-top:22px">Errors (kept 14 days) <span class="hl-muted" style="font-weight:400">${errs.length} recorded</span>
+      ${errs.length ? '<button class="btn small outline" id="hl-ecsv" style="margin-left:8px">Download CSV</button> <button class="btn small outline" id="hl-exls">Download Excel</button> <button class="btn small outline" id="hl-ec">Clear</button>' : ''}</h4>
+    ${errs.length ? `<p class="hint">Each error shows who it happened to, on which page and device, and what it means in simple words. The technical text is underneath for IT.</p>
+      <div class="hl-esum">${errSummary.map(g => `<span class="hl-echip" title="${escapeHtml(g.plain)}"><b>${g.n}×</b> ${escapeHtml(g.kind)}</span>`).join('')}</div>
+      <input type="search" id="hl-eq" placeholder="Search name, page or error…" style="margin:8px 0;width:100%;max-width:360px">` : ''}
+    <div class="hl-errs">${errs.length ? errRows.map(e => `<div class="hl-erow" data-q="${escapeHtml((e.who + ' ' + e.pageName + ' ' + e.kind + ' ' + e.message).toLowerCase())}">
+        <div class="hl-etop"><b>${escapeHtml(e.who)}</b> <span class="hl-muted">${escapeHtml(e.whoMeta)}</span><span class="hl-ewhen hl-muted">${escapeHtml(e.when)}</span></div>
+        <div class="hl-eplain"><span class="hl-ekind">${escapeHtml(e.kind)}</span> ${escapeHtml(e.plain)}</div>
+        <div class="hl-muted" style="font-size:12px">Page: <b>${escapeHtml(e.pageName)}</b> · Device: ${escapeHtml(e.dev)}</div>
+        <details><summary class="hl-muted" style="font-size:12px;cursor:pointer">Technical details</summary><div style="font-size:12px;word-break:break-word">${escapeHtml(e.message)}</div><div class="hl-muted" style="font-size:11px">${escapeHtml(e.source || '')} · ${escapeHtml((e.device || '').slice(0, 160))}</div></details>
+      </div>`).join('') : '<p class="hl-muted">✅ No errors recorded.</p>'}</div>`;
   document.getElementById('hl-bk').onclick = async () => {
     const res = document.getElementById('hl-bk-res'), b = document.getElementById('hl-bk'); b.disabled = true; res.textContent = 'Sending…';
     try {
@@ -12843,5 +12916,15 @@ async function renderHealthSettings(body) {
   body.querySelectorAll('[data-del-no]').forEach(b => b.onclick = async () => {
     await sb.from('account_deletion_requests').update({ status: 'rejected', handled_by: state.user.id, handled_at: new Date().toISOString() }).eq('id', b.dataset.delNo); renderSettings();
   });
+  const exportRows = () => errRows.map(e => ({ 'Date & time': new Date(e.created_at).toLocaleString('en-GB'), Name: e.who, 'Employee ID / role': e.whoMeta, Page: e.pageName, 'What happened (simple)': e.kind + ' — ' + e.plain, 'Technical message': e.message, Where: e.source || '', Device: e.dev, 'Device details': e.device || '' }));
+  const ecsv = document.getElementById('hl-ecsv'); if (ecsv) ecsv.onclick = () => downloadCSV('fieldhub-errors-' + new Date().toLocaleDateString('en-CA') + '.csv', toCSV(exportRows()));
+  const exls = document.getElementById('hl-exls'); if (exls) exls.onclick = async () => {
+    try { await ensureXLSX(); const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exportRows()), 'Errors');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(errSummary.map(g => ({ 'Kind of problem': g.kind, Times: g.n, 'In simple words': g.plain }))), 'Summary');
+      await fhSaveXlsx(wb, 'fieldhub-errors-' + new Date().toLocaleDateString('en-CA') + '.xlsx');
+    } catch (e) { toast('Could not make the file: ' + (e.message || e)); }
+  };
+  const eq = document.getElementById('hl-eq'); if (eq) eq.oninput = () => { const t = eq.value.trim().toLowerCase(); body.querySelectorAll('.hl-erow').forEach(r => { r.style.display = !t || r.dataset.q.includes(t) ? '' : 'none'; }); };
   const ec = document.getElementById('hl-ec'); if (ec) ec.onclick = async () => { if (!confirm('Clear all recorded errors?')) return; await sb.from('error_logs').delete().in('id', errs.map(e => e.id)); renderSettings(); };
 }
