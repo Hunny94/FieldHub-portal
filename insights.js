@@ -21,7 +21,7 @@
   .fhi-k small{font-size:11px;letter-spacing:1px;font-weight:700;color:#6a7397;text-transform:uppercase} .fhi-k.hero small{color:#c8d0ff}
   .fhi-k b{font-family:'Space Grotesk',Inter,sans-serif;font-size:26px;line-height:1.12;color:#151C3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .fhi-k.hero b{color:#fff}
   .fhi-k .d{font-size:12.5px;color:#4a537a;line-height:1.35} .fhi-k.hero .d{color:#dfe4ff}
-  .fhi .up{color:#1E8A5A;font-weight:700} .fhi .dn{color:#c0392b;font-weight:700} .fhi-k.hero .up{color:#9ef0c0} .fhi-k.hero .dn{color:#ffb8b8}
+  .fhi .up{color:#1E8A5A;font-weight:700} .fe-strip .up{color:#1E8A5A} .fe-strip .dn{color:#c0392b} html.fh-dark .fe-strip .up{color:#5fe39b} html.fh-dark .fe-strip .dn{color:#ff9a9a} .fhi .dn{color:#c0392b;font-weight:700} .fhi-k.hero .up{color:#9ef0c0} .fhi-k.hero .dn{color:#ffb8b8}
   .fhi-k svg{width:100%;height:30px;margin-top:4px;display:block}
   .fhi-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
   .fhi-row.one{grid-template-columns:minmax(0,1fr)}
@@ -208,6 +208,20 @@
     const F = (typeof FT !== 'undefined' && FT && FT.rows) || null;
     if (!F || !F.length) return null;
     const mo = (r) => r.m || String(r.month || '').slice(0, 7);
+    // v128: slim line + "Executive dashboard" button (fuel-exec.js); the big cards moved into that dashboard
+    if (window.fhFuelExec) {
+      window.fhFuelExec.css();
+      const ms = [...new Set(F.map(mo))].filter(Boolean).sort(), m1 = ms[ms.length - 1], m0 = ms[ms.length - 2];
+      const S2 = (m, k) => F.reduce((a2, r) => a2 + (mo(r) === m ? (+r[k] || 0) : 0), 0);
+      const amt = S2(m1, 'amount'), km = S2(m1, 'km'), lt = S2(m1, 'approved_liters'), pa = m0 ? S2(m0, 'amount') : 0, ch = pa ? Math.round((amt - pa) / pa * 1000) / 10 : null;
+      const mil = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + ' million' : n >= 1e3 ? Math.round(n / 1e3) + ' thousand' : Math.round(n);
+      const w = document.createElement('div'); w.className = 'fhi'; w.dataset.fhi = 'fuel';
+      w.innerHTML = `<div class="fe-strip"><span>⛽ <b>${mName(m1, true)}</b></span><span title="Rs ${Math.round(amt).toLocaleString()}">Fuel cost <b>Rs ${mil(amt)}</b>${ch == null ? '' : ` <span class="${ch > 0 ? 'dn' : 'up'}" style="font-weight:700">${ch > 0 ? '▲ +' : '▼ '}${ch}%</span> vs ${mName(m0)}`}</span><span>KM <b>${Math.round(km).toLocaleString()}</b></span><span>Litres <b>${Math.round(lt).toLocaleString()}</b></span><span>Rs per KM <b>${km ? Math.round(amt / km * 10) / 10 : '—'}</b></span>
+        <button type="button" class="fe-btn">📊 Executive dashboard</button></div>`;
+      w.querySelector('.fe-btn').onclick = () => window.fhFuelExec.open();
+      w._place = () => main.insertBefore(w, main.firstChild);
+      return w;
+    }
     const months = [...new Set(F.map(mo))].filter(Boolean).sort().slice(-12);
     if (!months.length) return null;
     const m1 = months[months.length - 1], m0 = months[months.length - 2];
