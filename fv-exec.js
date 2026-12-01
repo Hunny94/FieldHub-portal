@@ -6,7 +6,7 @@
 // TO REMOVE: delete fv-exec.js on GitHub — the menu item then shows a short note instead.
 (function () {
   'use strict';
-  const EX = { cache: null, at: 0 };
+  const EX = { cache: null, at: 0, ui: { gran: 'auto', vMode: 'visits', vType: '', sMode: 'time', iMode: 'status', iPoint: '' } };
   const css = `
   .fx *{box-sizing:border-box} .fx{--fx-line:#e8ebf4}
   .fx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
@@ -49,8 +49,17 @@
   .fx-note{font-size:11.5px;color:#6a7397;margin-top:8px;line-height:1.45}
   .fx-scroll{overflow-x:auto} .fx-scroll.tall{max-height:420px;overflow:auto}
   .fx-empty{color:#6a7397;font-size:13px;padding:16px 0}
+  .fx-ch{display:flex;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;margin-bottom:6px} .fx-ch>div:first-child{flex:1 1 220px;min-width:0} .fx-ch .s{margin:2px 0 0}
+  .fx-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .fx-seg{display:inline-flex;background:#f0f2f8;border-radius:9px;padding:2px} .fx-seg button{all:unset;cursor:pointer;padding:4px 10px;border-radius:7px;font-size:12px;font-weight:600;color:#4a537a;white-space:nowrap} .fx-seg button.on{background:#151C3F;color:#fff}
+  .fx-sel{height:28px;border:1px solid #dfe3ee;border-radius:8px;font:inherit;font-size:12px;padding:0 6px;max-width:200px;background:#fff;color:#1c2b6e}
+  .fx-sum{display:flex;flex-wrap:wrap;gap:4px 8px;margin:4px 0 6px} .fx-sum span{background:#f4f6fc;border-radius:8px;padding:3px 9px;font-size:12px;color:#4a537a} .fx-sum b{color:#151C3F}
+  .fx-gran{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#4a537a;font-weight:600}
+  .fx-hb.sc span{color:#1c2b6e} .fx-hb.sc i em{background:none}
+  html.fh-dark .fx-seg{background:#0f1538} html.fh-dark .fx-seg button{color:#c3cae8} html.fh-dark .fx-seg button.on{background:#E0B23B;color:#151C3F}
+  html.fh-dark .fx-sel{background:#0f1538;border-color:#273066;color:#e8ecff} html.fh-dark .fx-sum span{background:#0f1538;color:#c3cae8} html.fh-dark .fx-sum b{color:#eef1ff} html.fh-dark .fx-gran{color:#c3cae8}
   .fx-print{margin-left:auto}
-  html.fh-dark .fx{--fx-line:#273066}
+  html.fh-dark .fx{--fx-line:#273066;--fx-bg:#171e46}
   html.fh-dark .fx-k,html.fh-dark .fx-card,html.fh-dark .fx-hl{background:#171e46} html.fh-dark .fx-k.hero{background:linear-gradient(160deg,#2c3a8f,#1b2560)}
   html.fh-dark .fx-k b,html.fh-dark .fx-card h3,html.fh-dark .fx-hl b,html.fh-dark .fx-hb span{color:#eef1ff}
   html.fh-dark .fx-k small,html.fh-dark .fx-card .s,html.fh-dark .fx-hl small,html.fh-dark .fx-note,html.fh-dark .fx-hb small{color:#9aa6d6} html.fh-dark .fx-k .d,html.fh-dark .fx-hl .d,html.fh-dark .fx-leg{color:#c3cae8}
@@ -88,36 +97,40 @@
     const W = 760, H = opt.h || 210, L = 34, B = 22, T = 16, n = labels.length, bw = (W - L) / Math.max(1, n);
     const tot = labels.map((_, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
     if (!tot.some(Boolean)) return '<div class="fx-empty">Nothing in these dates.</div>';
-    const top = fvNiceMax(Math.max(...tot) * 1.12);
+    const top = opt.max || fvNiceMax(Math.max(...tot) * 1.12), sfx = opt.suffix || '';
     const Y = (v) => (H - B - T) * v / top;
     let s = `<svg class="fx-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart">`;
-    for (let g = 0; g <= 4; g++) { const y = H - B - Y(top * g / 4); s += `<line class="g" x1="${L}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="a" x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${N(top * g / 4)}</text>`; }
+    for (let g = 0; g <= 4; g++) { const y = H - B - Y(top * g / 4); s += `<line class="g" x1="${L}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="a" x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${N(top * g / 4)}${sfx}</text>`; }
+    if (opt.ref) { const y = H - B - Y(opt.ref.v); s += `<line x1="${L}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#1E8A5A" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - 4}" y="${(y - 4).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1E8A5A" style="paint-order:stroke;stroke:var(--fx-bg,#fff);stroke-width:4px">${esc(opt.ref.label)}</text>`; }
     const step = Math.max(1, Math.ceil(n / 12));
     labels.forEach((lb, i) => {
       let y = H - B; const w = Math.max(3, bw * 0.66), x = L + i * bw + (bw - w) / 2;
       series.forEach((ser) => {
         const v = ser.values[i] || 0; if (!v) return; const hh = Y(v);
-        s += `<rect x="${x.toFixed(1)}" y="${(y - hh).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, hh - 1).toFixed(1)}" rx="2" fill="${ser.color}"/>`;
+        s += `<rect x="${x.toFixed(1)}" y="${(y - hh).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, hh - 1).toFixed(1)}" rx="2" fill="${opt.colorOf ? opt.colorOf(v) : ser.color}"/>`;
         if (series.length > 1 && hh >= 14 && w >= 16) s += `<text class="in" x="${(x + w / 2).toFixed(1)}" y="${(y - hh / 2 + 3.5).toFixed(1)}" text-anchor="middle">${v}</text>`;
         y -= hh;
       });
-      if (tot[i] && (n <= 40)) s += `<text class="t" x="${(x + w / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="${n > 20 ? 9 : 11}">${tot[i]}</text>`;
-      if (i % step === 0 || i === n - 1) s += `<text class="a" x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(lb)}</text>`;
-      s += `<rect class="fv-hit" x="${(L + i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H - B}" data-fvtip="${esc(lb + '\n' + series.map((x2) => x2.name + ': ' + (x2.values[i] || 0)).join('\n') + (series.length > 1 ? '\nTotal: ' + tot[i] : ''))}"/>`;
+      if (tot[i] && (n <= 45)) s += `<text class="t" x="${(x + w / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="${n > 24 ? 9.5 : 11}">${N(tot[i])}${sfx}</text>`;
+      else if (!tot[i] && opt.none && n <= 45) s += `<text class="a" x="${(x + w / 2).toFixed(1)}" y="${(H - B - 4).toFixed(1)}" text-anchor="middle" font-size="9">–</text>`;
+      if (i === n - 1 || (i % step === 0 && n - 1 - i >= step * 0.6)) s += `<text class="a" x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(lb)}</text>`;
+      s += `<rect class="fv-hit" x="${(L + i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H - B}" data-fvtip="${esc(opt.tip ? opt.tip(i) : lb + '\n' + series.map((x2) => x2.name + ': ' + N(x2.values[i] || 0) + sfx).join('\n') + (series.length > 1 ? '\nTotal: ' + tot[i] : ''))}"/>`;
     });
     return s + '</svg>' + (series.length > 1 ? '<div class="fx-leg">' + series.map((x2) => `<span><i style="background:${x2.color}"></i>${esc(x2.name)}</span>`).join('') + '</div>' : '');
   }
   const hbars = (list, total, sub) => list.length ? list.map(([k, n]) => `<div class="fx-hb"><span title="${esc(k)}">${esc(k)}</span><b>${n}</b><i><em style="width:${pct(n, list[0][1])}%"></em></i>${sub ? `<small>${pct(n, total)}% of all issues${sub(k)}</small>` : ''}</div>`).join('') : '<div class="fx-empty">No issues in these dates. 🎉</div>';
 
   // buckets: day / week / month depending on how long the dates are
-  function buckets(from, to) {
+  function buckets(from, to, want) {
     const span = daysBetween(from, to);
-    const gran = span <= 45 ? 'day' : span <= 200 ? 'week' : 'month';
+    let gran = want && want !== 'auto' ? want : (span <= 45 ? 'day' : span <= 200 ? 'week' : 'month');
+    if (gran === 'day' && span > 120) gran = 'week';   // too many bars to read
     const key = (iso) => { if (gran === 'day') return iso; if (gran === 'month') return iso.slice(0, 7); const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return fvIso(d); };
     const keys = []; let c = from;
     while (c <= to && keys.length < 400) { const k = key(c); if (keys[keys.length - 1] !== k) keys.push(k); c = addD(c, 1); }
     const label = (k) => gran === 'month' ? mLabel(k) : new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-    return { gran, key, keys, labels: keys.map(label), word: gran === 'day' ? 'by day' : gran === 'week' ? 'by week (Mon–Sun)' : 'by month' };
+    const long = (k) => gran === 'month' ? mLabel(k, true) : gran === 'week' ? 'Week of ' + new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
+    return { gran, key, keys, labels: keys.map(label), long: keys.map(long), unit: gran, word: gran === 'day' ? 'per day' : gran === 'week' ? 'per week (Mon–Sun)' : 'per month' };
   }
 
   async function loadAll() {
@@ -180,16 +193,61 @@
     ];
     const kpiHtml = '<div class="fx-kpis">' + kp.map((k) => `<div class="fx-k ${k.hero ? 'hero' : ''}"><small>${esc(k.l)}</small><b>${k.b}</b><div class="d">${k.d}</div></div>`).join('') + '</div>';
 
-    // ---- over time
-    const bk = buckets(from, to);
-    const per = (rows, fn) => bk.keys.map((k) => fn(rows.filter((x) => bk.key(x.visit_date) === k)));
-    const visitChart = bars(bk.labels, [{ name: 'On-site', color: COL.on, values: per(v, (rs) => fvVisitCount(rs.filter((x) => x.visit_type === 'Onsite'))) }, { name: 'Online', color: COL.onl, values: per(v, (rs) => fvVisitCount(rs.filter((x) => x.visit_type !== 'Onsite'))) }]);
-    const scoreVals = per(v, (rs) => rs.length ? N(avgScore(rs)) : null);
-    const scoreChart = scoreVals.some((x) => x !== null) ? fvMultiLine(bk.labels, [{ name: 'Average score', color: '#e0a21b', values: scoreVals }], { max: 100, suffix: '%', w: 760, h: 210 }) : '<div class="fx-empty">No scores in these dates.</div>';
-    const riderVals = per(v, (rs) => riders(rs));
-    const issueChart = bars(bk.labels, [{ name: 'Still open', color: COL.open, values: per(iss, (rs) => rs.filter((i) => i.status === 'open').length) }, { name: 'Resolved', color: COL.res, values: per(iss, (rs) => rs.filter((i) => i.status !== 'open').length) }]);
+    // ---- over time (charts have their own small filters; they redraw only their own card)
     const tops = topOf(iss, 8);
     const regionOfTop = (k) => { const t = topOf(iss.filter((i) => i.checkpoint_text === k).map((i) => ({ checkpoint_text: i.region_name || '—' })), 1)[0]; return t ? ` · most in ${t[0]} (${t[1]})` : ''; };
+    const U = EX.ui;
+    const rName = (id) => ((state.regions || []).find((x) => x.id === id) || {}).name || (v.find((x) => x.region_id === id) || {}).region_name || '—';
+    const seg = (key, opts) => `<div class="fx-seg">${opts.map(([v2, l]) => `<button type="button" data-fxk="${key}" data-fxv="${v2}" class="${U[key] === v2 ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const sumLine = (parts) => `<div class="fx-sum">${parts.filter(Boolean).map((p) => `<span>${p}</span>`).join('')}</div>`;
+    const bandCol = (x) => x >= 90 ? '#1E8A5A' : x >= 75 ? '#E0A020' : '#D9534F';
+    const charts = {
+      visits() {
+        const bk = buckets(from, to, U.gran), per = (rows, fn) => bk.keys.map((k) => fn(rows.filter((x) => bk.key(x.visit_date) === k)));
+        const vv = U.vType ? v.filter((x) => (U.vType === 'Onsite') === (x.visit_type === 'Onsite')) : v;
+        let series, total, what2;
+        if (U.vMode === 'riders') { const vals = per(vv, (rs) => riders(rs)); series = [{ name: 'Riders inspected', color: '#6A4FD8', values: vals }]; total = riders(vv); what2 = 'riders inspected'; }
+        else { series = [{ name: 'On-site', color: COL.on, values: per(vv, (rs) => fvVisitCount(rs.filter((x) => x.visit_type === 'Onsite'))) }, { name: 'Online', color: COL.onl, values: per(vv, (rs) => fvVisitCount(rs.filter((x) => x.visit_type !== 'Onsite'))) }].filter((x) => x.values.some(Boolean) || !U.vType); total = fvVisitCount(vv); what2 = 'visits'; }
+        const tot = bk.keys.map((_, i) => series.reduce((a, x) => a + (x.values[i] || 0), 0)), mx = Math.max(0, ...tot), bi = tot.indexOf(mx), zero = tot.filter((x) => !x).length;
+        return `<div class="fx-ch"><div><h3>${U.vMode === 'riders' ? 'Riders inspected' : 'Visits'}</h3><div class="s">${U.vMode === 'riders' ? `Different riders checked ${bk.word}` : `Visits made ${bk.word}. One visit = one Area Incharge on one date, however many riders he checked`}</div></div>
+          <div class="fx-ctl">${seg('vMode', [['visits', 'Visits'], ['riders', 'Riders']])}${seg('vType', [['', 'All'], ['Onsite', 'On-site'], ['Online', 'Online']])}</div></div>
+          ${sumLine([`<b>${total}</b> ${what2} in total`, mx ? `busiest: <b>${esc(bk.long[bi])}</b> (${mx})` : '', `about <b>${N(total / Math.max(1, bk.keys.length))}</b> ${bk.word}`, zero ? `<b>${zero}</b> ${bk.unit}${zero === 1 ? '' : 's'} with none` : ''])}
+          ${bars(bk.labels, series, { none: true, tip: (i) => bk.long[i] + '\n' + series.map((x) => x.name + ': ' + (x.values[i] || 0)).join('\n') + (series.length > 1 ? '\nTotal: ' + tot[i] : '') })}`;
+      },
+      score() {
+        const head = (sub) => `<div class="fx-ch"><div><h3>Average score</h3><div class="s">${sub}</div></div><div class="fx-ctl">${seg('sMode', [['time', 'Over time'], ['team', 'By team'], ['ai', 'By Area Incharge']])}</div></div>`;
+        const key = `<div class="fx-leg"><span><i style="background:#1E8A5A"></i>Good 90%+</span><span><i style="background:#E0A020"></i>Fair 75–89%</span><span><i style="background:#D9534F"></i>Poor under 75%</span></div>`;
+        if (!v.length) return head('Checklist score of each visit') + '<div class="fx-empty">No visits in these dates.</div>';
+        if (U.sMode === 'time') {
+          const bk = buckets(from, to, U.gran), vals = bk.keys.map((k) => { const rs = v.filter((x) => bk.key(x.visit_date) === k); return rs.length ? N(avgScore(rs)) : 0; });
+          const cnt = bk.keys.map((k) => v.filter((x) => bk.key(x.visit_date) === k).length);
+          const withD = vals.map((x, i) => [x, i]).filter(([, i]) => cnt[i]), lo = withD.slice().sort((a, b) => a[0] - b[0])[0], hi = withD.slice().sort((a, b) => b[0] - a[0])[0];
+          return head(`Average checklist score of the riders checked, ${bk.word}. “–” = no visit`) + sumLine([`overall <b>${N(avgScore(v))}%</b>`, hi ? `best: <b>${esc(bk.long[hi[1]])}</b> (${hi[0]}%)` : '', lo ? `lowest: <b>${esc(bk.long[lo[1]])}</b> (${lo[0]}%)` : '', `${v.filter((x) => Number(x.score) < 75).length} rider check${v.filter((x) => Number(x.score) < 75).length === 1 ? '' : 's'} under 75%`]) +
+            bars(bk.labels, [{ name: 'Average score', color: '#E0A020', values: vals }], { max: 100, suffix: '%', ref: { v: 90, label: 'Good = 90%' }, colorOf: bandCol, none: true, tip: (i) => cnt[i] ? `${bk.long[i]}\nAverage score: ${vals[i]}%\nRiders checked: ${cnt[i]}` : `${bk.long[i]}\nNo visit` }) + key;
+        }
+        const groups = new Map(); v.forEach((x) => { const k = U.sMode === 'team' ? (x.region_name || rName(x.region_id)) : (x.submitted_by_name || 'Unknown'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+        const list = [...groups.entries()].map(([k, rs]) => ({ k, a: N(avgScore(rs)), n: rs.length })).sort((a, b) => a.a - b.a);
+        return head(`Average checklist score in these dates, lowest first`) + sumLine([`overall <b>${N(avgScore(v))}%</b>`, `${list.filter((x) => x.a < 75).length} below 75%`]) +
+          `<div class="fx-scroll" style="max-height:250px">${list.map((x) => `<div class="fx-hb sc"><span title="${esc(x.k)}">${esc(x.k)} <small style="display:inline;color:#8a93b0">· ${x.n} checked</small></span><b style="color:${bandCol(x.a)}">${x.a}%</b><i><em style="width:${x.a}%;background:${bandCol(x.a)}"></em></i></div>`).join('')}</div>` + key;
+      },
+      issues() {
+        const points = topOf(iss, 99).map((x) => x[0]);
+        const ii = U.iPoint ? iss.filter((x) => x.checkpoint_text === U.iPoint) : iss;
+        const bk = buckets(from, to, U.gran), per = (rows, fn) => bk.keys.map((k) => fn(rows.filter((x) => bk.key(x.visit_date) === k)));
+        let series;
+        if (U.iMode === 'point' && !U.iPoint) { const t5 = topOf(ii, 5).map((x) => x[0]), PAL = ['#D9534F', '#E8743B', '#E0A020', '#6A4FD8', '#2E7BD8'];
+          series = t5.map((p, k) => ({ name: p, color: PAL[k], values: per(ii, (rs) => rs.filter((x) => x.checkpoint_text === p).length) }));
+          if (ii.length > series.reduce((a, x) => a + x.values.reduce((b, c) => b + c, 0), 0)) series.push({ name: 'Other', color: '#9aa1bb', values: per(ii, (rs) => rs.filter((x) => !t5.includes(x.checkpoint_text)).length) }); }
+        else series = [{ name: 'Still open', color: COL.open, values: per(ii, (rs) => rs.filter((i) => i.status === 'open').length) }, { name: 'Resolved', color: COL.res, values: per(ii, (rs) => rs.filter((i) => i.status !== 'open').length) }];
+        const tot = bk.keys.map((_, i) => series.reduce((a, x) => a + (x.values[i] || 0), 0)), mx = Math.max(0, ...tot), bi = tot.indexOf(mx);
+        const op = ii.filter((x) => x.status === 'open').length;
+        return `<div class="fx-ch"><div><h3>Issues found</h3><div class="s">Issues raised on visits ${bk.word}${U.iMode === 'point' && !U.iPoint ? ', each colour is an issue point' : ', and whether they are still open today'}</div></div>
+          <div class="fx-ctl">${seg('iMode', [['status', 'Open / resolved'], ['point', 'By issue point']])}<select data-fxk="iPoint" class="fx-sel"><option value="">All issue points</option>${points.map((p) => `<option value="${esc(p)}" ${U.iPoint === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div></div>
+          ${sumLine([`<b>${ii.length}</b> issue${ii.length === 1 ? '' : 's'}`, `<b style="color:#c0392b">${op}</b> still open`, `<b style="color:#1e8a5a">${ii.length - op}</b> resolved`, mx ? `most: <b>${esc(bk.long[bi])}</b> (${mx})` : ''])}
+          ${bars(bk.labels, series, { none: true, tip: (i) => bk.long[i] + '\n' + series.filter((x) => x.values[i]).map((x) => x.name + ': ' + x.values[i]).join('\n') + '\nTotal: ' + tot[i] })}`;
+      }
+    };
+    const gSeg = `<div class="fx-gran"><span>Charts show</span>${seg('gran', [['auto', 'Auto'], ['day', 'Day'], ['week', 'Week'], ['month', 'Month']])}<span class="fx-note" style="margin:0">Tip: hover or tap a bar to see its numbers.</span></div>`;
 
     // ---- highlights
     const tThis = topOf(I.filter((i) => i.visit_date.slice(0, 7) === curM), 1)[0];
@@ -213,7 +271,6 @@
 
     // ---- team-wise
     const regIds = [...new Set([...active.map((x) => x.region_id), ...v.map((x) => x.region_id)])].filter(Boolean).filter(okRegion);
-    const rName = (id) => ((state.regions || []).find((x) => x.id === id) || {}).name || (v.find((x) => x.region_id === id) || {}).region_name || '—';
     const tRows = regIds.map((id) => {
       const act = active.filter((x) => x.region_id === id), rv = v.filter((x) => x.region_id === id), ri = iss.filter((x) => x.region_id === id);
       const ins = new Set(rv.filter((x) => activeIds.has(x.rider_id)).map((x) => x.rider_id)).size;
@@ -264,9 +321,10 @@
       <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap"><div class="fx-note" style="margin:0">Showing <b>${period}</b> (${len} day${len === 1 ? '' : 's'}), compared with the ${len} days before. Tables and charts below follow the dates and Team chosen above, except where they say otherwise.</div><button type="button" class="fv-btn ghost fx-print" style="height:32px">🖨 Print / Save PDF</button></div>
       ${kpiHtml}
       <div class="fx-card"><h3>Suggestions</h3><div class="s">Worked out from the numbers on this page</div>${sugHtml}</div>
-      <div class="fx-row"><div class="fx-card"><h3>Visits</h3><div class="s">On-site and online, ${bk.word} · hover a bar for details</div>${visitChart}</div>
-        <div class="fx-card"><h3>Average score</h3><div class="s">${bk.word} · riders inspected: ${riderVals.reduce((a, b) => a + b, 0) ? Math.max(...riderVals) + ' at most in one ' + (bk.gran === 'day' ? 'day' : bk.gran) : '—'}</div>${scoreChart}</div></div>
-      <div class="fx-row"><div class="fx-card"><h3>Issues</h3><div class="s">Found on visits ${bk.word}, still open or resolved now</div>${issueChart}</div>
+      ${gSeg}
+      <div class="fx-row"><div class="fx-card" data-fxc="visits">${charts.visits()}</div>
+        <div class="fx-card" data-fxc="score">${charts.score()}</div></div>
+      <div class="fx-row"><div class="fx-card" data-fxc="issues">${charts.issues()}</div>
         <div class="fx-card"><h3>Top issues</h3><div class="s">In these dates · ${iss.length} issue${iss.length === 1 ? '' : 's'} in total</div><div class="fx-scroll tall" style="max-height:260px">${hbars(tops, iss.length, regionOfTop)}</div></div></div>
       <div class="fx-row four" style="margin-bottom:14px">${hl('r', 'Top issue · ' + mLabel(curM, true), tThis)}${hl('a', 'Top issue · ' + mLabel(monthAdd(curM, -1), true), tLast)}${hl('n', 'Top issue · all time', tAll, I.length ? ` of ${I.length.toLocaleString()} issues ever` : '')}${hl('g', 'Top issue · these dates', tops[0])}</div>
       <div class="fx-card"><h3>Month by month</h3><div class="s">Last 12 months up to ${mLabel(endM, true)} (Team filter applies)</div>${monthTable}</div>
@@ -275,6 +333,12 @@
         <div class="fx-card"><h3>Riders with most issues</h3><div class="s">${period}</div>${riderTable}</div></div>
     </div>`;
     res.querySelector('.fx-print').onclick = () => window.print();
+    // chart filters: redraw only the cards they belong to
+    const redraw = (k) => { const names = k === 'gran' ? ['visits', 'score', 'issues'] : [k.startsWith('v') ? 'visits' : k.startsWith('s') ? 'score' : 'issues'];
+      names.forEach((nm) => { const c = res.querySelector(`[data-fxc="${nm}"]`); if (c) c.innerHTML = charts[nm](); });
+      res.querySelectorAll('.fx-gran [data-fxk]').forEach((b) => b.classList.toggle('on', U.gran === b.dataset.fxv)); };
+    res.onclick = (e) => { const b = e.target.closest('button[data-fxk]'); if (!b) return; U[b.dataset.fxk] = b.dataset.fxv; if (b.dataset.fxk === 'iMode' && b.dataset.fxv === 'point') U.iPoint = ''; redraw(b.dataset.fxk); };
+    res.onchange = (e) => { const sel = e.target.closest('select[data-fxk]'); if (!sel) return; U[sel.dataset.fxk] = sel.value; if (sel.value) U.iMode = 'status'; redraw(sel.dataset.fxk); };
     try { fvTipInit(); } catch (_e) {}
   }
 
