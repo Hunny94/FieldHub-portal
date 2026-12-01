@@ -335,6 +335,18 @@ body.fh-app .btn-primary{background:var(--fh-navy);width:100%}
 .badge.resolved,.badge.completed,.badge.active{background:#E6F4EC;color:#2f7a55}.badge.closed,.badge.disabled{background:#EEF0F5;color:#6b7390}
 /* tables */
 table{border-collapse:separate;border-spacing:0}
+/* v127: Tool Issuance — one line per issue, more rows on screen */
+.ti-table{font-size:13px}.ti-table th{padding:8px 10px!important;font-size:11px}
+.ti-table td{padding:5px 10px!important;white-space:nowrap;vertical-align:middle;line-height:1.3}
+.ti-table td.ti-name{max-width:210px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ti-table tbody tr:nth-child(even) td{background:rgba(30,42,110,.025)}
+.ti-table .badge{padding:2px 8px;font-size:11px}
+.ti-ack{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600}
+.ti-ack.ok{background:#e0f3e6;color:#1f6b3a}.ti-ack.wait{background:#fdf0d5;color:#9a6a0a}
+.ti-sub{font-size:11px;color:#7a819c;margin-left:6px}
+.ti-table .btn.small{padding:3px 10px!important;font-size:12px!important;min-height:0!important;height:26px;line-height:18px}
+.ti-table input[type=checkbox]{width:15px;height:15px}
+html.fh-dark .ti-ack.ok{background:#173d2b;color:#7ee2a8}html.fh-dark .ti-ack.wait{background:#3d3115;color:#ffd27a}html.fh-dark .ti-sub{color:#93a0d4}html.fh-dark .ti-table tbody tr:nth-child(even) td{background:rgba(255,255,255,.03)}
 th{background:#F6F8FC;color:#5b6b85;font-size:11.5px;white-space:nowrap}
 th:first-child{border-top-left-radius:8px}th:last-child{border-top-right-radius:8px}
 tbody tr{transition:background .15s}tbody tr:hover td{background:#F7F9FE}
@@ -997,6 +1009,7 @@ function fhInstallSidebar(){
   .main-content.fh-wide{max-width:none!important}
   .fh-tall{overflow:auto;max-width:100%;max-height:calc(100vh - 300px);min-height:min(420px,70vh);-webkit-overflow-scrolling:touch;border-radius:10px}
   .fh-tall>table{min-width:100%}
+  .fh-tall:has(>.ti-table){max-height:calc(100vh - 190px)}
   .fh-tall thead th{position:sticky;top:0;z-index:3;box-shadow:0 1px 0 #E3E8F2}
   #fh-totop{right:22px!important}
   .sidebar{position:fixed!important;top:var(--fh-top,60px);bottom:0;left:0;height:auto!important;width:var(--fh-sbw)!important;max-width:none!important;margin:0!important;z-index:60;overflow-y:auto;overflow-x:hidden;transform:none;box-shadow:none;transition:transform .42s var(--fh-ease),box-shadow .42s var(--fh-ease);will-change:transform}
@@ -7458,7 +7471,8 @@ async function renderTools(){
   const toolNames = [...new Set(issuances.map(i => i.tool_types?.name).filter(Boolean))].sort();
   const riderNames = [...new Map(issuances.filter(i => i.rider_id).map(i => [i.rider_id, (i.profiles?.full_name || '—') + (i.profiles?.employee_id ? ' (' + i.profiles.employee_id + ')' : '')])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const issRegions = [...new Set(issuances.map(i => i.region_id).filter(Boolean))].map(id => [id, (state.regions.find(r => r.id === id) || {}).name || 'Region']).sort((a, b) => a[1].localeCompare(b[1]));
-  const renderRows = (list) => `<table><thead><tr>${isSuperAdmin()?'<th style="width:28px"><input type="checkbox" id="ti-all" title="Select all shown"></th>':''}<th>Rider</th><th>Employee ID</th><th>Tool</th><th>Serial No.</th><th>Issued</th><th>Next Due</th><th>Status</th><th>Rider Acknowledgment</th>${isSuperAdmin()?'<th></th>':''}</tr></thead><tbody>
+  const tiDate = (iso) => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';   // v127: 08 Oct 2026 on one line
+  const renderRows = (list) => `<table class="ti-table"><thead><tr>${isSuperAdmin()?'<th style="width:28px"><input type="checkbox" id="ti-all" title="Select all shown"></th>':''}<th>Rider</th><th>Employee ID</th><th>Tool</th><th>Serial No.</th><th>Issued</th><th>Next Due</th><th>Status</th><th>Rider acknowledged</th>${isSuperAdmin()?'<th></th>':''}</tr></thead><tbody>
     ${list.map(i => {
       const due = new Date(i.next_due_date);
       const daysLeft = Math.ceil((due-today)/(1000*60*60*24));
@@ -7469,20 +7483,20 @@ async function renderTools(){
       const isMine = i.rider_id === state.user.id;
       let ackCell;
       if (ack){
-        ackCell = `<span class="badge active">✓ Acknowledged ${formatDate(ack.seen_at)}</span>${i.request_id ? '<div class="hint" style="font-size:11px">via request</div>' : ''}${ack.forced_at ? '<div class="hint" style="font-size:11px">marked by admin</div>' : ''}`;
+        ackCell = `<span class="ti-ack ok" title="Acknowledged by the rider">✓ ${formatDate(ack.seen_at)}</span>${i.request_id ? '<span class="ti-sub">via request</span>' : ''}${ack.forced_at ? '<span class="ti-sub">marked by admin</span>' : ''}`;
       } else if (isMine){
         ackCell = `<button class="btn small" data-ack-tool="${i.id}">Acknowledge Receipt</button>`;
       } else {
-        ackCell = `<span class="badge pending">Awaiting rider</span>`;
+        ackCell = `<span class="ti-ack wait">Awaiting rider</span>`;
       }
       return `<tr>
         ${isSuperAdmin()?`<td><input type="checkbox" class="ti-sel" data-id="${i.id}" ${TI_SEL.has(i.id)?'checked':''}></td>`:''}
-        <td>${escapeHtml(i.profiles?.full_name||'—')}</td>
+        <td class="ti-name" title="${escapeHtml(i.profiles?.full_name||'')}">${escapeHtml(i.profiles?.full_name||'—')}</td>
         <td class="mono">${escapeHtml(i.profiles?.employee_id||'—')}</td>
         <td>${escapeHtml(i.tool_types?.name||'—')}</td>
         <td class="mono">${escapeHtml(i.serial_number||'—')}</td>
-        <td class="mono">${i.issued_date}</td>
-        <td class="mono">${i.next_due_date||'—'}</td>
+        <td>${tiDate(i.issued_date)}</td>
+        <td>${tiDate(i.next_due_date)}</td>
         <td><span class="${badge}">${label}</span></td>
         <td>${ackCell}</td>
         ${isSuperAdmin() ? `<td style="white-space:nowrap;">
@@ -8251,17 +8265,23 @@ function fvEnsureStyle() {
 .fv-teamt tfoot td{background:#eef1fb;border-top:2px solid #c9d1ee}
 html.fh-dark .fv-teamt th{background:#1d2558!important;color:#dfe5ff!important;border-color:#2b357a}html.fh-dark .fv-teamt th.g-red{color:#ffb0a6!important}html.fh-dark .fv-teamt th.g-olive{color:#ffd77a!important}
 html.fh-dark .fv-teamt tbody tr:nth-child(even) td{background:#1a2150}html.fh-dark .fv-frac b,html.fh-dark .fv-n.tot{color:#eef1ff}html.fh-dark .fv-frac i{background:#0f1538}html.fh-dark .fv-teamt tfoot td{background:#1d2558}
-/* v126: Add Visit — sections 1-3 side by side, smaller */
-.fv-addtop{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1.2fr);gap:12px;margin-bottom:12px;align-items:stretch}
-.fv-addtop>.fv-panel{margin:0;padding:11px 14px}.fv-addtop h3{font-size:13.5px;margin:0 0 8px}
-.fv-addtop .fv-filters{margin-bottom:6px;gap:6px}.fv-addtop .fv-filters select,.fv-addtop .fv-filters input{max-width:none;padding:6px 8px;height:34px}
-#fv-a-p1 .fv-filters{display:grid;grid-template-columns:1fr 1fr;}#fv-a-p1 #fv-a-rider{grid-column:1/-1;min-width:0!important}#fv-a-p1 #fv-a-search{min-width:0!important}
-#fv-a-locp .fv-filters{display:grid;grid-template-columns:1fr 1fr}#fv-a-locp #fv-a-centerbtn{min-width:0!important;grid-column:1/-1;order:-1}#fv-a-locp .fv-pickbtn{width:100%;box-sizing:border-box}
+/* v127: Add Visit — line 1: who was visited + visit details; line 2: centre & location */
+.fv-addtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-bottom:10px}
+.fv-addtop>.fv-panel{margin:0;padding:10px 14px}.fv-addtop h3{font-size:12px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.06em;color:#6a7397}
+.fv-addtop .fv-filters{margin:0;gap:8px;flex-wrap:nowrap}.fv-addtop .fv-filters select,.fv-addtop .fv-filters input{max-width:none;padding:6px 9px;height:36px}
+#fv-a-p1 .fv-filters{display:grid;grid-template-columns:minmax(150px,.9fr) minmax(160px,1fr) minmax(220px,1.6fr)}#fv-a-p1 #fv-a-rider,#fv-a-p1 #fv-a-search{min-width:0!important;width:100%}
+#fv-a-p1 #fv-a-info{margin-top:6px}#fv-a-p1 #fv-a-info:empty{display:none}
+.fv-addtop>.fv-panel:nth-child(2) .fv-filters{white-space:nowrap}.fv-addtop>.fv-panel:nth-child(2) label{display:flex;align-items:center;gap:6px;font-size:13px}
+#fv-a-locp{grid-column:1/-1;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}#fv-a-locp h3{margin:0;flex:0 0 auto}
+#fv-a-locp .fv-filters{display:flex;flex:1 1 520px;min-width:0}#fv-a-locp #fv-a-centerbtn{flex:2 1 260px;min-width:0!important;order:-1}#fv-a-locp #fv-a-citybtn{flex:1 1 150px;min-width:0}#fv-a-locp #fv-a-loc{flex:0 0 auto;white-space:nowrap}
+#fv-a-locp .fv-pickbtn{height:36px;box-sizing:border-box}
+#fv-a-locp #fv-a-near,#fv-a-locp #fv-a-geo{flex:1 1 100%;margin:0!important}#fv-a-locp #fv-a-near:empty,#fv-a-locp #fv-a-geo:empty{display:none}
+#fv-a-locp #fv-a-geo>div,#fv-a-locp #fv-a-geo{font-size:12px;line-height:1.4}#fv-a-locp #fv-a-geo>div{padding:7px 10px!important;margin:0!important}
 .fv-addtop .fv-note{font-size:11.5px;line-height:1.4}
-.fv-plan{margin-bottom:12px!important;gap:10px!important}.fv-plan button{padding:8px 14px!important;gap:0!important}
-.fv-plan b{font-size:22px!important}.fv-plan span{font-size:13px}
-@media(max-width:1200px){.fv-addtop{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#fv-a-p1{grid-column:1/-1}}
-@media(max-width:700px){.fv-addtop{grid-template-columns:minmax(0,1fr)}}
+.fv-plan{margin-bottom:10px!important;gap:10px!important}.fv-plan button{padding:7px 14px!important;gap:0!important}
+.fv-plan b{font-size:21px!important}.fv-plan span{font-size:12.5px}
+@media(max-width:1100px){.fv-addtop{grid-template-columns:minmax(0,1fr)}#fv-a-p1 .fv-filters{grid-template-columns:1fr 1fr}#fv-a-p1 #fv-a-rider{grid-column:1/-1}}
+@media(max-width:700px){#fv-a-p1 .fv-filters{grid-template-columns:minmax(0,1fr)}#fv-a-locp .fv-filters{flex-wrap:wrap}.fv-addtop>.fv-panel:nth-child(2) label{font-size:0;gap:0}.fv-addtop>.fv-panel:nth-child(2) label input{font-size:14px}}
 @media (prefers-reduced-motion:reduce){
  .fv-card,.fv-stat{animation:none!important}
  .fv-score .t i,.fv-hbar .t i{transition:none!important;width:var(--w)!important}
@@ -8441,7 +8461,7 @@ function fvMultiLine(labels, series, o = {}) {
     });
   });
   const step = Math.max(1, Math.ceil(n / 8));
-  const xl = labels.map((l, i) => (i % step === 0 || i === n - 1) ? `<text x="${X(i).toFixed(1)}" y="${H - 8}" font-size="9.5" text-anchor="middle" fill="#7a819c">${escapeHtml(l)}</text>` : '').join('');
+  const xl = labels.map((l, i) => (i === n - 1 || (i % step === 0 && n - 1 - i >= step * 0.6)) ? `<text x="${X(i).toFixed(1)}" y="${H - 8}" font-size="9.5" text-anchor="middle" fill="#7a819c">${escapeHtml(l)}</text>` : '').join('');
   const cw = n === 1 ? (W - pl - pr) : (W - pl - pr) / (n - 1);
   const hits = labels.map((l, i) => `<rect class="fv-hit" x="${(X(i) - cw / 2).toFixed(1)}" y="${pt - 10}" width="${cw.toFixed(1)}" height="${H - pt - pb + 10}" data-fvtip="${escapeHtml(l + '\n' + series.map(s => s.name + ': ' + (s.values[i] === null || s.values[i] === undefined ? '—' : fvNum(s.values[i]) + (o.suffix || ''))).join('\n'))}"/>`).join('');
   const legend = series.length > 1 || o.legend ? `<div class="fv-legend">${series.map(s => `<span><i style="background:${s.color}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>` : '';
@@ -9641,7 +9661,7 @@ async function fvPageAdd(body) {
         <select id="fv-a-region"><option value="">All my Teams / Regions</option>${regions.map(r => fvOpt(r.id, r.name, '')).join('')}</select>
         <input id="fv-a-search" type="search" placeholder="Search rider name or ID…" style="min-width:210px;">
         <select id="fv-a-rider" style="min-width:260px;"></select></div>
-      <div id="fv-a-info" class="fv-note">Only active riders from the Roster are listed. Deactivated riders cannot be visited.${FV.hidden && FV.hidden.length && (isAdmin() || fvCanManage()) ? `<br><span style="color:#b45309">${FV.hidden.length} Roster rider(s) are not listed because their login is not active: ${escapeHtml(FV.hidden.slice(0, 6).map(h => h.name + (h.emp ? ' (' + h.emp + ')' : '') + ' – ' + h.why).join('; '))}${FV.hidden.length > 6 ? '…' : ''}</span>` : ''}</div></div>
+      <div id="fv-a-info" class="fv-note" title="Only active riders from the Roster are listed. Deactivated riders cannot be visited.">${FV.hidden && FV.hidden.length && (isAdmin() || fvCanManage()) ? `<span style="color:#b45309">${FV.hidden.length} Roster rider(s) are not listed because their login is not active: ${escapeHtml(FV.hidden.slice(0, 6).map(h => h.name + (h.emp ? ' (' + h.emp + ')' : '') + ' – ' + h.why).join('; '))}${FV.hidden.length > 6 ? '…' : ''}</span>` : ''}</div></div>
     <div class="fv-panel"><h3>2 · Visit details</h3>
       <div class="fv-filters"><label>Visit date <input type="date" id="fv-a-date" value="${fvToday()}" max="${fvToday()}"></label>
         <div class="fv-seg" id="fv-a-type"><button type="button" class="t on" data-t="Onsite">On-site</button><button type="button" class="t" data-t="Online">Online</button></div></div></div>
@@ -9670,7 +9690,7 @@ async function fvPageAdd(body) {
   };
   const showInfo = async () => {
     const r = allowed.find(x => x.id === riderId);
-    if (!r) { info.innerHTML = 'Only active riders from the Roster are listed. Deactivated riders cannot be visited.'; return; }
+    if (!r) { info.innerHTML = ''; return; }
     info.innerHTML = `<strong>${escapeHtml(r.name)}</strong> · ${escapeHtml(r.emp)} · ${escapeHtml(r.designation)} · ${escapeHtml(r.region_name)}${r.sub_region_name ? ' / ' + escapeHtml(r.sub_region_name) : ''} <span class="fv-note">— region details are saved with this visit as they are today.</span><div id="fv-a-last" class="fv-note">Checking last visit…</div>`;
     const el = document.getElementById('fv-a-last'); if (!el) return;
     const l = lastMap.get(riderId);
