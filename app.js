@@ -2214,7 +2214,7 @@ function fvNavViews(){
   const r = state.profile.role;
   if (r === 'rider') return ['fv_report','fv_visits','fv_issues'];
   if (!['super_admin','admin','regional_poc','team_lead','coordinator'].includes(r)) return [];
-  const v = ['fv_report','fv_riders','fv_issues','fv_visits'];
+  const v = ['fv_exec','fv_report','fv_riders','fv_issues','fv_visits'];   // v126: fv_exec = Executive Dashboard
   if (r === 'team_lead' || isAdmin() || hasPermission('field_visit_manage')) v.push('fv_add');
   v.push('fv_teams');
   if (hasPermission('field_visit_manage')) v.push('fv_checklist','fv_targets');
@@ -2252,7 +2252,7 @@ const NAV_LABEL = {
   expiries:'Expiry Tracker', tools:'Tool Issuance', roster:'Roster', team:'Team', regions:'Regions', settings:'Settings',
   warnings:'Warnings', knowledgebase:'Knowledge Base', resources:'Resource Links', reports:'Reports',
   compliance:'Compliance Tracker', activitylog:'Activity Log', releasenotes:"What's New", hierarchy:'My Team & Supervisors',
-  fv_report:'Visit Report', fv_riders:'Rider Summary', fv_issues:'Issues Summary', fv_visits:'Visit Summary',
+  fv_exec:'Executive Dashboard', fv_report:'Visit Report', fv_riders:'Rider Summary', fv_issues:'Issues Summary', fv_visits:'Visit Summary',
   fv_add:'Add Visit', fv_teams:'Teams & Riders', fv_checklist:'Checklist Form', fv_targets:'Targets & KPI',
   ft_trend:'Trends', ft_data:'Uploaded Data', ft_upload:'Upload Fuel File',
   fr_my:'My Fuel Readings', fr_daily:'Daily Readings', fr_monthly:'Monthly Entry', fr_review:'Month-end Review', fr_people:'Fuel People', fr_bikes:'Bike Numbers', fr_settings:'Fuel Settings',
@@ -2264,7 +2264,7 @@ const NAV_GROUPS = [
   { id: 'g_knowledge',  label: 'Knowledgebase', items: ['knowledgebase','resources','releasenotes'] },
   { id: 'g_people',     label: 'People',        items: ['team','roster','roster_ai','resigned','roster_log','hierarchy'] },
   { id: 'g_operations', label: 'Operations',    items: ['circulars','tasks','requests','warnings','compliance'] },
-  { id: 'g_fieldvisits',label: 'Field Visits',  items: ['fv_add','fv_report','fv_riders','fv_issues','fv_visits','fv_teams','fv_checklist','fv_targets'] },
+  { id: 'g_fieldvisits',label: 'Field Visits',  items: ['fv_add','fv_exec','fv_report','fv_riders','fv_issues','fv_visits','fv_teams','fv_checklist','fv_targets'] },
   { id: 'g_inventory',  label: 'Inventory',     items: ['expiries','tools','my_pos'] },
   { id: 'g_fuel',       label: 'Fuel Trends',   items: ['ft_trend','ft_data','ft_upload'] },
   { id: 'g_freimb',     label: 'Fuel Reimbursement', items: ['fr_my','fr_daily','fr_monthly','fr_review','fr_people','fr_bikes','fr_settings'] },
@@ -2329,7 +2329,7 @@ const NAV_ICON_DEFAULT = {
   dashboard:'svg:grid', circulars:'svg:megaphone', tasks:'svg:check', requests:'svg:inbox', warnings:'svg:alert', compliance:'svg:shield',
   team:'svg:users', roster:'svg:calendar', hierarchy:'svg:sitemap', knowledgebase:'svg:book', resources:'svg:link', releasenotes:'svg:star',
   expiries:'svg:clock', tools:'svg:wrench', regions:'svg:pin', settings:'svg:gear', reports:'svg:chart', activitylog:'svg:list',
-  fv_add:'svg:plus', fv_report:'svg:chart', fv_riders:'svg:user', fv_issues:'svg:alert', fv_visits:'svg:list', fv_teams:'svg:users',
+  fv_add:'svg:plus', fv_exec:'svg:grid', fv_report:'svg:chart', fv_riders:'svg:user', fv_issues:'svg:alert', fv_visits:'svg:list', fv_teams:'svg:users',
   fv_checklist:'svg:clipboard', fv_targets:'svg:target',
   ft_trend:'svg:chart', ft_data:'svg:list', ft_upload:'svg:plus', g_fuel:'svg:fuel',
   fr_my:'svg:fuel', fr_daily:'svg:calendar', fr_monthly:'svg:clipboard', fr_review:'svg:check', fr_people:'svg:users', fr_bikes:'svg:card', fr_settings:'svg:gear', g_freimb:'svg:fuel',
@@ -4163,7 +4163,7 @@ function openGeneralUserModal(){
         <div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:240px;overflow:auto">
           ${pageBox('ft_trend', 'Fuel Trends (view only)')}
           <div class="hint" style="margin:6px 0 2px">Field Visit</div>
-          ${pageBox('page:fv_report', 'Visit Report')}${pageBox('page:fv_riders', 'Rider Summary')}${pageBox('page:fv_issues', 'Issues Summary')}${pageBox('page:fv_visits', 'Visit Summary')}
+          ${pageBox('page:fv_exec', 'Executive Dashboard')}${pageBox('page:fv_report', 'Visit Report')}${pageBox('page:fv_riders', 'Rider Summary')}${pageBox('page:fv_issues', 'Issues Summary')}${pageBox('page:fv_visits', 'Visit Summary')}
           <div class="hint" style="margin:6px 0 2px">Other pages</div>${others}
         </div></div>
       <div class="form-row"><label>Access ends on (optional)</label><input id="gu-until" type="date"></div>
@@ -7447,6 +7447,7 @@ async function renderTools(){
   await fhLoadOffRiders();
   issuances = (issuances || []).filter(i => (!i.profiles || i.profiles.status === 'active') && !FH_OFF.ids.has(i.rider_id));   // disabled / removed people are not shown
   if (state.profile.role === 'inventory_coordinator') issuances = await fhInvToolScope(issuances);
+  window.__fhToolList = issuances;   // v125: for the summary cards (insights.js)
   if (!issuances.length){ main.innerHTML = emptyState('No tools issued yet.'); return; }
 
   const { data: acks } = await sb.from('tool_issuance_acks').select('*');
@@ -8236,6 +8237,31 @@ function fvEnsureStyle() {
 .fv-trash{border:0;background:none;cursor:pointer;color:#98a0ba;font-size:15px;padding:4px 6px;border-radius:6px}.fv-trash:hover{color:#c0532f;background:#fdf1ed}
 .fv-totalbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .fv-totalnum{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;transition:color .2s}
+/* v126: By Team table */
+.fv-teamt th{background:#eef1fb;color:#1c2b6e;font-size:10.5px;border-bottom:1px solid #dfe4f3}
+.fv-teamt th.g-on{background:#e8eefc}.fv-teamt th.g-onl{background:#eaf5ee}.fv-teamt th.g-tot{background:#eef1fb}.fv-teamt th.g-red{background:#fdecea;color:#8f2a1d}.fv-teamt th.g-olive{background:#fbf3dc;color:#6b5207}
+.fv-teamt thead tr:first-child th{border-bottom:0}.fv-teamt thead tr+tr th{border-radius:0!important}.fv-teamt thead th::before,.fv-teamt thead th::after{display:none!important}
+.fv-teamt td{padding:10px 12px}.fv-teamt tbody tr:nth-child(even) td{background:#fafbfe}
+.fv-teamt tr.fv-zero td{color:#9aa1bb}.fv-teamt tr.fv-zero strong{color:#7a819c;font-weight:600}
+.fv-frac{display:inline-flex;flex-direction:column;gap:4px;min-width:74px}.fv-frac span{font-size:12.5px;color:#6b7390}.fv-frac b{font-size:14px;color:#1c2b6e}
+.fv-frac i{display:block;height:5px;border-radius:9px;background:#eceff7;overflow:hidden}.fv-frac em{display:block;height:100%;border-radius:9px}
+.fv-frac em.ok{background:#2e9d61}.fv-frac em.w{background:#e0a020}.fv-frac em.b{background:#d9534f}.fv-frac.q{opacity:.6}
+.fv-n{font-weight:700;font-variant-numeric:tabular-nums;font-size:13.5px}.fv-n.z{color:#b6bccf;font-weight:500}.fv-n.red{color:#c0392b}.fv-n.green{color:#1e8a5a}.fv-n.tot{color:#1c2b6e}
+.fv-n.good{color:#1e8a5a}.fv-n.fair{color:#b9770e}.fv-n.poor{color:#c0392b}
+.fv-teamt tfoot td{background:#eef1fb;border-top:2px solid #c9d1ee}
+html.fh-dark .fv-teamt th{background:#1d2558!important;color:#dfe5ff!important;border-color:#2b357a}html.fh-dark .fv-teamt th.g-red{color:#ffb0a6!important}html.fh-dark .fv-teamt th.g-olive{color:#ffd77a!important}
+html.fh-dark .fv-teamt tbody tr:nth-child(even) td{background:#1a2150}html.fh-dark .fv-frac b,html.fh-dark .fv-n.tot{color:#eef1ff}html.fh-dark .fv-frac i{background:#0f1538}html.fh-dark .fv-teamt tfoot td{background:#1d2558}
+/* v126: Add Visit — sections 1-3 side by side, smaller */
+.fv-addtop{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1.2fr);gap:12px;margin-bottom:12px;align-items:stretch}
+.fv-addtop>.fv-panel{margin:0;padding:11px 14px}.fv-addtop h3{font-size:13.5px;margin:0 0 8px}
+.fv-addtop .fv-filters{margin-bottom:6px;gap:6px}.fv-addtop .fv-filters select,.fv-addtop .fv-filters input{max-width:none;padding:6px 8px;height:34px}
+#fv-a-p1 .fv-filters{display:grid;grid-template-columns:1fr 1fr;}#fv-a-p1 #fv-a-rider{grid-column:1/-1;min-width:0!important}#fv-a-p1 #fv-a-search{min-width:0!important}
+#fv-a-locp .fv-filters{display:grid;grid-template-columns:1fr 1fr}#fv-a-locp #fv-a-centerbtn{min-width:0!important;grid-column:1/-1;order:-1}#fv-a-locp .fv-pickbtn{width:100%;box-sizing:border-box}
+.fv-addtop .fv-note{font-size:11.5px;line-height:1.4}
+.fv-plan{margin-bottom:12px!important;gap:10px!important}.fv-plan button{padding:8px 14px!important;gap:0!important}
+.fv-plan b{font-size:22px!important}.fv-plan span{font-size:13px}
+@media(max-width:1200px){.fv-addtop{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#fv-a-p1{grid-column:1/-1}}
+@media(max-width:700px){.fv-addtop{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){
  .fv-card,.fv-stat{animation:none!important}
  .fv-score .t i,.fv-hbar .t i{transition:none!important;width:var(--w)!important}
@@ -8381,28 +8407,69 @@ function fvLineChart(pts) {
     ${grid}<path class="fv-area" d="${area}" fill="url(#fvg)"/><path class="fv-line" d="${d}" pathLength="1"/>${dots}${labels}</svg>`;
 }
 // Multi-series line chart with value labels (used by the Visit Report charts)
+// v126: every point shows its number (equal numbers on the same day are written once), rounder scale,
+// and a hover / tap box that lists all lines for that day (fvTip, below).
+function fvNiceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
 function fvMultiLine(labels, series, o = {}) {
   const n = labels.length;
   if (!n) return '<div class="fv-note" style="padding:30px 0;text-align:center;">No data for this period.</div>';
-  const W = o.w || 520, H = o.h || 220, pl = 30, pr = 18, pt = 20, pb = 28;
+  const W = o.w || 520, H = o.h || 220, pl = 32, pr = 16, pt = 22, pb = 28;
   const all = series.flatMap(s => s.values.filter(v => v !== null && v !== undefined));
-  const maxV = o.max || Math.max(1, ...all);
+  const maxV = o.max || fvNiceMax(Math.max(1, ...all) * 1.12);
   const X = i => n === 1 ? pl + (W - pl - pr) / 2 : pl + (W - pl - pr) * i / (n - 1);
   const Y = v => pt + (H - pt - pb) * (1 - v / maxV);
-  const grid = [0, maxV / 2, maxV].map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e8ebf4"/><text x="${pl - 5}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" text-anchor="end" fill="#9aa1bb">${fvNum(v)}</text>`).join('');
-  const showLabels = n <= 12;
+  const ticks = [0, .25, .5, .75, 1].map(k => k * maxV);
+  const grid = ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e8ebf4" class="fv-gl"/><text x="${pl - 5}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" text-anchor="end" fill="#9aa1bb">${fvNum(v)}</text>`).join('');
+  const showLabels = n <= 40, fs = n > 20 ? 10 : 11;
+  const taken = labels.map(() => []);   // label heights already written at each point
   const lines = series.map(s => {
     let d = '', pen = false;
     s.values.forEach((v, i) => { if (v === null || v === undefined) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)} `; pen = true; });
-    const dots = s.values.map((v, i) => (v === null || v === undefined) ? '' :
-      `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.2" fill="${s.color}"><title>${escapeHtml(labels[i])} · ${escapeHtml(s.name)}: ${fvNum(v)}${o.suffix || ''}</title></circle>` +
-      (showLabels ? `<text x="${X(i).toFixed(1)}" y="${(Y(v) - 7).toFixed(1)}" font-size="9" font-weight="600" text-anchor="middle" fill="${s.color}">${fvNum(v)}${o.suffix || ''}</text>` : '')).join('');
+    const dots = s.values.map((v, i) => (v === null || v === undefined) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.2" fill="${s.color}"/>`).join('');
     return `<path class="fv-line" d="${d.trim()}" pathLength="1" style="stroke:${s.color}"/>${dots}`;
   }).join('');
-  const step = Math.max(1, Math.ceil(n / 7));
+  // numbers: biggest series first so it sits on top; skip zeros of a line that is zero all period, and repeats
+  let nums = '';
+  if (showLabels) series.slice().reverse().forEach(s => {
+    const allZero = s.values.every(v => !v);
+    s.values.forEach((v, i) => {
+      if (v === null || v === undefined || (allZero && series.length > 1)) return;
+      const y = Y(v) - 7;
+      if (taken[i].some(t => Math.abs(t - y) < fs + 1)) return;
+      taken[i].push(y);
+      nums += `<text class="fv-num" x="${X(i).toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="${s.color}">${fvNum(v)}${o.suffix || ''}</text>`;
+    });
+  });
+  const step = Math.max(1, Math.ceil(n / 8));
   const xl = labels.map((l, i) => (i % step === 0 || i === n - 1) ? `<text x="${X(i).toFixed(1)}" y="${H - 8}" font-size="9.5" text-anchor="middle" fill="#7a819c">${escapeHtml(l)}</text>` : '').join('');
+  const cw = n === 1 ? (W - pl - pr) : (W - pl - pr) / (n - 1);
+  const hits = labels.map((l, i) => `<rect class="fv-hit" x="${(X(i) - cw / 2).toFixed(1)}" y="${pt - 10}" width="${cw.toFixed(1)}" height="${H - pt - pb + 10}" data-fvtip="${escapeHtml(l + '\n' + series.map(s => s.name + ': ' + (s.values[i] === null || s.values[i] === undefined ? '—' : fvNum(s.values[i]) + (o.suffix || ''))).join('\n'))}"/>`).join('');
   const legend = series.length > 1 || o.legend ? `<div class="fv-legend">${series.map(s => `<span><i style="background:${s.color}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>` : '';
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Trend chart">${grid}${lines}${xl}</svg>${legend}`;
+  fvTipInit();
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Trend chart">${grid}${lines}${nums}${xl}${hits}</svg>${legend}`;
+}
+// one small box that follows the mouse (or finger) over any element with data-fvtip (charts on every page)
+function fvTipInit() {
+  if (window.__fvTip) return; window.__fvTip = true;
+  const st = document.createElement('style');
+  st.textContent = `#fv-tip{position:fixed;z-index:99999;pointer-events:none;background:#151C3F;color:#fff;border-radius:10px;padding:8px 11px;font:12.5px/1.45 Inter,system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.25);white-space:pre;display:none;max-width:280px}
+    #fv-tip b{display:block;margin-bottom:2px;color:#ffd77a} .fv-hit{fill:transparent;cursor:crosshair} .fv-hit:hover{fill:rgba(30,42,110,.06)} html.fh-dark .fv-hit:hover{fill:rgba(255,255,255,.06)}
+    .fv-num{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round} html.fh-dark .fv-num{stroke:#171e46} html.fh-dark .fv-gl{stroke:#273066}`;
+  document.head.appendChild(st);
+  const tip = document.createElement('div'); tip.id = 'fv-tip'; document.body.appendChild(tip);
+  const show = (el, x, y) => {
+    const t = String(el.getAttribute('data-fvtip') || '').split('\n');
+    tip.innerHTML = '<b>' + escapeHtml(t[0]) + '</b>' + t.slice(1).map(escapeHtml).join('\n');
+    tip.style.display = 'block';
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x + 14)) + 'px';
+    tip.style.top = Math.max(6, (y - h - 12 < 6 ? y + 16 : y - h - 12)) + 'px';
+  };
+  document.addEventListener('mousemove', (e) => { const el = e.target.closest && e.target.closest('[data-fvtip]'); if (el) show(el, e.clientX, e.clientY); else tip.style.display = 'none'; }, { passive: true });
+  document.addEventListener('touchstart', (e) => { const el = e.target.closest && e.target.closest('[data-fvtip]'); const t = e.touches[0]; if (el && t) show(el, t.clientX, t.clientY); else tip.style.display = 'none'; }, { passive: true });
+  document.addEventListener('scroll', () => { tip.style.display = 'none'; }, { passive: true, capture: true });
+  let last = null; const _show = show; setInterval(() => { if (tip.style.display !== 'none' && last && !document.contains(last)) tip.style.display = 'none'; }, 400);
+  document.addEventListener('mouseover', (e) => { last = e.target.closest && e.target.closest('[data-fvtip]'); }, { passive: true });
 }
 function fvRing(score, size = 92) {
   const v = Math.max(0, Math.min(100, Number(score) || 0)), col = v >= 90 ? '#2e7d4f' : (v >= 75 ? '#d9962b' : '#c0532f');
@@ -8582,19 +8649,21 @@ async function fvPageReport(host) {
           return { id, name: nameOf(id), on: fvVisitCount(von), onT: tOn * months, onR: dist(von), off: fvVisitCount(vof), offT: tOff * months, offR: dist(vof),
             tv: fvVisitCount(vs), tr: dist(vs), open: is.filter(i => i.status === 'open').length, res: is.filter(i => i.status === 'resolved').length, it: is.length,
             kpi: tOn > 0 ? (monthOn >= tOn ? 'ok' : (kPast ? 'no' : 'prog')) : 'na', avg: fvAvg(vs) };
-        }).filter(r => r.tv || r.it || regionIds.size <= 12).sort((a, b) => a.name.localeCompare(b.name));
+        }).filter(r => r.tv || r.it || regionIds.size <= 12).sort((a, b) => (!a.tv && !a.it) - (!b.tv && !b.it) || a.name.localeCompare(b.name));
         const gOn = visits.filter(v => v.visit_type === 'Onsite'), gOff = visits.filter(v => v.visit_type !== 'Onsite');
         const gTot = { on: fvVisitCount(gOn), off: fvVisitCount(gOff), tv: fvVisitCount(visits), onR: fvRiderCount(gOn), offR: fvRiderCount(gOff), tr: fvRiderCount(visits) };
         const sum = (k) => (k in gTot ? gTot[k] : rows.reduce((s, r) => s + r[k], 0));
-        const frac = (c, t) => t > 0 ? `${c}<span class="fv-note">/${t}</span>` : `${c}`;
+        const frac = (c, t, quiet) => t > 0 ? `<div class="fv-frac${quiet ? ' q' : ''}"><span><b>${c}</b> / ${t}</span><i><em style="width:${Math.min(100, c / t * 100).toFixed(0)}%" class="${c >= t ? 'ok' : c / t >= .5 ? 'w' : 'b'}"></em></i></div>` : `<b>${c}</b>`;
+        const num = (n, cls) => n ? `<span class="fv-n ${cls}">${n}</span>` : '<span class="fv-n z">0</span>';
+        const scoreP = (a) => a === null ? '<span class="fv-note">—</span>' : `<span class="fv-n ${fvScoreCls(a)}">${fvNum(a)}%</span>`;
         const kpiPill = (k) => k === 'ok' ? '<span class="fv-pill green">Achieved</span>' : k === 'prog' ? '<span class="fv-pill amber">In progress</span>' : k === 'no' ? '<span class="fv-pill red">Not Achieved</span>' : '<span class="fv-note">—</span>';
-        teamHtml = `<div class="fv-card2"><h3>By Team</h3><div style="overflow-x:auto;"><table class="fv-table">
-          <thead><tr><th rowspan="2">Team</th><th colspan="2" class="c">On Site</th><th colspan="2" class="c">Online</th><th colspan="2" class="c">Total</th><th colspan="3" class="c g-red">Issues</th><th rowspan="2" class="c g-olive">KPI<br><span style="font-weight:400;font-size:9px;">(${ftMonthLabel(d.km)})</span></th><th rowspan="2" class="c">Avg Score</th></tr>
-          <tr><th class="c">Visit count</th><th class="c">Rider count</th><th class="c">Visit count</th><th class="c">Rider count</th><th class="c">Total visit</th><th class="c">Total rider</th><th class="c g-red">Open</th><th class="c g-red">Resolved</th><th class="c g-red">Total</th></tr></thead>
-          <tbody>${rows.map(r => `<tr><td><strong>${escapeHtml(r.name)}</strong></td><td class="c">${frac(r.on, r.onT)}</td><td class="c">${r.onR}</td><td class="c">${frac(r.off, r.offT)}</td><td class="c">${r.offR}</td>
-            <td class="c">${r.tv}</td><td class="c">${r.tr}</td><td class="c" style="color:#c0392b;font-weight:600;">${r.open}</td><td class="c" style="color:#0f7a56;font-weight:600;">${r.res}</td><td class="c">${r.it}</td>
-            <td class="c">${kpiPill(r.kpi)}</td><td class="c" style="font-weight:600;color:${r.avg === null ? '#999' : fvScoreColor(r.avg)};">${r.avg === null ? '—' : fvNum(r.avg) + '%'}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td>Total</td><td class="c">${frac(sum('on'), sum('onT'))}</td><td class="c">${sum('onR')}</td><td class="c">${frac(sum('off'), sum('offT'))}</td><td class="c">${sum('offR')}</td><td class="c">${sum('tv')}</td><td class="c">${sum('tr')}</td><td class="c">${sum('open')}</td><td class="c">${sum('res')}</td><td class="c">${sum('it')}</td><td class="c"></td><td class="c">${fvNum(avg)}%</td></tr></tfoot></table></div>
+        teamHtml = `<div class="fv-card2"><h3>By Team</h3><div style="overflow-x:auto;"><table class="fv-table fv-teamt">
+          <thead><tr><th rowspan="2">Team</th><th colspan="2" class="c g-on">On-site</th><th colspan="2" class="c g-onl">Online</th><th colspan="2" class="c g-tot">Total</th><th colspan="3" class="c g-red">Issues</th><th rowspan="2" class="c g-olive">KPI<br><span style="font-weight:500;font-size:10px;text-transform:none;">${ftMonthLabel(d.km)}</span></th><th rowspan="2" class="c">Avg score</th></tr>
+          <tr><th class="c g-on">Visits / target</th><th class="c g-on">Riders</th><th class="c g-onl">Visits / target</th><th class="c g-onl">Riders</th><th class="c g-tot">Visits</th><th class="c g-tot">Riders</th><th class="c g-red">Open</th><th class="c g-red">Resolved</th><th class="c g-red">Total</th></tr></thead>
+          <tbody>${rows.map(r => `<tr class="${!r.tv && !r.it ? 'fv-zero' : ''}"><td><strong>${escapeHtml(r.name)}</strong>${!r.tv && !r.it ? '<div class="fv-note">no visits in these dates</div>' : ''}</td><td class="c">${frac(r.on, r.onT)}</td><td class="c">${num(r.onR, '')}</td><td class="c">${frac(r.off, r.offT, true)}</td><td class="c">${num(r.offR, '')}</td>
+            <td class="c">${num(r.tv, 'tot')}</td><td class="c">${num(r.tr, '')}</td><td class="c">${num(r.open, 'red')}</td><td class="c">${num(r.res, 'green')}</td><td class="c">${num(r.it, '')}${r.it ? `<div class="fv-note">${Math.round(r.res / r.it * 100)}% resolved</div>` : ''}</td>
+            <td class="c">${kpiPill(r.kpi)}</td><td class="c">${scoreP(r.avg)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="c">${frac(sum('on'), sum('onT'))}</td><td class="c">${sum('onR')}</td><td class="c">${frac(sum('off'), sum('offT'), true)}</td><td class="c">${sum('offR')}</td><td class="c">${sum('tv')}</td><td class="c">${sum('tr')}</td><td class="c">${num(sum('open'), 'red')}</td><td class="c">${num(sum('res'), 'green')}</td><td class="c">${sum('it')}${sum('it') ? `<div class="fv-note">${Math.round(sum('res') / sum('it') * 100)}% resolved</div>` : ''}</td><td class="c"></td><td class="c">${scoreP(avg)}</td></tr></tfoot></table></div>
           <p class="fv-note" style="margin-top:8px;">A <strong>visit</strong> is one Area Incharge visit on one date — checking several riders in it still counts as <strong>1 visit</strong>; the riders are counted in <em>Rider count</em>. Visit counts show <em>visits / target</em>, where the target is the sum of the monthly KPIs of the Area Incharges working in that team (× the months in the selected dates). KPI status judges the <strong>month shown in its heading</strong> (the month you selected, or the current month when your dates span several months); the current month shows <em>In progress</em> until the KPI is met.</p></div>`;
       }
 
@@ -9525,6 +9594,7 @@ async function fvPageAdd(body) {
   const monthKey = fvToday().slice(0, 7);
   try {
     const rows = await fvFetchAll(() => sb.from('fv_visits').select('rider_id, visit_date, visit_type, score, submitted_by_name').order('visit_date', { ascending: false }).order('created_at', { ascending: false }));
+    window.__fvRows = rows;   // v125: for the summary cards (insights.js)
     rows.forEach(v => {
       if (!lastMap.has(v.rider_id)) lastMap.set(v.rider_id, v);
       if (String(v.visit_date || '').slice(0, 7) === monthKey) { if (!monthMap.has(v.rider_id)) monthMap.set(v.rider_id, []); monthMap.get(v.rider_id).push(v); }
@@ -9566,7 +9636,7 @@ async function fvPageAdd(body) {
 
   body.innerHTML = `
     <div class="fv-plan" id="fv-a-plan"></div>
-    <div class="fv-panel" id="fv-a-p1"><h3>1 · Who was visited?</h3>
+    <div class="fv-addtop"><div class="fv-panel" id="fv-a-p1"><h3>1 · Who was visited?</h3>
       <div class="fv-filters">
         <select id="fv-a-region"><option value="">All my Teams / Regions</option>${regions.map(r => fvOpt(r.id, r.name, '')).join('')}</select>
         <input id="fv-a-search" type="search" placeholder="Search rider name or ID…" style="min-width:210px;">
@@ -9581,7 +9651,7 @@ async function fvPageAdd(body) {
         <select id="fv-a-city" hidden></select><select id="fv-a-center" hidden></select>
         <button type="button" class="fv-btn ghost" id="fv-a-loc" style="height:34px;">📍 Check my location</button></div>
       <div id="fv-a-near" style="margin-top:8px"></div>
-      <div id="fv-a-geo" class="fv-note"></div></div>
+      <div id="fv-a-geo" class="fv-note"></div></div></div>
     <div class="fv-panel" id="fv-a-cl"><h3>4 · Checklist <span class="fv-note">(${cps.length} checkpoints · ${fvNum(totalW)} points)</span></h3>
       ${cps.map((c, i) => `<div class="fv-cprow" data-c="${c.id}"><div class="hd"><div><strong>${i + 1}. ${escapeHtml(c.name)}</strong> <span class="fv-chip">${fvNum(c.weight)} pts</span></div>
         <div class="fv-seg"><button type="button" class="ok" data-s="OK">OK</button><button type="button" class="issue" data-s="Issue">Issue</button></div></div>
@@ -9673,6 +9743,7 @@ async function fvPageAdd(body) {
   };
   body.querySelector('#fv-a-region').addEventListener('change', fillPlan);
   fillPlan();
+  window.__fvPlan = { allowed, monthMap, lastMap, lastErr };   // v125: for the summary cards (insights.js)
   // ---- centre + location
   const cSel = body.querySelector('#fv-a-center'), gBox = body.querySelector('#fv-a-geo');
   let centerId = '';
@@ -9975,6 +10046,7 @@ async function fvPageTargets(body) {
 
 // ---------------- PAGE ROUTER (each sidebar item is its own page) ----------------
 const FV_PAGES = {
+  fv_exec:      ['All Field Visit numbers on one page: visits, riders inspected, KPIs, issues and suggestions.', (b) => (typeof fvPageExec === 'function' ? fvPageExec(b) : (b.innerHTML = emptyState('Please upload fv-exec.js to GitHub to see this page.')))],
   fv_report:    ['Every visit submitted by every Home Sampling team.', fvPageReport],
   fv_riders:    ['Individual rider evaluation history across all teams.', fvPageRiders],
   fv_issues:    ["Every issue raised during every Home Sampling team's visits.", fvPageIssues],
