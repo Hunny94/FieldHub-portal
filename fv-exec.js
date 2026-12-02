@@ -142,7 +142,7 @@
     let [visits, issues, riderList, targets, ai] = await Promise.all([safe('fv_visits', vCols), safe('fv_issues', iCols),
       fvLoadRiders().catch(() => []), fvLoadTargets().catch(() => []), fvLoadAiMap().catch(() => [])]);
     if (issues.length && !issues.some((i) => i.checkpoint_text)) issues = await all('fv_issues', '*');   // older layouts
-    issues.forEach((i) => { if (!i.checkpoint_text && i.cp_text) i.checkpoint_text = i.cp_text; if (!i.region_name) { const r = (state.regions || []).find((x) => x.id === i.region_id); if (r) i.region_name = r.name; } });   // demo data names
+    issues.forEach((i) => { if (!i.checkpoint_text && i.cp_text) i.checkpoint_text = i.cp_text; if (!i.region_name) { const r = ((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).find((x) => x.id === i.region_id); if (r) i.region_name = r.name; } });   // demo data names
     EX.cache = { visits, issues, riderList, targets, ai }; EX.at = Date.now();
     return EX.cache;
   }
@@ -197,7 +197,7 @@
     const tops = topOf(iss, 8);
     const regionOfTop = (k) => { const t = topOf(iss.filter((i) => i.checkpoint_text === k).map((i) => ({ checkpoint_text: i.region_name || '—' })), 1)[0]; return t ? ` · most in ${t[0]} (${t[1]})` : ''; };
     const U = EX.ui;
-    const rName = (id) => ((state.regions || []).find((x) => x.id === id) || {}).name || (v.find((x) => x.region_id === id) || {}).region_name || '—';
+    const rName = (id) => (((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).find((x) => x.id === id) || {}).name || (v.find((x) => x.region_id === id) || {}).region_name || '—';
     const seg = (key, opts) => `<div class="fx-seg">${opts.map(([v2, l]) => `<button type="button" data-fxk="${key}" data-fxv="${v2}" class="${U[key] === v2 ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const sumLine = (parts) => `<div class="fx-sum">${parts.filter(Boolean).map((p) => `<span>${p}</span>`).join('')}</div>`;
     const bandCol = (x) => x >= 90 ? '#1E8A5A' : x >= 75 ? '#E0A020' : '#D9534F';
