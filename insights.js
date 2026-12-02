@@ -117,7 +117,7 @@
   const chip = (pct, okAt, wAt, labels) => { labels = labels || ['On target', 'Watch', 'Behind']; return pct >= okAt ? `<span class="fhi-chip ok">${labels[0]}</span>` : pct >= wAt ? `<span class="fhi-chip w">${labels[1]}</span>` : `<span class="fhi-chip b">${labels[2]}</span>`; };
   const listCard = (title, sub, rows, key) => `<div class="fhi-card fhi-list"><div class="fhi-h"><div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div></div>` + (key ? `<div class="fhi-key">${key}</div>` : '') +
     (rows.length ? '<div class="fhi-rows">' + rows.map((x) => `<div class="fhi-reg"><div class="t"><span title="${esc(x.name)}">${esc(x.name)}</span><b>${esc(x.big)}</b></div><div class="fhi-bar"><i style="width:${Math.max(2, Math.min(100, x.pct))}%"></i></div><div class="s"><span>${x.line}</span>${x.chip}</div></div>`).join('') + '</div>' : '<div class="fhi-empty">Nothing to show yet.</div>') + '</div>';
-  const regionName = (id) => { try { const r = (state.regions || []).find((x) => x.id === id); return r ? r.name : 'No region'; } catch (_e) { return 'Region'; } };
+  const regionName = (id) => { try { const r = ((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).find((x) => x.id === id); return r ? r.name : 'No region'; } catch (_e) { return 'Region'; } };
   const isOpenReq = (r) => !['closed', 'resolved', 'rejected', 'cancelled'].includes(r.status);
   const role = () => { try { return state.profile.role; } catch (_e) { return ''; } };
   const HKEY = 'fh_ins_hide';
