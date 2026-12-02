@@ -1895,9 +1895,14 @@ async function showPendingPopupAnnouncement(){
 }
 
 async function loadRegions(){
+  // v132: a CLOSED (deactivated) region is left out of every list, filter and choice in the portal (state.regions).
+  // Old records keep their region name: names are looked up in state.regionsAll (fhRegAll / fhRegName).
   const { data } = await sb.from('regions').select('*').order('name');
-  state.regions = data || [];
+  state.regionsAll = data || [];
+  state.regions = state.regionsAll.filter(r => r.active !== false);
 }
+function fhRegAll(){ return (state && (state.regionsAll || state.regions)) || []; }
+function fhRegName(id){ const r = fhRegAll().find(x => x.id === id); return r ? r.name : ''; }
 async function loadDesignations(){
   const { data, error } = await sb.from('designations').select('*').order('sort_order').order('name');
   state.designations = error ? [] : (data || []);
@@ -2897,7 +2902,7 @@ async function acknowledgeCircular(circularId){
 
 async function openNewCircularModal(){
   const isRegionLocked = ['regional_poc','team_lead','coordinator'].includes(state.profile.role);
-  const myRegions = state.myRegionIds.map(id => state.regions.find(r=>r.id===id)).filter(Boolean);
+  const myRegions = state.myRegionIds.map(id => state.regions.find(r => r.id ===id)).filter(Boolean);
   const regionChoices = isRegionLocked ? myRegions : state.regions;
   const isRoleLockedToFieldStaff = state.profile.role === 'team_lead';
   const roleChoices = isRoleLockedToFieldStaff ? [['rider',ROLE_LABEL.rider],['coordinator',ROLE_LABEL.coordinator]] : Object.entries(ROLE_LABEL);
@@ -3444,7 +3449,7 @@ function fhRequestStore(requestId, on){
 async function fhRequestStoreDownload(){
   const list = (currentRequestsList || []).filter(r => r.store_pending && ['open', 'in_progress'].includes(r.status));
   if (!list.length) { toast('No requests are pending from the store.'); return; }
-  const reg = (id) => ((state.regions || []).find(x => x.id === id) || {}).name || '';
+  const reg = (id) => (fhRegAll().find(x => x.id === id) || {}).name || '';
   const days = (iso) => iso ? Math.max(0, Math.floor((Date.now() - new Date(iso)) / 864e5)) : '';
   const rows = list.map(r => ({ 'Request date': formatDate(r.created_at), 'Rider': r.rider?.full_name || '', 'Employee ID': r.rider?.employee_id || '', 'Region': reg(r.region_id), 'Item': r.category || '', 'Details': r.description || '',
     'Needed from store': r.store_note || '', 'Pending since': r.store_pending_at ? formatDate(r.store_pending_at) : '', 'Days waiting': days(r.store_pending_at), 'Handler': r.poc?.full_name || '', 'Status': (r.status || '').replace('_', ' ') }));
@@ -3897,7 +3902,7 @@ async function renderExpiries(){
       if (g.rows.length === 1 && g.first.profiles?.full_name){
         appliesTo = escapeHtml(g.first.profiles.full_name) + (g.first.profiles.employee_id ? ` <span class="mono">(${escapeHtml(g.first.profiles.employee_id)})</span>` : '');
       } else {
-        const regionNames = g.rows.map(r => state.regions.find(rg=>rg.id===r.region_id)?.name).filter(Boolean);
+        const regionNames = g.rows.map(r => fhRegAll().find(rg => rg.id ===r.region_id)?.name).filter(Boolean);
         const roleLabel = g.first.applies_to_role;
         appliesTo = `${escapeHtml(regionNames.join(', ') || '—')}${roleLabel ? ' · ' + escapeHtml(roleLabel) : ' (whole region)'}${g.rows.length>1 ? ` <span class="mono">(${g.rows.length} regions)</span>` : ''}`;
       }
@@ -4498,10 +4503,10 @@ async function renderTeam(){
 function regionNamesFor(p){
   if (p.role === 'super_admin') return 'All regions (whole portal)';   // v117: the Super Admin manages every region
   if (p.role !== 'rider' && p._regionIds && p._regionIds.length){
-    return p._regionIds.map(id => state.regions.find(r=>r.id===id)?.name).filter(Boolean).join(', ') || '—';
+    return p._regionIds.map(id => fhRegAll().find(r => r.id ===id)?.name).filter(Boolean).join(', ') || '—';
   }
   if (p.role === 'inventory_coordinator') return 'All regions';
-  return state.regions.find(r=>r.id===p.region_id)?.name || '—';
+  return fhRegAll().find(r => r.id ===p.region_id)?.name || '—';
 }
 
 async function toggleMemberStatus(profileId){
@@ -4804,6 +4809,7 @@ async function renderRegions(){
   const canAdd = isAdmin() || hasPermission('regions_add');
   const canEdit = isAdmin() || hasPermission('regions_edit');
   const canRemove = isAdmin() || hasPermission('regions_remove');
+  const canClose = isSuperAdmin() || hasPermission('region_close');   // v132: closing a region moves people and devices
   document.getElementById('topbar-actions').innerHTML = canAdd ? `<button class="btn" id="new-region-btn">+ Add Region</button>` : '';
   if (canAdd) document.getElementById('new-region-btn').onclick = () => openRegionModal(null);
 
@@ -4819,7 +4825,7 @@ async function renderRegions(){
     if (e.status === 'removed' && e.replacement_pending) countsByRegion[e.region_id].replacement++;
   });
 
-  main.innerHTML = `<table><thead><tr><th>Region</th><th>Sub-Regions / Cities</th><th>Approved</th><th>Working</th><th>Replacement Needed</th><th>Status</th>${(canEdit||canRemove)?'<th></th>':''}</tr></thead><tbody>
+  main.innerHTML = `<table><thead><tr><th>Region</th><th>Sub-Regions / Cities</th><th>Approved</th><th>Working</th><th>Replacement Needed</th><th>Status</th>${(canEdit||canClose)?'<th></th>':''}</tr></thead><tbody>
     ${(allRegions||[]).map(r=>{
       const subs = subsByRegion[r.id] || [];
       const counts = countsByRegion[r.id] || { working:0, replacement:0 };
@@ -4831,19 +4837,22 @@ async function renderRegions(){
       <td class="mono">${r.approved_headcount ?? '—'}</td>
       <td class="mono">${counts.working}</td>
       <td class="mono">${counts.replacement || '—'}</td>
-      <td><span class="badge ${r.active!==false?'active':'closed'}">${r.active!==false?'Active':'Deactivated'}</span></td>
-      ${(canEdit||canRemove) ? `<td style="white-space:nowrap;">
+      <td><span class="badge ${r.active!==false?'active':'closed'}">${r.active!==false?'Active':'Deactivated'}</span>${r.active===false && r.deactivated_at ? `<div class="hint" style="margin:2px 0 0;font-size:11.5px">since ${formatDate(r.deactivated_at)}</div>` : ''}</td>
+      ${(canEdit||canClose) ? `<td style="white-space:nowrap;">
         ${canEdit ? `<button class="btn small outline" data-edit-region="${r.id}">Edit</button>` : ''}
-        ${canRemove ? `<button class="btn small outline" data-toggle-region="${r.id}" data-active="${r.active!==false}">${r.active!==false?'Deactivate':'Reactivate'}</button>` : ''}
+        ${canClose ? (r.active!==false ? `<button class="btn small outline" data-close-region="${r.id}" title="Close this region: move or mark its riders, staff, tools and devices">Deactivate…</button>` : `<button class="btn small outline" data-close-region="${r.id}" title="Check that nothing is left in this closed region">Check / clean up</button> <button class="btn small outline" data-reopen-region="${r.id}">Reactivate</button>`) : ''}
       </td>` : ''}
     </tr>`;
     }).join('')}
   </tbody></table>
-  <p class="hint" style="margin-top:12px;">To add or rename sub-regions/cities, go to Settings → Sub-Regions / Cities. To set the Approved headcount, click Edit on a region.</p>`;
+  <p class="hint" style="margin-top:12px;"><b>Deactivate…</b> closes a region step by step: each rider is moved to another region or marked Resigned / Terminated / Transferred (their tools handed over or taken in hand), staff get another region, devices follow the rider and stock goes to the region you choose. A closed region is then hidden everywhere in the portal; reports before the closing date still show its old data.</p>
+  <p class="hint" style="margin-top:6px;">To add or rename sub-regions/cities, go to Settings → Sub-Regions / Cities. To set the Approved headcount, click Edit on a region.</p>`;
 
   main.querySelectorAll('[data-edit-region]').forEach(btn => {
     btn.onclick = () => openRegionModal((allRegions||[]).find(r=>r.id===btn.dataset.editRegion));
   });
+  main.querySelectorAll('[data-close-region]').forEach(btn => { btn.onclick = () => { if (typeof fhRegionCloseModal === 'function') fhRegionCloseModal(btn.dataset.closeRegion); else toast('Please upload region-close.js to GitHub first.'); }; });
+  main.querySelectorAll('[data-reopen-region]').forEach(btn => { btn.onclick = () => { if (typeof fhRegionReopen === 'function') fhRegionReopen(btn.dataset.reopenRegion); }; });
   main.querySelectorAll('[data-toggle-region]').forEach(btn => {
     btn.onclick = async () => {
       const willDeactivate = btn.dataset.active === 'true';
@@ -5706,7 +5715,7 @@ async function renderWarnings(){
         <span class="mono">${formatDate(w.created_at)}</span>
       </div>
       ${state.profile.role!=='rider' ? `<div class="mono" style="margin-bottom:8px;">
-        Rider: ${escapeHtml(w.rider?.full_name||'—')} · Employee ID: ${escapeHtml(w.rider?.employee_id||'—')} · Region: ${escapeHtml(state.regions.find(r=>r.id===w.rider?.region_id)?.name||'—')}
+        Rider: ${escapeHtml(w.rider?.full_name||'—')} · Employee ID: ${escapeHtml(w.rider?.employee_id||'—')} · Region: ${escapeHtml(fhRegAll().find(r => r.id ===w.rider?.region_id)?.name||'—')}
       </div>` : ''}
       <p style="font-size:13.5px;">${escapeHtml(w.description)}</p>
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -5782,7 +5791,7 @@ async function openNewWarningModal(){
     || (state.profile.role === 'team_lead' && hasPermission('warnings_issue_to_coordinator'));
   const targetRoles = canTargetCoordinators ? ['rider','coordinator'] : ['rider'];
   const riders = state.profilesInScope.filter(p=>targetRoles.includes(p.role) && fhLive(p));
-  const options = riders.map(p=>`<option value="${p.id}" data-empid="${escapeHtml(p.employee_id||'—')}" data-region="${escapeHtml(state.regions.find(r=>r.id===p.region_id)?.name||'—')}">${escapeHtml(p.full_name)} ${p.employee_id?'('+escapeHtml(p.employee_id)+')':''}</option>`).join('');
+  const options = riders.map(p=>`<option value="${p.id}" data-empid="${escapeHtml(p.employee_id||'—')}" data-region="${escapeHtml(fhRegAll().find(r => r.id ===p.region_id)?.name||'—')}">${escapeHtml(p.full_name)} ${p.employee_id?'('+escapeHtml(p.employee_id)+')':''}</option>`).join('');
   const typeOptions = state.warningTypes.map(t=>`<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
   openModal(`
     <h2>Add warning</h2>
@@ -6038,9 +6047,9 @@ async function renderCompliance(){
     try { sb.channel('cmp-live').on('postgres_changes', { event: '*', schema: 'public', table: 'roster_entries' }, kick).on('postgres_changes', { event: '*', schema: 'public', table: 'compliance_submissions' }, kick).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, kick).subscribe(); } catch (_) {} }
   const canCorrect = isSuperAdmin() || hasPermission('manage_types');
   const F = window.__cmpF = window.__cmpF || { region: '', q: '', st: '' };
-  const rgName = (r) => state.regions.find(rg=>rg.id===(r.cmp_region||r.region_id))?.name||'';
+  const rgName = (r) => fhRegAll().find(rg => rg.id ===(r.cmp_region||r.region_id))?.name||'';
   const regionIds = [...new Set(riders.map(r => r.cmp_region || r.region_id).filter(Boolean))];
-  const regionOpts = regionIds.map(id => [id, state.regions.find(rg=>rg.id===id)?.name||'—']).sort((a,b)=>a[1].localeCompare(b[1]));
+  const regionOpts = regionIds.map(id => [id, fhRegAll().find(rg => rg.id ===id)?.name||'—']).sort((a,b)=>a[1].localeCompare(b[1]));
   const cur = currentPeriod(), months = []; for (let i = 0; i < 36; i++) months.push(shiftPeriod(cur, -i));
   if (!months.includes(period)) months.unshift(period);
   const itemsN = state.complianceItemTypes;
@@ -6908,6 +6917,7 @@ const GRANTABLE_PERMISSIONS = [
   ['regions_add', 'Regions/Sub-Regions — Add'],
   ['regions_edit', 'Regions/Sub-Regions — Edit'],
   ['regions_remove', 'Regions/Sub-Regions — Remove/Deactivate'],
+  ['region_close', 'Regions — Close / reopen a region (moves its riders, staff, tools and devices)'],
   ['manage_types', 'Manage Warning/Expiry/Compliance/Tool Types'],
   ['expiry_edit', 'Expiry Tracker — Edit entries'],
   ['expiry_delete', 'Expiry Tracker — Delete entries permanently'],
@@ -7535,7 +7545,7 @@ async function renderTools(){
   const TI_SEL = new Set();
   const toolNames = [...new Set(issuances.map(i => i.tool_types?.name).filter(Boolean))].sort();
   const riderNames = [...new Map(issuances.filter(i => i.rider_id).map(i => [i.rider_id, (i.profiles?.full_name || '—') + (i.profiles?.employee_id ? ' (' + i.profiles.employee_id + ')' : '')])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const issRegions = [...new Set(issuances.map(i => i.region_id).filter(Boolean))].map(id => [id, (state.regions.find(r => r.id === id) || {}).name || 'Region']).sort((a, b) => a[1].localeCompare(b[1]));
+  const issRegions = [...new Set(issuances.map(i => i.region_id).filter(Boolean))].map(id => [id, (fhRegAll().find(r => r.id === id) || {}).name || 'Region']).sort((a, b) => a[1].localeCompare(b[1]));
   const tiDate = (iso) => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';   // v127: 08 Oct 2026 on one line
   const renderRows = (list) => `<table class="ti-table"><thead><tr>${isSuperAdmin()?'<th style="width:28px"><input type="checkbox" id="ti-all" title="Select all shown"></th>':''}<th>Rider</th><th>Employee ID</th><th>Tool</th><th>Serial No.</th><th>Issued</th><th>Next Due</th><th>Status</th><th>Rider acknowledged</th>${isSuperAdmin()?'<th></th>':''}</tr></thead><tbody>
     ${list.map(i => {
@@ -8821,7 +8831,7 @@ async function fvPageReport(host) {
         const kEnd = fvMonthEnd(d.km), kEval = kEnd < today ? kEnd : today, kPast = kEnd < today;
         const regionIds = new Set(fvRegionOptions().filter(x => !f.region || x.id === f.region).map(x => x.id));
         if (!f.region && fvSeesAllAreas()) visits.forEach(v => v.region_id && regionIds.add(v.region_id));
-        const nameOf = (id) => (state.regions.find(x => x.id === id)?.name) || visits.find(v => v.region_id === id)?.region_name || '—';
+        const nameOf = (id) => (fhRegAll().find(x => x.id === id)?.name) || visits.find(v => v.region_id === id)?.region_name || '—';
         const rows = [...regionIds].map(id => {
           const vs = visits.filter(v => v.region_id === id), is = issues.filter(i => i.region_id === id);
           const von = vs.filter(v => v.visit_type === 'Onsite'), vof = vs.filter(v => v.visit_type === 'Online');
@@ -8998,7 +9008,7 @@ function fvPeriodText(){
 }
 function fvFilterText(){
   const f = FV.f, bits = [];
-  if (f.region){ const n = (state.regions.find(x => x.id === f.region) || {}).name; if (n) bits.push('Team: ' + n); }
+  if (f.region){ const n = (fhRegAll().find(x => x.id === f.region) || {}).name; if (n) bits.push('Team: ' + n); }
   if (f.type) bits.push('Type: ' + fvTypeLabel(f.type));
   if (f.q) bits.push('Rider search: ' + f.q);
   return bits.join('  |  ');
@@ -11877,7 +11887,7 @@ async function renderRosterMain(){
   });
   const replacementPending = entries.filter(e=>e.status==='removed' && e.replacement_pending).length;
   const regionIdsInPlay = [...new Set(entries.map(e=>e.region_id))];
-  const approvedHeadcount = regionIdsInPlay.reduce((sum, rid) => sum + (state.regions.find(r=>r.id===rid)?.approved_headcount || 0), 0);
+  const approvedHeadcount = regionIdsInPlay.reduce((sum, rid) => sum + (fhRegAll().find(r => r.id ===rid)?.approved_headcount || 0), 0);
 
   const shiftNames = [...new Set(entries.map(e=>e.shift_types?.name).filter(Boolean))];
   const dayOffs = [...new Set(entries.map(e=>e.day_off).filter(Boolean))];
@@ -12174,7 +12184,7 @@ async function renderRosterMain(){
     document.querySelectorAll('[data-reinstate-roster]').forEach(btn => {
       btn.onclick = async () => {
         const entry = entries.find(e=>e.id===btn.dataset.reinstateRoster);
-        const region = state.regions.find(r=>r.id===entry.region_id);
+        const region = fhRegAll().find(r => r.id ===entry.region_id);
         if (region?.approved_headcount != null){
           const { count: workingCount } = await sb.from('roster_entries').select('id', {count:'exact', head:true}).eq('region_id', entry.region_id).neq('status','removed');
           if ((workingCount||0) >= region.approved_headcount){
@@ -12363,7 +12373,7 @@ async function openRosterModal(entry, prefill){
     // entry, or when re-approving into a region that's already full.
     const isNewOrReactivating = !entry || (entry.status === 'removed');
     if (isNewOrReactivating){
-      const region = state.regions.find(r=>r.id===regionId);
+      const region = fhRegAll().find(r => r.id ===regionId);
       if (region?.approved_headcount != null){
         const { count: workingCount } = await sb.from('roster_entries').select('id', {count:'exact', head:true}).eq('region_id', regionId).neq('status','removed');
         if ((workingCount||0) >= region.approved_headcount){
@@ -12949,25 +12959,32 @@ function fhNoteCss(){
   if (document.getElementById('fhn-css')) return;
   const st = document.createElement('style'); st.id = 'fhn-css';
   st.textContent = `
-  #fh-notes{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:100000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;width:340px;max-width:calc(100vw - 24px);pointer-events:none}
-  .fhn{pointer-events:auto;position:relative;width:100%;box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;background:#fff;color:#1c2340;border-radius:12px;padding:9px 34px 10px 12px;
-    border:1px solid #e3e7f2;border-left:4px solid #2f4fd0;box-shadow:0 10px 28px -8px rgba(15,22,70,.35);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden;
+  #fh-notes{--n-info:#1E2A6E;--n-ok:#1E8A5A;--n-warn:#C9921A;--n-err:#C1502E;--n-bg:#fff;--n-line:#e3e7f2;--n-tt:#151C3F;--n-bd:#4a537a;--n-track:rgba(30,42,110,.10);
+    position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:100000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;width:340px;max-width:calc(100vw - 24px);pointer-events:none}
+  html.fh-dark #fh-notes{--n-info:#E0B23B;--n-ok:#4ADE80;--n-warn:#FFC24D;--n-err:#FF8A7A;--n-bg:#171e46;--n-line:#2b357a;--n-tt:#eef1ff;--n-bd:#c3cae8;--n-track:rgba(255,255,255,.12)}
+  .fhn{--k:var(--n-info);pointer-events:auto;position:relative;width:100%;box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;background:var(--n-bg);color:var(--n-tt);border-radius:12px;padding:9px 34px 12px 12px;
+    border:1px solid var(--n-line);border-left:4px solid var(--k);box-shadow:0 10px 28px -8px rgba(15,22,70,.35);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden;
     transform:translateX(120%);opacity:0;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .32s,margin .25s,max-height .25s;max-height:180px}
+  .fhn.ok{--k:var(--n-ok)} .fhn.err{--k:var(--n-err)} .fhn.warn{--k:var(--n-warn)} .fhn.info{--k:var(--n-info)}
   .fhn.in{transform:none;opacity:1} .fhn.out{transform:translateX(120%);opacity:0;max-height:0;margin-top:-8px;padding-top:0;padding-bottom:0;border-width:0}
-  .fhn.ok{border-left-color:#1E8A5A} .fhn.err{border-left-color:#D9534F} .fhn.warn{border-left-color:#E0A020} .fhn.info{border-left-color:#2f4fd0}
-  .fhn .ic{flex:0 0 auto;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:#2f4fd0;margin-top:1px}
-  .fhn.ok .ic{background:#1E8A5A} .fhn.err .ic{background:#D9534F} .fhn.warn .ic{background:#E0A020}
-  .fhn .tx{flex:1;min-width:0} .fhn .tt{font-weight:700;color:#151C3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .fhn .bd{color:#4a537a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word} .fhn.open .bd{-webkit-line-clamp:12}
-  .fhn .bd.only{color:#1c2340}
-  .fhn .x{all:unset;position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:#8a93b0;font-size:15px} .fhn .x:hover{background:#eef1fb;color:#151C3F}
-  .fhn .ac{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap} .fhn .ac button{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:3px 10px;border-radius:7px;background:#1E2A6E;color:#fff} .fhn .ac button.l{background:transparent;color:#4a5bc2;padding:3px 4px}
-  .fhn .pb{position:absolute;left:0;bottom:0;height:2px;background:currentColor;opacity:.25;width:100%;transform-origin:left;color:#2f4fd0} .fhn.ok .pb{color:#1E8A5A} .fhn.err .pb{color:#D9534F} .fhn.warn .pb{color:#E0A020}
+  .fhn .ic{flex:0 0 auto;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:var(--k);margin-top:1px}
+  html.fh-dark .fhn .ic{color:#151C3F}
+  .fhn .tx{flex:1;min-width:0} .fhn .tt{font-weight:700;color:var(--n-tt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fhn .bd{color:var(--n-bd);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word} .fhn.open .bd{-webkit-line-clamp:12}
+  .fhn .bd.only{color:var(--n-tt)}
+  .fhn .x{all:unset;position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--n-bd);font-size:15px;opacity:.75} .fhn .x:hover{opacity:1;background:var(--n-track)}
+  .fhn .ac{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap} .fhn .ac button{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:3px 10px;border-radius:7px;background:#1E2A6E;color:#fff} .fhn .ac button.l{background:transparent;color:#1E2A6E;padding:3px 4px;text-decoration:underline}
+  html.fh-dark .fhn .ac button{background:#E0B23B;color:#151C3F} html.fh-dark .fhn .ac button.l{background:transparent;color:#E0B23B}
+  /* the running line: a light track along the bottom, the colour of the notice fills it and runs down to the left */
+  .fhn .pb{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--n-track)} .fhn .pb i{display:block;height:100%;width:100%;background:var(--k);transform-origin:left center;border-radius:0 3px 3px 0}
+  .fhn.paused .pb i{opacity:.55}
   .fhn.click .tx{cursor:pointer}
   #fh-notes .more{pointer-events:auto;align-self:flex-end;font:600 11.5px Inter,system-ui,sans-serif;color:#fff;background:#1E2A6E;border-radius:99px;padding:3px 10px;box-shadow:0 6px 16px -6px rgba(15,22,70,.5);display:flex;gap:8px;align-items:center}
   #fh-notes .more button{all:unset;cursor:pointer;text-decoration:underline;opacity:.85}
-  html.fh-dark .fhn{background:#171e46;color:#e8ecff;border-color:#2b357a} html.fh-dark .fhn .tt,html.fh-dark .fhn .bd.only{color:#eef1ff} html.fh-dark .fhn .bd{color:#c3cae8}
-  html.fh-dark .fhn .x:hover{background:#243070;color:#fff} html.fh-dark .fhn .ac button.l{color:#9fb0ff} html.fh-dark #fh-notes .more{background:#E0B23B;color:#151C3F}
+  html.fh-dark #fh-notes .more{background:#E0B23B;color:#151C3F}
+  /* 3D look: the same raised card as the rest of the portal */
+  body.fh3d-on .fhn{box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 1px 1px rgba(30,42,110,.07),0 4px 10px -3px rgba(30,42,110,.14),0 18px 36px -12px rgba(30,42,110,.32)}
+  html.fh-dark body.fh3d-on .fhn{background:linear-gradient(165deg,#242e6e,#141a4c);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(224,178,59,.18),0 18px 40px -12px rgba(0,0,0,.6)}
   body:has(#fh-notes .fhn) #fh-totop{opacity:0!important;pointer-events:none!important}
   @media (max-width:640px){#fh-notes{left:10px;right:10px;width:auto;max-width:none;align-items:stretch} body:has(.modal-overlay) #fh-notes{top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto} .fhn{font-size:12.5px}}
   @media (prefers-reduced-motion:reduce){.fhn{transition:none}}`;
@@ -12997,23 +13014,33 @@ function fhNoteClose(n){
   setTimeout(() => { n.el.remove(); fhNoteNext(); }, 300);
   if (n.onClose) try { n.onClose(); } catch (_e) {}
 }
-function fhNoteTimer(n){
+function fhNoteMs(n){ return n.kind === 'err' ? 8000 : n.kind === 'warn' ? 6500 : 4500; }
+// run (or keep running) the timer: the line shrinks over the time that is left
+function fhNoteRun(n, ms){
   clearTimeout(n.timer); if (n.sticky) return;
-  const ms = n.kind === 'err' ? 8000 : n.kind === 'warn' ? 6500 : 4500;
-  const pb = n.el.querySelector('.pb'); if (pb){ pb.style.transition = 'none'; pb.style.transform = 'scaleX(1)'; void pb.offsetWidth; pb.style.transition = `transform ${ms}ms linear`; pb.style.transform = 'scaleX(0)'; }
+  n.left = ms; n.started = Date.now(); n.el.classList.remove('paused');
+  const bar = n.el.querySelector('.pb i');
+  if (bar){ const now = n.total ? n.left / n.total : 1; bar.style.transition = 'none'; bar.style.transform = `scaleX(${now})`; void bar.offsetWidth; bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = 'scaleX(0)'; }
   n.timer = setTimeout(() => fhNoteClose(n), ms);
 }
+function fhNoteTimer(n){ n.total = fhNoteMs(n); fhNoteRun(n, n.total); }   // a fresh full time (new notice, or the same notice again)
+function fhNotePause(n){
+  if (n.sticky || n.closing || n.el.classList.contains('paused')) return;
+  clearTimeout(n.timer); n.left = Math.max(300, n.left - (Date.now() - n.started)); n.el.classList.add('paused');
+  const bar = n.el.querySelector('.pb i'); if (bar){ const t = getComputedStyle(bar).transform; bar.style.transition = 'none'; bar.style.transform = t; }
+}
+function fhNoteResume(n){ if (n.sticky || n.closing || !n.el.classList.contains('paused')) return; fhNoteRun(n, n.left); }
 function fhNoteShow(n){
   const box = fhNoteBox(), el = document.createElement('div');
   el.className = 'fhn ' + n.kind + (n.onClick ? ' click' : ''); el.setAttribute('role', n.kind === 'err' ? 'alert' : 'status');
   const icon = n.icon || (n.kind === 'ok' ? '✓' : n.kind === 'err' ? '!' : n.kind === 'warn' ? '!' : 'i');
-  el.innerHTML = `<span class="ic">${escapeHtml(icon)}</span><div class="tx">${n.title ? `<div class="tt" title="${escapeHtml(n.title)}">${escapeHtml(n.title)}</div>` : ''}${n.body ? `<div class="bd ${n.title ? '' : 'only'}">${escapeHtml(n.body)}</div>` : ''}${(n.actions || []).length ? `<div class="ac">${n.actions.map((a, i) => `<button type="button" data-i="${i}" class="${a.light ? 'l' : ''}">${escapeHtml(a.label)}</button>`).join('')}</div>` : ''}</div><button type="button" class="x" aria-label="Close" title="Close">✕</button>${n.sticky ? '' : '<span class="pb"></span>'}`;
+  el.innerHTML = `<span class="ic">${escapeHtml(icon)}</span><div class="tx">${n.title ? `<div class="tt" title="${escapeHtml(n.title)}">${escapeHtml(n.title)}</div>` : ''}${n.body ? `<div class="bd ${n.title ? '' : 'only'}">${escapeHtml(n.body)}</div>` : ''}${(n.actions || []).length ? `<div class="ac">${n.actions.map((a, i) => `<button type="button" data-i="${i}" class="${a.light ? 'l' : ''}">${escapeHtml(a.label)}</button>`).join('')}</div>` : ''}</div><button type="button" class="x" aria-label="Close" title="Close">✕</button>${n.sticky ? '' : '<span class="pb"><i></i></span>'}`;
   n.el = el; box.appendChild(el); FHN.shown.push(n);
   el.querySelector('.x').onclick = (e) => { e.stopPropagation(); if (n.onDismiss) try { n.onDismiss(); } catch (_e) {} fhNoteClose(n); };
   el.querySelectorAll('.ac button').forEach(b => b.onclick = async (e) => { e.stopPropagation(); const a = n.actions[+b.dataset.i]; try { await a.fn(); } catch (_e) {} if (!a.keep) fhNoteClose(n); });
   el.querySelector('.tx').onclick = () => { if (n.onClick){ try { n.onClick(); } catch (_e) {} fhNoteClose(n); } else el.classList.toggle('open'); };
-  el.onmouseenter = () => { clearTimeout(n.timer); const pb = el.querySelector('.pb'); if (pb){ const w = getComputedStyle(pb).transform; pb.style.transition = 'none'; pb.style.transform = w; } };
-  el.onmouseleave = () => fhNoteTimer(n);
+  el.onmouseenter = () => fhNotePause(n);     // hovering pauses the time; leaving carries on from where it stopped (it does not start again)
+  el.onmouseleave = () => fhNoteResume(n);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
   fhNoteTimer(n);
 }
