@@ -31,7 +31,7 @@
       <div class="fb-dim">${esc(ROLE_LABEL[p.role] || '')}${p.region_name ? ' · ' + esc(p.region_name) : ''}${p.hotspot ? ' · ' + esc(p.hotspot) : ''}${p.day_off ? ' · Day off: ' + esc(p.day_off) : ''}${p.shift ? ' · ' + esc(p.shift) : ''}</div>${p.personal_mobile ? `<div class="fb-dim">Personal: <a href="tel:${esc(toLocalPhone(p.personal_mobile))}">${esc(toLocalPhone(p.personal_mobile))}</a></div>` : ''}</div>
       ${loc ? `<div class="fb-act"><a href="tel:${esc(loc)}">📞 ${esc(loc)}</a>${digits ? `<a href="https://wa.me/${digits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>` : '<div class="fb-dim">No number on file</div>'}</div>`;
   }
-  const regionName = (id) => ((state.regions || []).find((r) => r.id === id) || {}).name || '';
+  const regionName = (id) => (((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).find((r) => r.id === id) || {}).name || '';
 
   // ---------- data helpers ----------
   async function myRoster() {
