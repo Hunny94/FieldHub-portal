@@ -17,7 +17,7 @@
   const SETUP = '<div class="empty-state"><p>Barcode Printers are not set up yet.</p><p class="hint">Ask the Super Admin to run <b>migration_78.sql</b> in Supabase (SQL Editor), then reopen this page.</p></div>';
   const missing = (e) => e && /relation|does not exist|schema cache|prn_/i.test(e.message || '');
   const err = (e) => (missing(e) ? 'Please run migration_78.sql in Supabase first.' : /city/i.test(e.message || '') ? 'Please run migration_79.sql in Supabase first.' : /row-level security|permission/i.test(e.message || '') ? 'You do not have access to this printer or region.' : /prn_printers_sn_uq|duplicate key/i.test(e.message || '') ? 'This S/N is already in the list.' : e.message);
-  const regName = (id) => ((state.regions || []).find((r) => r.id === id) || {}).name || '';
+  const regName = (id) => (((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).find((r) => r.id === id) || {}).name || '';   // closed regions keep their name on old records
   const place = (x) => [regName(x.region_id), x.city].filter(Boolean).join(' · ');
   const toArea = (x) => x.status === 'issued' && !x.rider_id;   // issued to a region / city, no named rider (v130)
   const cityList = (d) => [...new Set(d.printers.map((x) => x.city).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -433,14 +433,14 @@
   async function loadCov(withPos) {
     const safe = (pr) => pr.then((r) => (Array.isArray(r) ? r : (r && r.data) || [])).catch(() => []);
     const [regs, subs, roster, hot, riders, pos] = await Promise.all([
-      safe(sb.from('regions').select('id, name, approved_headcount').order('name')),
+      safe(sb.from('regions').select('id, name, approved_headcount, active').order('name')),
       safe(sb.from('sub_regions').select('id, name, region_id, approved_headcount').order('name')),
       safe(fvFetchAll(() => sb.from('roster_entries').select('id, rider_id, region_id, sub_region_id, hotspot, status').neq('status', 'removed').order('id'))),
       safe(sb.from('hotspots').select('name, region_id, sub_region_id').limit(5000)),
       safe(fvFetchAll(() => sb.from('profiles').select('id, full_name, employee_id, status').eq('role', 'rider').order('id'))),
       withPos ? safe(fvFetchAll(() => sb.from('pos_machines').select('id, status, rider_id, employee_id, region_id, sub_region_id').order('id'))) : Promise.resolve([])
     ]);
-    const c = { regs, subs, riders, pos, regName: new Map(regs.map((r) => [r.id, r.name])), subName: new Map(subs.map((x) => [x.id, x.name])), rid: new Map(riders.map((r) => [r.id, r])) };
+    const c = { regs: regs.filter((r) => r.active !== false), subs, riders, pos, regName: new Map(regs.map((r) => [r.id, r.name])), subName: new Map(subs.map((x) => [x.id, x.name])), rid: new Map(riders.map((r) => [r.id, r])) };
     const hotKey = new Map(hot.map((h) => [h.region_id + '|' + norm(h.name), h.sub_region_id]));
     c.work = new Map();
     roster.forEach((e) => { if (!e.rider_id || c.work.has(e.rider_id)) return; c.work.set(e.rider_id, { region: e.region_id, sub: e.sub_region_id || hotKey.get(e.region_id + '|' + norm(e.hotspot)) || null }); });
