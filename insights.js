@@ -170,7 +170,7 @@
     const p = requestParts(R, d14);
     const w = block('requests', kpis([
       { label: 'Open requests', value: R.filter(isOpenReq).length, d: delta(op(wk), op(pw), false, '', 'last week') + ' new', spark: d14.map((d) => op([d])), tip: 'Open + in progress now. Below: new requests this week compared with last week.' },
-      { label: 'In progress', value: R.filter((r) => r.status === 'in_progress').length, d: 'Being worked on now' },
+      { label: 'In progress', value: R.filter((r) => r.status === 'in_progress').length, d: (() => { const k = R.filter((r) => r.store_pending && isOpenReq(r)).length; return k ? `Being worked on now · <b>${k}</b> pending from store` : 'Being worked on now'; })() },
       { label: 'Closed this week', value: cl(wk), d: delta(cl(wk), cl(pw), true, '', 'last week'), spark: d14.map((d) => cl([d])) },
       { label: 'Average time to close', value: ttc(wk) + ' days', d: delta(ttc(wk), ttc(pw), false, ' d', 'last week'), tip: 'From the request being made to it being closed or resolved, for requests closed this week.' },
       { label: 'Busiest day', value: busy ? busy[0] : '—', d: busy ? busy[1] + ' requests in total on this weekday' : '' }
