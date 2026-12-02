@@ -30,15 +30,23 @@ function fhFetch(input, init){
 }
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: fhFetch }, auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
 // Loads the Excel reader only when it is needed (the library is large, so it is no longer loaded on every visit)
+// v133: the Excel reader (SheetJS 0.20.3) is kept in the portal itself (xlsx.full.min.js), so Excel works even when
+// cdn.sheetjs.com does not open. If that file is missing, the same version is tried from cdn.sheetjs.com, then from jsDelivr.
+let _fhXlsxP = null;
 function ensureXLSX(){
   if (window.XLSX) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';   // v116: 0.20.3 from SheetJS's own site (0.18.5 had two known security flaws)
-    s.onload = resolve;
-    s.onerror = () => reject(new Error('Could not load the Excel reader. Please check your internet connection.'));
+  if (_fhXlsxP) return _fhXlsxP;
+  const SRC = ['xlsx.full.min.js?v=0203', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'https://cdn.jsdelivr.net/npm/@e965/xlsx@0.20.3/dist/xlsx.full.min.js'];
+  const one = (src) => new Promise((resolve, reject) => {
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    const t = setTimeout(() => { s.remove(); reject(new Error('timeout')); }, 20000);
+    s.onload = () => { clearTimeout(t); window.XLSX ? resolve() : reject(new Error('empty')); };
+    s.onerror = () => { clearTimeout(t); s.remove(); reject(new Error('failed')); };
     document.head.appendChild(s);
   });
+  _fhXlsxP = SRC.reduce((p, src) => p.catch(() => one(src)), Promise.reject(new Error('start')))
+    .catch(() => { _fhXlsxP = null; throw new Error('Could not load the Excel reader. Please check your internet connection and try again.'); });
+  return _fhXlsxP;
 }
 
 const state = {
