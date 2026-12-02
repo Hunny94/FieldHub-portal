@@ -498,6 +498,8 @@ html.fh-dark .fh-slow{background:#1b2350;border-color:#262f62}
 html.fh-dark .fv-segd button{border-color:#262f62}
 html.fh-dark .rq-bar{background:#171e46}
 html.fh-dark .rq-chips button{background:#171e46;color:#dfe5ff;border-color:#262f62}
+.badge.rq-store{background:#fdf0d5;color:#8a5a00;border:1px solid #f1d58f}html.fh-dark .badge.rq-store{background:#3d3115;color:#ffd27a;border-color:#6b5520}
+.btn.rq-store-btn{background:#b7791f!important;color:#fff!important;border-color:#b7791f!important}.btn.rq-store-btn:hover{filter:brightness(1.08)}
 html.fh-dark .rq-chips button b{background:#1b2350;color:#dfe5ff}
 html.fh-dark .rq-grid label{color:#93a0d4}
 html.fh-dark .rq-grid select,html.fh-dark .rq-grid input{background:#171e46;color:#dfe5ff}
@@ -2246,7 +2248,7 @@ function ftNavViews(){
 function ftCanView(view){ return isSuperAdmin() || (view === 'ft_trend' ? (hasPermission('ft_trend') || hasPermission('ft_upload')) : hasPermission('ft_upload')); }
 function getAllowedViews(){
   const viewerOnly = !isAdmin() && state.myPermissions.has('viewer_only') && hasPermission('viewer_only');
-  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
+  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_stock','prn_repairs'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
   const extra = [];
   if (!viewerOnly && state.profile.role !== 'rider' && base.includes('roster')) { extra.push('roster_ai'); if (state.profile.role !== 'coordinator' || isAdmin()) extra.push('resigned'); if (isAdmin() || state.profile.role === 'regional_poc') extra.push('roster_log'); }
   // any page can be switched on for one person (Settings > Access Control)
@@ -2269,7 +2271,7 @@ const NAV_LABEL = {
   fv_add:'Add Visit', fv_teams:'Teams & Riders', fv_checklist:'Checklist Form', fv_targets:'Targets & KPI',
   ft_trend:'Trends', ft_data:'Uploaded Data', ft_upload:'Upload Fuel File',
   fr_my:'My Fuel Readings', fr_daily:'Daily Readings', fr_monthly:'Monthly Entry', fr_review:'Month-end Review', fr_people:'Fuel People', fr_bikes:'Bike Numbers', fr_settings:'Fuel Settings',
-  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', my_pos:'My POS', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log'
+  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log'
 };
 // Groups the sidebar into collapsible sections. 'dashboard' always stands alone at top.
 const NAV_GROUPS = [
@@ -2281,7 +2283,7 @@ const NAV_GROUPS = [
   { id: 'g_inventory',  label: 'Inventory',     items: ['expiries','tools','my_pos'] },
   { id: 'g_fuel',       label: 'Fuel Trends',   items: ['ft_trend','ft_data','ft_upload'] },
   { id: 'g_freimb',     label: 'Fuel Reimbursement', items: ['fr_my','fr_daily','fr_monthly','fr_review','fr_people','fr_bikes','fr_settings'] },
-  { id: 'g_pos',        label: 'POS Management', items: ['pos_dash','pos_stock','pos_repairs'] },
+  { id: 'g_pos',        label: 'Portable Devices', items: ['pos_dash','pos_stock','pos_repairs','prn_stock','prn_repairs'] },
   { id: 'g_admin',      label: 'Admin',         items: ['regions','settings','reports','activitylog'] }
 ];
 
@@ -2346,7 +2348,7 @@ const NAV_ICON_DEFAULT = {
   fv_checklist:'svg:clipboard', fv_targets:'svg:target',
   ft_trend:'svg:chart', ft_data:'svg:list', ft_upload:'svg:plus', g_fuel:'svg:fuel',
   fr_my:'svg:fuel', fr_daily:'svg:calendar', fr_monthly:'svg:clipboard', fr_review:'svg:check', fr_people:'svg:users', fr_bikes:'svg:card', fr_settings:'svg:gear', g_freimb:'svg:fuel',
-  pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', g_pos:'svg:card', my_pos:'svg:card',
+  pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', prn_stock:'svg:list', prn_repairs:'svg:wrench', g_pos:'svg:card', my_pos:'svg:card',
   g_knowledge:'svg:book', g_people:'svg:users', g_operations:'svg:briefcase', g_fieldvisits:'svg:clipboard', g_inventory:'svg:box', g_admin:'svg:lock'
 };
 // icon for a menu entry: the Super Admin's choice if there is one ('' = removed), otherwise the built-in default
@@ -2478,6 +2480,7 @@ async function navigateTo(view){
     else if (view.startsWith('ft_')) await renderFuelTrends(view);
     else if (view.startsWith('fr_')) { if (typeof renderFuelReimb === 'function') await renderFuelReimb(view); else main.innerHTML = '<div class="empty-state">Fuel Reimbursement is loading. Please refresh the page.</div>'; }
     else if (view === 'my_pos') { if (typeof renderMyPos === 'function') await renderMyPos(); }
+    else if (view.startsWith('prn_')) { if (typeof renderPrinters === 'function') await renderPrinters(view); else main.innerHTML = '<div class="empty-state">Please upload printers.js to GitHub to use Barcode Printers.</div>'; }
     else if (view.startsWith('pos_')) { if (typeof renderPos === 'function') await renderPos(view); else main.innerHTML = '<div class="empty-state">POS Management is loading. Please refresh the page.</div>'; }
     else if (view==='roster_ai') { if (typeof renderRosterAI === 'function') await renderRosterAI(); }
     else if (view==='resigned') { if (typeof renderResignedStaff === 'function') await renderResignedStaff(); }
@@ -3267,8 +3270,9 @@ async function renderRequests(){
   const rqDay = (iso) => new Date(iso).toLocaleDateString('sv-SE');
   const handlers = new Map(); const cats = new Set();
   requests.forEach(r => { handlers.set(r.assigned_poc_id || 'none', r.poc ? (r.poc.full_name + (r.poc.employee_id ? ' (' + r.poc.employee_id + ')' : '')) : 'Unassigned'); if (r.category) cats.add(r.category); });
-  const cnt = (st) => requests.filter(r => !st || r.status === st).length;
-  const chips = [['', 'All'], ['open', 'Open'], ['in_progress', 'In progress'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
+  const rqStore = (r) => !!r.store_pending && ['open', 'in_progress'].includes(r.status);   // v129: waiting for the store
+  const cnt = (st) => requests.filter(r => !st || (st === 'store' ? rqStore(r) : r.status === st)).length;
+  const chips = [['', 'All'], ['open', 'Open'], ['in_progress', 'In progress'], ['store', '⏸ Pending from Store'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
   const showHandler = state.profile.role !== 'rider';
   main.innerHTML = `
     <div class="rq-bar">
@@ -3280,15 +3284,16 @@ async function renderRequests(){
         <label>From date<input type="date" id="req-from" value="${RQ.from}"></label>
         <label>To date<input type="date" id="req-to" value="${RQ.to}"></label>
         <button type="button" class="btn small outline" id="req-clear">Clear filters</button>
+        ${showHandler ? `<button type="button" class="btn small outline" id="req-store-dl" title="Excel list of every request waiting for the store, to send to the store">⬇ Pending from Store list (${cnt('store')})</button>` : ''}
       </div>
       <div class="rq-count" id="req-count"></div>
     </div>
     <div id="req-list">${requests.map(r => `
-    <div class="card rq" data-rid="${r.id}" data-st="${r.status}" data-cat="${escapeHtml(r.category || '')}" data-h="${r.assigned_poc_id || 'none'}" data-day="${rqDay(r.created_at)}"
+    <div class="card rq" data-rid="${r.id}" data-st="${r.status}" data-store="${rqStore(r) ? 1 : ''}" data-cat="${escapeHtml(r.category || '')}" data-h="${r.assigned_poc_id || 'none'}" data-day="${rqDay(r.created_at)}"
          data-txt="${escapeHtml(((r.rider?.full_name || '') + ' ' + (r.rider?.employee_id || '') + ' ' + (r.poc?.full_name || '') + ' ' + (r.poc?.employee_id || '') + ' ' + (r.category || '') + ' ' + (r.description || '')).toLowerCase())}">
       <div class="rq-top">
         <div class="rq-title">${escapeHtml(r.category)}</div>
-        <span class="badge ${r.status}">${r.status.replace('_',' ')}</span>
+        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${rqStore(r) ? `<span class="badge rq-store" title="${escapeHtml('Waiting for the store' + (r.store_pending_at ? ' since ' + formatDate(r.store_pending_at) : '') + (r.store_note ? ': ' + r.store_note : ''))}">⏸ Pending from Store</span>` : ''}<span class="badge ${r.status}">${r.status.replace('_',' ')}</span></span>
       </div>
       <div class="rq-sub"><b>${escapeHtml(r.rider?.full_name||'—')}</b>${r.rider?.employee_id?' · '+escapeHtml(r.rider.employee_id):''}<span class="rq-dot">•</span>${formatDateTime(r.created_at)}${showHandler ? `<span class="rq-dot">•</span>Handler: ${escapeHtml(r.poc?.full_name||'Unassigned')}` : ''}</div>
       <div class="rq-desc">${escapeHtml(r.description)}</div>
@@ -3322,7 +3327,7 @@ async function renderRequests(){
     let n = 0;
     reqCards.forEach(c => {
       const d = c.dataset;
-      const ok = (!RQ.q || d.txt.includes(RQ.q)) && (!RQ.st || d.st === RQ.st) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
+      const ok = (!RQ.q || d.txt.includes(RQ.q)) && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
       c.style.display = ok ? '' : 'none'; if (ok) n++;
     });
     document.getElementById('req-count').textContent = `Showing ${n} of ${reqCards.length} request${reqCards.length === 1 ? '' : 's'}`;
@@ -3396,6 +3401,56 @@ async function renderRequests(){
   main.querySelectorAll('[data-req-revert]').forEach(btn => {
     btn.onclick = () => fhRevertRequestModal(btn.dataset.reqId);
   });
+  main.querySelectorAll('[data-req-store]').forEach(btn => { btn.onclick = () => fhRequestStore(btn.dataset.reqId, btn.dataset.reqStore === 'on'); });
+  { const dl = document.getElementById('req-store-dl'); if (dl) dl.onclick = () => fhRequestStoreDownload(); }
+}
+
+// v129: "Pending from Store" — a mark on an open / in-progress request (its status does not change), with a list to send to the store
+function fhRequestStore(requestId, on){
+  const r = (currentRequestsList || []).find(x => x.id === requestId); if (!r) return;
+  const runMsg = (e) => /store_pending|column/i.test(e.message || '') ? 'Please run migration_78.sql in Supabase first.' : e.message;
+  if (on) {
+    openModal(`<h2>⏸ Pending from Store</h2><p class="hint" style="margin-top:0">${escapeHtml(r.category || '')} for <b>${escapeHtml(r.rider?.full_name || '')}</b>${r.rider?.employee_id ? ' (' + escapeHtml(r.rider.employee_id) + ')' : ''}. The request stays open; the rider sees "Pending from Store". It appears in the <b>Pending from Store list</b> you can download and send to the store.</p>
+      <form id="rq-store-f"><div class="form-row"><label>What is needed from the store? (optional)</label><input id="rq-store-note" maxlength="200" placeholder="e.g. Rain coat size L, 1 piece" value="${escapeHtml(r.store_note || '')}"></div>
+      <button class="btn-primary" type="submit">Mark Pending from Store</button></form>`);
+    document.getElementById('rq-store-f').onsubmit = async (e) => {
+      e.preventDefault(); const note = document.getElementById('rq-store-note').value.trim();
+      const { error } = await sb.from('requests').update({ store_pending: true, store_pending_at: new Date().toISOString(), store_pending_by: state.user.id, store_note: note || null }).eq('id', requestId);
+      if (error) { toast('Could not save: ' + runMsg(error)); return; }
+      await sb.from('request_updates').insert({ request_id: requestId, message: '⏸ Pending from Store' + (note ? ': ' + note : ''), created_by: state.user.id });
+      closeModal(); toast('Marked as Pending from Store'); renderRequests();
+    };
+  } else {
+    openModal(`<h2>📦 Received from Store</h2><p class="hint" style="margin-top:0">${escapeHtml(r.category || '')} for <b>${escapeHtml(r.rider?.full_name || '')}</b>. The "Pending from Store" mark is removed${r.status === 'open' ? ' and the request moves to <b>In progress</b>' : ''}.</p>
+      <form id="rq-store-f"><div class="form-row"><label>Remark (optional)</label><input id="rq-store-note" maxlength="200" placeholder="e.g. Received, will hand over tomorrow"></div><button class="btn-primary" type="submit">Received from Store</button></form>`);
+    document.getElementById('rq-store-f').onsubmit = async (e) => {
+      e.preventDefault(); const note = document.getElementById('rq-store-note').value.trim();
+      const payload = { store_pending: false };
+      if (r.status === 'open') { payload.status = 'in_progress'; payload.in_progress_at = new Date().toISOString(); }
+      const { error } = await sb.from('requests').update(payload).eq('id', requestId);
+      if (error) { toast('Could not save: ' + runMsg(error)); return; }
+      await sb.from('request_updates').insert({ request_id: requestId, message: '📦 Received from Store' + (note ? ': ' + note : ''), created_by: state.user.id, new_status: payload.status || null });
+      closeModal(); toast('Received from store' + (payload.status ? ' — now In progress' : '')); renderRequests();
+    };
+  }
+}
+async function fhRequestStoreDownload(){
+  const list = (currentRequestsList || []).filter(r => r.store_pending && ['open', 'in_progress'].includes(r.status));
+  if (!list.length) { toast('No requests are pending from the store.'); return; }
+  const reg = (id) => ((state.regions || []).find(x => x.id === id) || {}).name || '';
+  const days = (iso) => iso ? Math.max(0, Math.floor((Date.now() - new Date(iso)) / 864e5)) : '';
+  const rows = list.map(r => ({ 'Request date': formatDate(r.created_at), 'Rider': r.rider?.full_name || '', 'Employee ID': r.rider?.employee_id || '', 'Region': reg(r.region_id), 'Item': r.category || '', 'Details': r.description || '',
+    'Needed from store': r.store_note || '', 'Pending since': r.store_pending_at ? formatDate(r.store_pending_at) : '', 'Days waiting': days(r.store_pending_at), 'Handler': r.poc?.full_name || '', 'Status': (r.status || '').replace('_', ' ') }));
+  try {
+    await ensureXLSX();
+    const wb = XLSX.utils.book_new(), ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [12, 22, 12, 16, 16, 34, 26, 13, 12, 20, 12].map(w => ({ wch: w }));
+    // a second sheet with the totals per item, handy for the store
+    const t = {}; list.forEach(r => { const k = r.category || 'Other'; t[k] = (t[k] || 0) + 1; });
+    const ws2 = XLSX.utils.json_to_sheet(Object.entries(t).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ Item: k, Requests: n })));
+    XLSX.utils.book_append_sheet(wb, ws, 'Pending from Store'); XLSX.utils.book_append_sheet(wb, ws2, 'Totals by item');
+    await fhSaveXlsx(wb, `pending-from-store-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  } catch (e) { downloadCSV(`pending-from-store-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(rows)); }
 }
 
 // ---------------------------------------------------------
@@ -3554,6 +3609,7 @@ async function changeRequestStatus(requestId, newStatus){
     if (wordLimit && countWords(remark) > wordLimit){ toast(`Please keep remarks under ${wordLimit} words`); return; }
 
     const payload = { status: newStatus };
+    if (reqRow && reqRow.store_pending && newStatus !== 'open') payload.store_pending = false;   // v129
     if (newStatus === 'in_progress') payload.in_progress_at = new Date().toISOString();
     if (newStatus === 'resolved') payload.resolved_at = new Date().toISOString();
     if (newStatus === 'closed') payload.closed_at = new Date().toISOString();
@@ -3597,6 +3653,8 @@ function requestActionControls(r){
     html += `<button class="btn small" data-req-id="${r.id}" data-req-status="in_progress">Mark In Progress</button>`;
   }
   if (canAct && ['open','in_progress'].includes(r.status)){
+    html += r.store_pending ? `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="off" title="The store has given the item">📦 Received from Store</button>`
+                            : `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="on" title="Waiting for the store to arrange the item">⏸ Pending from Store</button>`;
     html += `<button class="btn small success" data-req-id="${r.id}" data-req-status="resolved">Mark Resolved</button>`;
   }
   if (isRider && r.status==='resolved'){
@@ -7660,9 +7718,20 @@ async function fhToolDup(riderId, toolTypeId, date, serial){
 function fhToolDupMsg(x, same){ return 'Already issued: this tool was recorded for this rider on ' + formatDate(x.issued_date) + (x.serial_number ? ' (serial ' + x.serial_number + ')' : '') + '. Not added again.'; }
 
 function openBulkToolIssuanceModal(){
+  // v129: two ways — paste Employee IDs (as before), or upload an Excel / CSV file with a row per issue (the file is read in the browser, never stored)
   openModal(`
     <h2>Bulk issue tool</h2>
-    <p class="hint">Paste one <strong>Employee ID</strong> per line — all get the same tool. To backdate historical records (useful when first setting up the portal), you can optionally add a comma + date after the Employee ID to override the default date for that row: <code>EMP1001, 2025-03-15</code>. A serial number (e.g. barcode device number) can follow as a third value: <code>EMP1001, 2025-03-15, SN-10045</code> — leave the date empty to use the default: <code>EMP1001, , SN-10045</code>.</p>
+    <div class="bti-tabs" role="tablist"><button type="button" class="on" data-bti="file">📄 Upload Excel / CSV</button><button type="button" data-bti="paste">⌨ Paste Employee IDs</button></div>
+    <div id="bti-file-pane">
+      <p class="hint" style="margin-top:0">One row per tool to issue. Columns: <b>Employee ID</b>, <b>Tool</b>, <b>Issued date</b>, <b>Serial number</b> (optional). Different rows can have different tools. Rows with no tool use the tool chosen below; rows with no date use the default date.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn small outline" id="bti-tpl">⬇ Download template</button></div>
+      <div class="form-row"><label>Tool for rows with no tool</label><select id="bti-ftool"></select></div>
+      <div class="form-row"><label>Default issued date</label><input type="date" id="bti-fdate" value="${new Date().toISOString().slice(0,10)}"></div>
+      <div class="form-row"><label>Excel or CSV file</label><input type="file" id="bti-file" accept=".xlsx,.xls,.csv"></div>
+      <div id="bti-prev"></div>
+    </div>
+    <div id="bti-paste-pane" hidden>
+    <p class="hint">Paste one <strong>Employee ID</strong> per line — all get the same tool. To backdate historical records (useful when first setting up the portal), you can optionally add a comma + date after the Employee ID to override the date, and another comma + serial number.</p>
     <form id="bulk-tool-form">
       <div class="form-row"><label>Tool</label><select id="bti-tool" required></select></div>
       <div class="form-row"><label>Default issued date</label><input type="date" id="bti-date" value="${new Date().toISOString().slice(0,10)}" required></div>
@@ -7671,41 +7740,129 @@ EMP1002, 2025-03-15, SN-10046
 EMP1003"></textarea></div>
       <button class="btn-primary" type="submit">Issue to all</button>
     </form>
+    </div>
     <div id="bulk-tool-results" style="margin-top:14px;"></div>
   `);
-  sb.from('tool_types').select('*').eq('active', true).order('name').then(({data}) => {
-    document.getElementById('bti-tool').innerHTML = (data||[]).map(t=>`<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+  if (!document.getElementById('bti-css')) { const st = document.createElement('style'); st.id = 'bti-css'; st.textContent = `.bti-tabs{display:inline-flex;background:#f0f2f8;border-radius:10px;padding:3px;margin:0 0 12px}.bti-tabs button{all:unset;cursor:pointer;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;color:#4a537a}.bti-tabs button.on{background:#1E2A6E;color:#fff}
+    .bti-t{width:100%;border-collapse:collapse;font-size:12.5px}.bti-t th,.bti-t td{padding:5px 8px;border-bottom:1px solid #eef0f6;text-align:left;white-space:nowrap}.bti-t th{background:#eef1fb;position:sticky;top:0}.bti-ok{color:#1e8a5a;font-weight:600}.bti-bad{color:#c0392b;font-weight:600}
+    html.fh-dark .bti-tabs{background:#0f1538}html.fh-dark .bti-tabs button{color:#c3cae8}html.fh-dark .bti-tabs button.on{background:#E0B23B;color:#151C3F}html.fh-dark .bti-t th{background:#1d2558;color:#dfe5ff}html.fh-dark .bti-t td{border-color:#273066}`; document.head.appendChild(st); }
+  document.querySelectorAll('.bti-tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.bti-tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('bti-file-pane').hidden = b.dataset.bti !== 'file'; document.getElementById('bti-paste-pane').hidden = b.dataset.bti !== 'paste';
+    document.getElementById('bulk-tool-results').innerHTML = '';
   });
+  let toolTypes = [];
+  sb.from('tool_types').select('*').eq('active', true).order('name').then(({data}) => {
+    toolTypes = data || [];
+    const opts = toolTypes.map(t=>`<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+    document.getElementById('bti-tool').innerHTML = opts;
+    document.getElementById('bti-ftool').innerHTML = '<option value="">— none: every row must name its tool —</option>' + opts;
+  });
+
+  // ---------- one issue (shared by both ways)
+  const issueOne = async (empId, toolTypeId, issuedDate, serial) => {
+    const rider = state.profilesInScope.find(p => (p.employee_id||'').toLowerCase() === (empId||'').toLowerCase());
+    if (!rider) return { ok:false, msg:'No rider found with this Employee ID (or outside your access)' };
+    if (!fhLive(rider)) return { ok:false, msg:'This person is disabled / removed — not issued' };
+    { const dp = await fhToolDup(rider.id, toolTypeId, issuedDate, serial); if (dp) return { ok:false, msg: fhToolDupMsg(dp) }; }
+    const { error } = await sb.from('tool_issuances').insert({ rider_id: rider.id, region_id: rider.region_id, tool_type_id: toolTypeId, issued_date: issuedDate, recorded_by: state.user.id, serial_number: serial || null });
+    return { ok: !error, msg: error ? error.message : `Issued to ${rider.full_name} (${issuedDate})` };
+  };
+  const showResults = (rows) => {
+    document.getElementById('bulk-tool-results').innerHTML = `<p><b>${rows.filter(r=>r.ok).length} issued</b> · ${rows.filter(r=>!r.ok).length} not issued <button type="button" class="btn small outline" id="bti-res-dl" style="margin-left:8px">⬇ Download results</button></p><div style="max-height:300px;overflow:auto"><table class="bti-t"><thead><tr><th>Row</th><th>Employee ID</th><th>Tool</th><th>Result</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${r.n || ''}</td><td class="mono">${escapeHtml(r.empId)}</td><td>${escapeHtml(r.tool || '')}</td><td class="${r.ok ? 'bti-ok' : 'bti-bad'}">${escapeHtml(r.msg)}</td></tr>`).join('')}</tbody></table></div>`;
+    document.getElementById('bti-res-dl').onclick = () => downloadCSV(`bulk-issue-results-${new Date().toISOString().slice(0,10)}.csv`, toCSV(rows.map(r => ({ Row: r.n || '', 'Employee ID': r.empId, Tool: r.tool || '', Result: r.ok ? 'Issued' : 'Not issued', Detail: r.msg }))));
+    toast(`${rows.filter(r=>r.ok).length} of ${rows.length} issued`);
+    renderTools();
+  };
+
+  // ---------- paste (unchanged behaviour)
   document.getElementById('bulk-tool-form').onsubmit = async (e) => {
     e.preventDefault();
     const lines = document.getElementById('bti-ids').value.split('\n').map(s=>s.trim()).filter(Boolean);
     if (!lines.length){ toast('Paste at least one Employee ID'); return; }
     const toolTypeId = document.getElementById('bti-tool').value;
+    const toolName = (toolTypes.find(t => t.id === toolTypeId) || {}).name || '';
     const defaultDate = document.getElementById('bti-date').value;
-    const resultsEl = document.getElementById('bulk-tool-results');
-    resultsEl.innerHTML = '<div class="mono">Processing…</div>';
-
+    document.getElementById('bulk-tool-results').innerHTML = '<div class="mono">Processing…</div>';
     await loadScopedProfiles();
     const rows = [];
     for (const line of lines){
       const parts = line.split(/\t|,/).map(p=>p.trim());
-      const empId = parts[0];
-      const issuedDate = parts[1] || defaultDate, serial = (parts[2] || '').trim() || null;
-      const rider = state.profilesInScope.find(p => (p.employee_id||'').toLowerCase() === (empId||'').toLowerCase());
-      if (!rider){ rows.push({ empId, ok:false, msg:'No rider found with this Employee ID (or outside your access)' }); continue; }
-      if (!fhLive(rider)){ rows.push({ empId, ok:false, msg:'This person is disabled / removed — not issued' }); continue; }
-      { const dp = await fhToolDup(rider.id, toolTypeId, issuedDate, serial); if (dp){ rows.push({ empId, ok:false, msg: fhToolDupMsg(dp) }); continue; } }
-      const { error } = await sb.from('tool_issuances').insert({
-        rider_id: rider.id, region_id: rider.region_id, tool_type_id: toolTypeId,
-        issued_date: issuedDate, recorded_by: state.user.id, serial_number: serial
-      });
-      rows.push({ empId, ok: !error, msg: error ? error.message : `Issued to ${rider.full_name} (${issuedDate})` });
+      const r = await issueOne(parts[0], toolTypeId, parts[1] || defaultDate, (parts[2] || '').trim() || null);
+      rows.push({ empId: parts[0], tool: toolName, ...r });
     }
-    resultsEl.innerHTML = `<table><thead><tr><th>Employee ID</th><th>Result</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td class="mono">${escapeHtml(r.empId)}</td><td>${r.ok?`<span class="badge active">${escapeHtml(r.msg)}</span>`:`<span class="badge open">${escapeHtml(r.msg)}</span>`}</td></tr>`).join('')}
-    </tbody></table>`;
-    toast(`${rows.filter(r=>r.ok).length} of ${rows.length} issued`);
-    renderTools();
+    showResults(rows);
+  };
+
+  // ---------- Excel / CSV
+  document.getElementById('bti-tpl').onclick = async () => {
+    try {
+      await ensureXLSX();
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([['Employee ID', 'Tool', 'Issued date', 'Serial number'], ['EMP1001', (toolTypes[0] || {}).name || 'Uniform', new Date().toISOString().slice(0, 10), ''], ['EMP1002', (toolTypes[1] || toolTypes[0] || {}).name || 'Helmet', new Date().toISOString().slice(0, 10), 'SN-12345']]);
+      ws['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 13 }, { wch: 16 }];
+      XLSX.utils.book_append_sheet(wb, ws, 'Bulk issue');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Tool names you can use'], ...toolTypes.map(t => [t.name])]), 'Tool names');
+      await fhSaveXlsx(wb, 'bulk-tool-issue-template.xlsx');
+    } catch (e) { toast('Could not make the template: ' + (e.message || e)); }
+  };
+  const isoOf = (v) => {
+    if (v === null || v === undefined || v === '') return '';
+    if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+    const t = String(v).trim();
+    let m = t.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }   // day first (Pakistan)
+    const d = new Date(t); return isNaN(d) ? 'bad' : new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  };
+  let parsed = [];
+  document.getElementById('bti-file').onchange = async (ev) => {
+    const f = ev.target.files[0]; const prev = document.getElementById('bti-prev'); document.getElementById('bulk-tool-results').innerHTML = '';
+    if (!f) { prev.innerHTML = ''; return; }
+    prev.innerHTML = '<div class="mono">Reading the file…</div>';
+    let raw;
+    try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
+    catch (e) { prev.innerHTML = `<p class="bti-bad">Could not read this file: ${escapeHtml(e.message || String(e))}</p>`; return; }
+    if (!raw.length) { prev.innerHTML = '<p class="bti-bad">The file has no rows.</p>'; return; }
+    if (raw.length > 2000) { prev.innerHTML = '<p class="bti-bad">Please upload at most 2,000 rows at a time.</p>'; return; }
+    const key = (o, ...names) => { const k = Object.keys(o).find(x => names.includes(x.toLowerCase().replace(/[^a-z]/g, ''))); return k ? o[k] : ''; };
+    await loadScopedProfiles();
+    const defTool = document.getElementById('bti-ftool').value, defDate = document.getElementById('bti-fdate').value, today = new Date().toISOString().slice(0, 10);
+    const seen = new Set();
+    parsed = raw.map((o, i) => {
+      const empId = String(key(o, 'employeeid', 'empid', 'employee', 'id', 'empno', 'employeeno', 'employeenumber') || '').trim();
+      const toolTxt = String(key(o, 'tool', 'toolname', 'tooltype', 'item') || '').trim();
+      const dRaw = key(o, 'issueddate', 'issuedate', 'date', 'dateissued', 'issued');
+      const serial = String(key(o, 'serialnumber', 'serial', 'serialno', 'sn', 'sno') || '').trim();
+      const tool = toolTxt ? toolTypes.find(t => t.name.toLowerCase().trim() === toolTxt.toLowerCase()) : toolTypes.find(t => t.id === defTool);
+      const date = isoOf(dRaw) || defDate;
+      const rider = state.profilesInScope.find(p => (p.employee_id || '').toLowerCase() === empId.toLowerCase());
+      let problem = '';
+      if (!empId) problem = 'No Employee ID';
+      else if (!tool) problem = toolTxt ? `Tool "${toolTxt}" not found — use a name from the "Tool names" sheet` : 'No tool (choose "Tool for rows with no tool" above)';
+      else if (date === 'bad') problem = 'Date not understood — use 2026-12-02 or 02/12/2026';
+      else if (date > today) problem = 'Date is in the future';
+      else if (!rider) problem = 'No rider with this Employee ID (or outside your access)';
+      else if (!fhLive(rider)) problem = 'This person is disabled / removed';
+      const k = empId.toLowerCase() + '|' + (tool ? tool.id : '') + '|' + date + '|' + serial.toLowerCase();
+      if (!problem && seen.has(k)) problem = 'Same row appears twice in the file'; seen.add(k);
+      return { n: i + 2, empId, name: rider ? rider.full_name : '', tool, toolName: tool ? tool.name : toolTxt, date, serial, problem };
+    }).filter(r => r.empId || r.toolName || r.serial);
+    const good = parsed.filter(r => !r.problem);
+    prev.innerHTML = `<p style="margin:6px 0"><b>${parsed.length} rows</b> · <span class="bti-ok">${good.length} ready</span>${parsed.length - good.length ? ` · <span class="bti-bad">${parsed.length - good.length} with a problem (they will be skipped)</span>` : ''}</p>
+      <div style="max-height:260px;overflow:auto;border:1px solid #eef0f6;border-radius:8px"><table class="bti-t"><thead><tr><th>Row</th><th>Employee ID</th><th>Name</th><th>Tool</th><th>Issued</th><th>Serial</th><th>Check</th></tr></thead><tbody>
+      ${parsed.map(r => `<tr><td>${r.n}</td><td class="mono">${escapeHtml(r.empId)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.toolName)}</td><td>${r.date === 'bad' ? '?' : escapeHtml(r.date)}</td><td>${escapeHtml(r.serial)}</td><td class="${r.problem ? 'bti-bad' : 'bti-ok'}">${escapeHtml(r.problem || 'OK')}</td></tr>`).join('')}</tbody></table></div>
+      ${good.length ? `<button class="btn-primary" type="button" id="bti-go" style="margin-top:10px">Issue ${good.length} tool${good.length === 1 ? '' : 's'}</button>` : ''}`;
+    const go = document.getElementById('bti-go'); if (go) go.onclick = async () => {
+      if (!confirm(`Issue ${good.length} tool${good.length === 1 ? '' : 's'} now?`)) return;
+      go.disabled = true; const results = [];
+      for (let i = 0; i < good.length; i++) { const r = good[i]; go.textContent = `Issuing ${i + 1} of ${good.length}…`; const x = await issueOne(r.empId, r.tool.id, r.date, r.serial); results.push({ n: r.n, empId: r.empId, tool: r.toolName, ...x }); }
+      parsed.filter(r => r.problem).forEach(r => results.push({ n: r.n, empId: r.empId, tool: r.toolName, ok: false, msg: r.problem }));
+      results.sort((a, b) => a.n - b.n);
+      prev.innerHTML = ''; document.getElementById('bti-file').value = '';
+      showResults(results);
+    };
   };
 }
 
