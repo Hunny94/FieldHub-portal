@@ -183,6 +183,95 @@
     fh_totp_status: () => ({ required: false, has: false, unlocked: true }),
     fh_totp_remove: () => null, fh_fuel_2fa_set: () => null, fh_2fa_list: () => [], fh_2fa_reset: () => null,
     // ---------------- Fuel Reimbursement
+    // v132: closing a region (same rules as migration_80, on the demo's sample data)
+    fh_can_close_region: (a, c) => isSuper(c),
+    fh_region_close_preview: (a, c) => {
+      if (!isSuper(c)) return err('You do not have permission to close regions.');
+      const reg = D.find('regions', a.p_region); if (!reg) return err('Region not found.');
+      const live = (p) => p && p.status !== 'disabled';
+      const onRoster = T('roster_entries').filter((e) => e.region_id === reg.id && e.status !== 'removed');
+      const ids = new Set(onRoster.map((e) => e.rider_id));
+      T('profiles').filter((p) => p.role === 'rider' && live(p) && p.region_id === reg.id && !T('roster_entries').some((e) => e.rider_id === p.id && e.status !== 'removed')).forEach((p) => ids.add(p.id));
+      const riders = [...ids].map((id) => { const p = prof(id); if (!live(p)) return null; const e = onRoster.find((x) => x.rider_id === id); const sub = e && D.find('sub_regions', e.sub_region_id);
+        return { rider_id: id, name: p.full_name, emp: p.employee_id, on_roster: !!e, sub: sub ? sub.name : null, hotspot: e ? e.hotspot : null,
+          tools: T('tool_issuances').filter((t) => t.rider_id === id && !t.recovered_on).length,
+          pos: T('pos_machines').filter((m) => m.rider_id === id && ['issued', 'in_repair'].includes(m.status)).length,
+          printers: T('prn_printers').filter((m) => m.rider_id === id && ['issued', 'in_repair'].includes(m.status)).length }; }).filter(Boolean).sort((x, y) => String(x.name).localeCompare(String(y.name)));
+      const activeReg = (id) => { const r = D.find('regions', id); return r && r.active !== false; };
+      const staff = T('profiles').filter((p) => p.role !== 'rider' && p.role !== 'super_admin' && live(p) && (T('profile_regions').some((g) => g.profile_id === p.id && g.region_id === reg.id) || (p.region_id === reg.id && !T('profile_regions').some((g) => g.profile_id === p.id))))
+        .map((p) => ({ profile_id: p.id, name: p.full_name, emp: p.employee_id, role: p.role, other_regions: T('profile_regions').filter((g) => g.profile_id === p.id && g.region_id !== reg.id && activeReg(g.region_id)).map((g) => g.region_id) }));
+      const pos = T('pos_machines').filter((m) => m.region_id === reg.id && !m.rider_id), prn = T('prn_printers').filter((m) => m.region_id === reg.id && !m.rider_id);
+      return { region: { id: reg.id, name: reg.name, active: reg.active !== false, deactivated_at: reg.deactivated_at || null }, riders, staff,
+        pos_no_login: pos.filter((m) => ['issued', 'in_repair'].includes(m.status)).length, pos_stock: pos.filter((m) => !['issued', 'in_repair'].includes(m.status)).length,
+        prn_area: prn.filter((m) => ['issued', 'in_repair'].includes(m.status)).length, prn_stock: prn.filter((m) => !['issued', 'in_repair'].includes(m.status)).length,
+        open_requests: T('requests').filter((q) => q.region_id === reg.id && !q.deleted_at && ['open', 'in_progress'].includes(q.status)).length,
+        sub_regions: T('sub_regions').filter((x) => x.region_id === reg.id && x.active !== false).length };
+    },
+    fh_region_close: (a, c) => {
+      if (!isSuper(c)) return err('You do not have permission to close regions.');
+      const reg = D.find('regions', a.p_region); if (!reg) return err('Region not found.');
+      const wasActive = reg.active !== false, d = a.p_date || today(), plan = a.p_plan || {}, stock = plan.stock_region || null;
+      const P = R.fh_region_close_preview(a, c); if (P instanceof Response) return P;
+      const isAct = (id) => { const r = D.find('regions', id); return r && r.active !== false && id !== reg.id; };
+      for (const r of P.riders) if (!(plan.riders || []).some((x) => x.rider_id === r.rider_id)) return err(`Choose what happens to rider ${r.name} (${r.emp || ''}).`);
+      for (const s of P.staff) if (!(plan.staff || []).some((x) => x.profile_id === s.profile_id)) return err(`Choose what happens to ${s.name} (${s.emp || ''}).`);
+      const n = { riders_moved: 0, riders_removed: 0, tools_in_hand: 0, tools_handed_over: 0, staff: 0, pos: 0, printers: 0, open_requests: P.open_requests };
+      for (const it of plan.riders || []) {
+        const rid = it.rider_id;
+        if (it.action === 'move') {
+          if (!isAct(it.to_region)) return err('Choose an active region to move each rider to.');
+          D.upd('roster_entries', T('roster_entries').filter((e) => e.rider_id === rid && e.status !== 'removed' && e.region_id === reg.id), { region_id: it.to_region, sub_region_id: it.to_sub || null });
+          D.upd('profiles', T('profiles').filter((p) => p.id === rid && (p.region_id === reg.id || !p.region_id)), { region_id: it.to_region });
+          D.upd('tool_issuances', T('tool_issuances').filter((t) => t.rider_id === rid && !t.recovered_on && t.region_id === reg.id), { region_id: it.to_region });
+          const pm = T('pos_machines').filter((m) => m.rider_id === rid && ['issued', 'in_repair'].includes(m.status)); D.upd('pos_machines', pm, { region_id: it.to_region, sub_region_id: it.to_sub || null }); n.pos += pm.length;
+          D.upd('prn_printers', T('prn_printers').filter((m) => m.rider_id === rid && ['issued', 'in_repair'].includes(m.status)), { region_id: it.to_region, city: null });
+          n.riders_moved++;
+        } else {
+          D.upd('roster_entries', T('roster_entries').filter((e) => e.rider_id === rid && e.status !== 'removed'), { status: 'removed', removal_reason: it.reason || 'Other', status_date: d, removal_note: it.note || ('Region ' + reg.name + ' closed'), replacement_pending: false });
+          D.upd('profiles', T('profiles').filter((p) => p.id === rid && p.role === 'rider'), { status: 'disabled' });
+          const open = T('tool_issuances').filter((t) => t.rider_id === rid && !t.recovered_on);
+          if (it.tools === 'handover') {
+            const to = prof(it.handover_to); if (!to || to.status !== 'active') return err('Choose an active person to hand the tools over to.');
+            const toE = T('roster_entries').find((e) => e.rider_id === to.id && e.status !== 'removed');
+            open.forEach((t) => { const tt = D.find('tool_types', t.tool_type_id) || {}; let nx = null; if (tt.interval_months && (tt.reissue_basis === 'months' || tt.reissue_basis === 'years')) { const x = new Date(d + 'T12:00:00'); if (tt.reissue_basis === 'months') x.setMonth(x.getMonth() + tt.interval_months); else x.setFullYear(x.getFullYear() + tt.interval_months); nx = x.toISOString().slice(0, 10); }
+              D.ins('tool_issuances', { rider_id: to.id, region_id: (toE && toE.region_id) || to.region_id, tool_type_id: t.tool_type_id, issued_date: d, next_due_date: nx, serial_number: t.serial_number || null, recorded_by: c.uid });
+              D.upd('tool_issuances', [t], { recovered_on: d, recovered_note: `Handed over to ${to.full_name} (${to.employee_id || ''}) — region ${reg.name} closed`, recovered_by: c.uid }); n.tools_handed_over++; });
+          } else if (it.tools !== 'keep') { D.upd('tool_issuances', open, { recovered_on: d, recovered_note: 'Taken in hand — region ' + reg.name + ' closed', recovered_by: c.uid }); n.tools_in_hand += open.length; }
+          const pm = T('pos_machines').filter((m) => m.rider_id === rid && ['issued', 'in_repair'].includes(m.status)), pp = T('prn_printers').filter((m) => m.rider_id === rid && ['issued', 'in_repair'].includes(m.status));
+          if ((pm.length || pp.length) && !stock) return err('Choose the region whose stock receives the devices.');
+          pm.forEach((m) => D.upd('pos_machines', [m], { status: m.status === 'in_repair' ? 'in_repair' : 'in_stock', rider_id: null, employee_id: null, rider_name: null, region_id: stock, sub_region_id: null })); n.pos += pm.length;
+          pp.forEach((m) => D.upd('prn_printers', [m], { status: m.status === 'in_repair' ? 'in_repair' : 'in_stock', rider_id: null, rider_name: null, employee_id: null, region_id: stock, city: null, charger_given: false, remark: 'Taken back: region ' + reg.name + ' closed' })); n.printers += pp.length;
+          n.riders_removed++;
+        }
+      }
+      for (const it of plan.staff || []) {
+        const pid = it.profile_id, had = T('profile_regions').some((g) => g.profile_id === pid);
+        D.del('profile_regions', T('profile_regions').filter((g) => g.profile_id === pid && g.region_id === reg.id));
+        if (it.to_region && had && !T('profile_regions').some((g) => g.profile_id === pid && g.region_id === it.to_region)) D.ins('profile_regions', { profile_id: pid, region_id: it.to_region });
+        const p = prof(pid);
+        if (p && p.region_id === reg.id) D.upd('profiles', [p], { region_id: it.to_region || (T('profile_regions').find((g) => g.profile_id === pid) || {}).region_id || null });
+        if (!T('profile_regions').some((g) => g.profile_id === pid) && !(p && p.region_id && p.region_id !== reg.id)) return err(`${p ? p.full_name : 'This person'} has no other region. Choose a region to move them to.`);
+        n.staff++;
+      }
+      const leftP = T('pos_machines').filter((m) => m.region_id === reg.id), leftQ = T('prn_printers').filter((m) => m.region_id === reg.id);
+      if ((leftP.length || leftQ.length) && !stock) return err('Choose the region whose stock receives the devices.');
+      leftP.forEach((m) => D.upd('pos_machines', [m], m.status === 'issued' ? { region_id: stock, sub_region_id: null, status: 'in_stock', rider_id: null, employee_id: null, rider_name: null } : { region_id: stock, sub_region_id: null })); n.pos += leftP.length;
+      leftQ.forEach((m) => D.upd('prn_printers', [m], m.status === 'issued' ? { region_id: stock, city: null, status: 'in_stock', rider_id: null, rider_name: null, employee_id: null, issued_date: null } : { region_id: stock, city: null })); n.printers += leftQ.length;
+      const subs = T('sub_regions').filter((x) => x.region_id === reg.id && x.active !== false);
+      D.upd('sub_regions', subs, { active: false });
+      D.upd('regions', [reg], { active: false, deactivated_at: wasActive ? d + 'T00:00:00Z' : (reg.deactivated_at || d + 'T00:00:00Z') });
+      D.ins('region_close_log', { region_id: reg.id, action: wasActive ? 'closed' : 'cleanup', effective_date: d, sub_regions: subs.map((x) => x.id), summary: n });
+      return n;
+    },
+    fh_region_reopen: (a, c) => {
+      if (!isSuper(c)) return err('You do not have permission to reopen regions.');
+      const reg = D.find('regions', a.p_region); if (!reg) return err('Region not found.');
+      const log = T('region_close_log').filter((x) => x.region_id === reg.id && x.action === 'closed').slice(-1)[0];
+      D.upd('regions', [reg], { active: true, deactivated_at: null });
+      if (log) D.upd('sub_regions', T('sub_regions').filter((x) => (log.sub_regions || []).includes(x.id)), { active: true });
+      D.ins('region_close_log', { region_id: reg.id, action: 'reopened', effective_date: today() });
+      return null;
+    },
     fh_set_bike_number: (a, c) => { const v = String(a.p_number || '').trim().toUpperCase(); D.upd('profiles', [c.me], { bike_number: v }); return v; },
     fr_set_bike_number: (a) => { const p = prof(a.p_user || a.p_profile); const v = String(a.p_number || '').trim().toUpperCase(); if (p) D.upd('profiles', [p], { bike_number: v || null }); return v; },
     fr_bike_list: () => T('profiles').filter((p) => p.role === 'rider' && p.status === 'active').map((p) => { const e = T('roster_entries').find((x) => x.rider_id === p.id && x.status !== 'removed'); const r = D.find('regions', e ? e.region_id : p.region_id); return { id: p.id, profile_id: p.id, full_name: p.full_name, employee_id: p.employee_id, bike_number: p.bike_number, region_id: r && r.id, region_name: r && r.name, region: r && r.name, phone: p.phone }; }),
