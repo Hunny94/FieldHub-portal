@@ -16,7 +16,7 @@
    config.js, so the demo always looks exactly like the live portal but never talks to the live
    database. offline.js and the service worker are left out on purpose. */
 (function () {
-  var V = '2';   // bump when the demo files change
+  var V = '3';   // bump when the demo files change
   var fail = function (msg) { var l = document.getElementById('ld'); if (l) l.innerHTML = '<div>The demo could not open.<small>' + msg + ' — please check the internet and refresh.</small></div>'; };
   fetch('../index.html', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (html) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -56,7 +56,8 @@
         return;
       }
       var it = list[i++], el = document.createElement('script');
-      if (it.src) { el.src = it.src; el.async = false; el.onload = next; el.onerror = function () { fail('Could not load ' + it.src.split('?')[0]); }; document.body.appendChild(el); }
+      // a missing add-on file is skipped (the rest of the demo still opens); only the core files stop the demo
+      if (it.src) { el.src = it.src; el.async = false; el.onload = next; el.onerror = function () { var f = it.src.split('?')[0]; if (/^(app\.js|demo\/)/.test(f) || /supabase/.test(f)) fail('Could not load ' + f); else { try { console.warn('[demo] skipped a missing file:', f); } catch (_) {} next(); } }; document.body.appendChild(el); }
       else { el.textContent = it.code; document.body.appendChild(el); next(); }
     };
     next();
