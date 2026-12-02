@@ -22,13 +22,14 @@
     const [machines, repairs, faults, regs, subs, roster, hot, riders] = await Promise.all([
       q('pos_machines', '*'), q('pos_repairs', '*'),
       sb.from('pos_fault_types').select('*').order('sort_order').order('name').then((r) => { if (r.error) throw r.error; return r.data || []; }),
-      sb.from('regions').select('id, name, approved_headcount').order('name').then((r) => r.data || []),
+      sb.from('regions').select('id, name, approved_headcount, active').order('name').then((r) => r.data || []),
       sb.from('sub_regions').select('id, name, region_id, approved_headcount, active').order('name').then((r) => r.data || []),
       fvFetchAll(() => sb.from('roster_entries').select('id, rider_id, region_id, sub_region_id, hotspot, status').neq('status', 'removed').order('id')),
       sb.from('hotspots').select('name, region_id, sub_region_id').limit(3000).then((r) => r.data || []),
       fvFetchAll(() => sb.from('profiles').select('id, full_name, employee_id, phone, status').eq('role', 'rider').order('id'))
     ]);
-    const d = P.data = { machines, repairs, faults, regs, subs, roster, hot, riders };
+    // v132: closed regions are not offered or listed; their name still shows on old records
+    const d = P.data = { machines, repairs, faults, regs: regs.filter((r) => r.active !== false), subs: subs.filter((s) => s.active !== false || !regs.some((r) => r.id === s.region_id && r.active === false)), roster, hot, riders };
     d.rid = new Map(riders.map((r) => [r.id, r]));
     d.regName = new Map(regs.map((r) => [r.id, r.name]));
     d.subName = new Map(subs.map((s) => [s.id, s.name]));
