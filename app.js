@@ -1613,7 +1613,7 @@ async function setupDesktopNotifications(){
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'expiry_notices', filter: `user_id=eq.${state.user.id}` }, (payload) => {
       fire('FieldHub: ' + (payload.new.title || 'Expiry update'), payload.new.body || '');
       const pk = payload.new.kind === 'pos_issued', fa = pk || payload.new.kind === 'force_ack' || payload.new.kind === 'circ_remind';
-      pushNotification({ type: payload.new.kind === 'circ_remind' ? 'Circular' : fa ? 'Tool' : 'Expiry', title: payload.new.title || 'Expiry update', body: payload.new.body || '', created_at: payload.new.created_at, view: payload.new.kind === 'circ_remind' ? 'circulars' : pk ? 'my_pos' : (fa ? 'tools' : 'expiries') });
+      pushNotification({ silent: true, type: payload.new.kind === 'circ_remind' ? 'Circular' : fa ? 'Tool' : 'Expiry', title: payload.new.title || 'Expiry update', body: payload.new.body || '', created_at: payload.new.created_at, view: payload.new.kind === 'circ_remind' ? 'circulars' : pk ? 'my_pos' : (fa ? 'tools' : 'expiries') });
       fhExpiryPopup();
     })
     .subscribe();
@@ -1629,22 +1629,25 @@ async function setupDesktopNotifications(){
 
 // expiry reminders / closures: a pop-up whenever the app or web is opened (until the person presses OK)
 async function fhExpiryPopup(){
-  if (!state.user || document.getElementById('exp-pop')) return;
+  // v130: each unread notice is a card in the bottom-right corner (not a full-screen pop-up). "OK" marks it read;
+  // ✕ hides it for now (it comes back next time the portal opens). At most 3 cards show; the rest follow one by one.
+  if (!state.user) return;
   let rows = [];
   try {
     let q0 = sb.from('expiry_notices').select('id, kind, title, body, created_at').eq('user_id', state.user.id).is('read_at', null).not('title', 'like', 'Please acknowledge%');
     if (fhIsGeneralUser()) q0 = q0.neq('kind', 'circ_remind');   // v105: no circular reminders for general users
-    const r = await q0.gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(10);
+    const r = await q0.gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at', { ascending: true }).limit(10);
     if (r.error) return; rows = r.data || [];
   } catch (_e) { return; }
-  if (!rows.length) return;
-  openModal(`<div id="exp-pop"><h2>${rows.every(n => n.kind === 'force_ack' || n.kind === 'pos_issued' || n.kind === 'circ_remind') ? '🔔 Notice' : '⚠ Expiry notice'}${rows.length > 1 ? 's' : ''}</h2>
-    ${rows.map(n => `<div style="padding:10px 12px;margin:8px 0;border-radius:10px;border-left:4px solid ${n.kind === 'closed' ? '#1d7a47' : '#C1502E'};background:#f6f7fc"><b>${escapeHtml(n.title || 'Expiry update')}</b><div style="margin-top:4px;font-size:14px;line-height:1.45">${escapeHtml(n.body || '')}</div><div class="hint" style="margin:4px 0 0;font-size:12px">${formatDateTime(n.created_at)}</div></div>`).join('')}
-    <button class="btn-primary" id="exp-pop-ok" type="button" style="margin-top:6px">OK, I understand</button></div>`);
-  document.getElementById('exp-pop-ok').onclick = async () => {
-    try { await sb.from('expiry_notices').update({ read_at: new Date().toISOString() }).in('id', rows.map(x => x.id)); } catch (_e) {}
-    closeModal();
-  };
+  const markRead = async (id) => { try { await sb.from('expiry_notices').update({ read_at: new Date().toISOString() }).eq('id', id); } catch (_e) {} };
+  rows.forEach(n => {
+    const v = n.kind === 'circ_remind' ? 'circulars' : n.kind === 'pos_issued' ? 'my_pos' : (n.kind === 'force_ack' ? 'tools' : 'expiries');
+    const kind = n.kind === 'closed' ? 'ok' : (n.kind === 'force_ack' || n.kind === 'pos_issued' || n.kind === 'circ_remind') ? 'info' : 'warn';
+    const can = (() => { try { return getAllowedViews().includes(v); } catch (_e) { return false; } })();
+    fhNotice({ key: 'exn-' + n.id, sticky: true, kind, icon: n.kind === 'pos_issued' ? '🖨' : n.kind === 'circ_remind' ? '📢' : kind === 'warn' ? '⏰' : '🔔',
+      title: n.title || 'Notice', body: (n.body || '') + ' · ' + formatDateTime(n.created_at),
+      actions: [{ label: 'OK, got it', fn: () => markRead(n.id) }, ...(can ? [{ label: 'Open', light: true, fn: async () => { await markRead(n.id); navigateTo(v); } }] : [])] });
+  });
 }
 function fhIsGeneralUser(){ try { return !isAdmin() && state.myPermissions.has('viewer_only') && hasPermission('viewer_only'); } catch (_e) { return false; } }
 async function showLatestUnackedCircularPopup(){
@@ -1780,7 +1783,11 @@ function pushNotification(item){
   state.notifications = [item, ...state.notifications.filter(x => x.id !== item.id)].slice(0, Math.max(5, retainCount));
   fhNotifSave();
   updateNotificationBadge();
-  toast(`${item.title}: ${item.body || ''}`);
+  if (item.silent) return;   // v130: shown as its own card elsewhere
+  const view = item.view || ({ 'Request': 'requests', 'Request update': 'requests', 'Task update': 'tasks', 'Circular': 'circulars' })[item.type];
+  const can = view && (() => { try { return getAllowedViews().includes(view); } catch (_e) { return false; } })();
+  fhNotice({ title: item.title, body: item.body || '', kind: item.type === 'Warning' ? 'warn' : 'info', icon: ({ Request: '📝', 'Request update': '📝', 'Task update': '✔', Circular: '📢', Warning: '⚠', Tool: '🧰', Expiry: '⏰' })[item.type] || '🔔',
+    onClick: can ? () => navigateTo(view) : null });
 }
 
 function updateNotificationBadge(){
@@ -2248,7 +2255,7 @@ function ftNavViews(){
 function ftCanView(view){ return isSuperAdmin() || (view === 'ft_trend' ? (hasPermission('ft_trend') || hasPermission('ft_upload')) : hasPermission('ft_upload')); }
 function getAllowedViews(){
   const viewerOnly = !isAdmin() && state.myPermissions.has('viewer_only') && hasPermission('viewer_only');
-  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_stock','prn_repairs'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
+  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_dash','prn_stock','prn_repairs'] : []), ...(isSuperAdmin() ? ['prn_devcov'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
   const extra = [];
   if (!viewerOnly && state.profile.role !== 'rider' && base.includes('roster')) { extra.push('roster_ai'); if (state.profile.role !== 'coordinator' || isAdmin()) extra.push('resigned'); if (isAdmin() || state.profile.role === 'regional_poc') extra.push('roster_log'); }
   // any page can be switched on for one person (Settings > Access Control)
@@ -2271,7 +2278,7 @@ const NAV_LABEL = {
   fv_add:'Add Visit', fv_teams:'Teams & Riders', fv_checklist:'Checklist Form', fv_targets:'Targets & KPI',
   ft_trend:'Trends', ft_data:'Uploaded Data', ft_upload:'Upload Fuel File',
   fr_my:'My Fuel Readings', fr_daily:'Daily Readings', fr_monthly:'Monthly Entry', fr_review:'Month-end Review', fr_people:'Fuel People', fr_bikes:'Bike Numbers', fr_settings:'Fuel Settings',
-  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log'
+  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', prn_dash:'Barcode Coverage', prn_devcov:'Device Coverage', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log'
 };
 // Groups the sidebar into collapsible sections. 'dashboard' always stands alone at top.
 const NAV_GROUPS = [
@@ -2283,7 +2290,7 @@ const NAV_GROUPS = [
   { id: 'g_inventory',  label: 'Inventory',     items: ['expiries','tools','my_pos'] },
   { id: 'g_fuel',       label: 'Fuel Trends',   items: ['ft_trend','ft_data','ft_upload'] },
   { id: 'g_freimb',     label: 'Fuel Reimbursement', items: ['fr_my','fr_daily','fr_monthly','fr_review','fr_people','fr_bikes','fr_settings'] },
-  { id: 'g_pos',        label: 'Portable Devices', items: ['pos_dash','pos_stock','pos_repairs','prn_stock','prn_repairs'] },
+  { id: 'g_pos',        label: 'Portable Devices', items: ['prn_devcov','pos_dash','pos_stock','pos_repairs','prn_dash','prn_stock','prn_repairs'] },
   { id: 'g_admin',      label: 'Admin',         items: ['regions','settings','reports','activitylog'] }
 ];
 
@@ -2348,7 +2355,7 @@ const NAV_ICON_DEFAULT = {
   fv_checklist:'svg:clipboard', fv_targets:'svg:target',
   ft_trend:'svg:chart', ft_data:'svg:list', ft_upload:'svg:plus', g_fuel:'svg:fuel',
   fr_my:'svg:fuel', fr_daily:'svg:calendar', fr_monthly:'svg:clipboard', fr_review:'svg:check', fr_people:'svg:users', fr_bikes:'svg:card', fr_settings:'svg:gear', g_freimb:'svg:fuel',
-  pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', prn_stock:'svg:list', prn_repairs:'svg:wrench', g_pos:'svg:card', my_pos:'svg:card',
+  pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', prn_stock:'svg:list', prn_repairs:'svg:wrench', prn_dash:'svg:chart', prn_devcov:'svg:chart', g_pos:'svg:card', my_pos:'svg:card',
   g_knowledge:'svg:book', g_people:'svg:users', g_operations:'svg:briefcase', g_fieldvisits:'svg:clipboard', g_inventory:'svg:box', g_admin:'svg:lock'
 };
 // icon for a menu entry: the Super Admin's choice if there is one ('' = removed), otherwise the built-in default
@@ -7822,7 +7829,7 @@ EMP1003"></textarea></div>
     if (!f) { prev.innerHTML = ''; return; }
     prev.innerHTML = '<div class="mono">Reading the file…</div>';
     let raw;
-    try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
+    try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
     catch (e) { prev.innerHTML = `<p class="bti-bad">Could not read this file: ${escapeHtml(e.message || String(e))}</p>`; return; }
     if (!raw.length) { prev.innerHTML = '<p class="bti-bad">The file has no rows.</p>'; return; }
     if (raw.length > 2000) { prev.innerHTML = '<p class="bti-bad">Please upload at most 2,000 rows at a time.</p>'; return; }
@@ -12865,7 +12872,7 @@ window.addEventListener('keydown', (e) => {
   // Esc: close the topmost modal, or dismiss the newest toast if no modal is open
   if (e.key === 'Escape'){
     if (document.getElementById('active-modal')){ requestCloseModal(); return; }
-    if (FH_TQ.cur) fhToastClose();
+    fhNoteCloseNewest();
     return;
   }
   // Ctrl/Cmd+K: focus the most relevant search box on the current page
@@ -12934,43 +12941,98 @@ function fhStartLiveClock(){
   };
   tick(); _fhClockT = setInterval(tick, 1000);
 }
-// one notice at a time: the next one appears when this one is closed (✕) or after a few seconds; the portal stays usable meanwhile
-const FH_TQ = { q: [], cur: null, timer: null };
-function fhToastBox(){
-  let box = document.getElementById('fh-toasts');
-  if (!box){
-    box = document.createElement('div'); box.id = 'fh-toasts';
-    box.style.cssText = 'position:fixed;right:16px;bottom:76px;z-index:100000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:min(420px,calc(100vw - 24px));pointer-events:none;';
-    document.body.appendChild(box);
-    if (window.matchMedia && window.matchMedia('(max-width:480px)').matches){ box.style.left = '12px'; box.style.right = '12px'; box.style.alignItems = 'stretch'; box.style.maxWidth = 'none'; }
-  }
+// v130: notices — slim cards in the bottom-right corner, at most 3 at a time; the rest wait and come in one by one
+// (each closes with ✕, or by itself after a few seconds; hovering keeps it open; "sticky" ones stay until handled).
+// toast('text') works as before; fhNotice({ title, body, kind: 'ok'|'err'|'warn'|'info', sticky, onClick, actions:[{label, fn}], key, icon }) gives more.
+const FHN = { shown: [], q: [], max: 3 };
+function fhNoteCss(){
+  if (document.getElementById('fhn-css')) return;
+  const st = document.createElement('style'); st.id = 'fhn-css';
+  st.textContent = `
+  #fh-notes{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:100000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;width:340px;max-width:calc(100vw - 24px);pointer-events:none}
+  .fhn{pointer-events:auto;position:relative;width:100%;box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;background:#fff;color:#1c2340;border-radius:12px;padding:9px 34px 10px 12px;
+    border:1px solid #e3e7f2;border-left:4px solid #2f4fd0;box-shadow:0 10px 28px -8px rgba(15,22,70,.35);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden;
+    transform:translateX(120%);opacity:0;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .32s,margin .25s,max-height .25s;max-height:180px}
+  .fhn.in{transform:none;opacity:1} .fhn.out{transform:translateX(120%);opacity:0;max-height:0;margin-top:-8px;padding-top:0;padding-bottom:0;border-width:0}
+  .fhn.ok{border-left-color:#1E8A5A} .fhn.err{border-left-color:#D9534F} .fhn.warn{border-left-color:#E0A020} .fhn.info{border-left-color:#2f4fd0}
+  .fhn .ic{flex:0 0 auto;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:#2f4fd0;margin-top:1px}
+  .fhn.ok .ic{background:#1E8A5A} .fhn.err .ic{background:#D9534F} .fhn.warn .ic{background:#E0A020}
+  .fhn .tx{flex:1;min-width:0} .fhn .tt{font-weight:700;color:#151C3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fhn .bd{color:#4a537a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word} .fhn.open .bd{-webkit-line-clamp:12}
+  .fhn .bd.only{color:#1c2340}
+  .fhn .x{all:unset;position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:#8a93b0;font-size:15px} .fhn .x:hover{background:#eef1fb;color:#151C3F}
+  .fhn .ac{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap} .fhn .ac button{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:3px 10px;border-radius:7px;background:#1E2A6E;color:#fff} .fhn .ac button.l{background:transparent;color:#4a5bc2;padding:3px 4px}
+  .fhn .pb{position:absolute;left:0;bottom:0;height:2px;background:currentColor;opacity:.25;width:100%;transform-origin:left;color:#2f4fd0} .fhn.ok .pb{color:#1E8A5A} .fhn.err .pb{color:#D9534F} .fhn.warn .pb{color:#E0A020}
+  .fhn.click .tx{cursor:pointer}
+  #fh-notes .more{pointer-events:auto;align-self:flex-end;font:600 11.5px Inter,system-ui,sans-serif;color:#fff;background:#1E2A6E;border-radius:99px;padding:3px 10px;box-shadow:0 6px 16px -6px rgba(15,22,70,.5);display:flex;gap:8px;align-items:center}
+  #fh-notes .more button{all:unset;cursor:pointer;text-decoration:underline;opacity:.85}
+  html.fh-dark .fhn{background:#171e46;color:#e8ecff;border-color:#2b357a} html.fh-dark .fhn .tt,html.fh-dark .fhn .bd.only{color:#eef1ff} html.fh-dark .fhn .bd{color:#c3cae8}
+  html.fh-dark .fhn .x:hover{background:#243070;color:#fff} html.fh-dark .fhn .ac button.l{color:#9fb0ff} html.fh-dark #fh-notes .more{background:#E0B23B;color:#151C3F}
+  body:has(#fh-notes .fhn) #fh-totop{opacity:0!important;pointer-events:none!important}
+  @media (max-width:640px){#fh-notes{left:10px;right:10px;width:auto;max-width:none;align-items:stretch} body:has(.modal-overlay) #fh-notes{top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto} .fhn{font-size:12.5px}}
+  @media (prefers-reduced-motion:reduce){.fhn{transition:none}}`;
+  document.head.appendChild(st);
+}
+function fhNoteBox(){
+  let box = document.getElementById('fh-notes');
+  if (!box){ fhNoteCss(); box = document.createElement('div'); box.id = 'fh-notes'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
   return box;
 }
-function fhToastMore(){ const el = FH_TQ.cur && FH_TQ.cur.querySelector('.tq-more'); if (el) el.textContent = FH_TQ.q.length ? '+' + FH_TQ.q.length + ' more' : ''; }
-function fhToastClose(){
-  clearTimeout(FH_TQ.timer);
-  if (FH_TQ.cur){ FH_TQ.cur.remove(); FH_TQ.cur = null; }
-  setTimeout(fhToastNext, 220);
+function fhNoteKind(m){
+  return /could not|can.?t |cannot|failed|error|denied|blocked|invalid|not allowed|unable|wrong|please run|not saved/i.test(m) ? 'err'
+    : /required|must |please |warning|expir|overdue|not found|no .* found/i.test(m) ? 'warn'
+    : /saved|updated|added|created|submitted|deleted|enabled|disabled|applied|recorded|issued|sent|marked|copied|done|success|resolved|closed|approved|uploaded|downloaded|restored|linked|received/i.test(m) ? 'ok' : 'info';
 }
-function fhToastNext(){
-  if (FH_TQ.cur) return;
-  const m = FH_TQ.q.shift(); if (m === undefined) return;
-  const box = fhToastBox();
-  const t = document.createElement('div');
-  t.className = 'toast'; t.dataset.msg = m;
-  t.style.cssText = 'position:relative!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;margin:0!important;pointer-events:auto;';
-  const kind = /could not|can.?t |cannot|failed|error|denied|blocked|invalid|not allowed|unable|wrong|required|please run|must /i.test(m) ? 'err' : /saved|updated|added|created|submitted|deleted|enabled|disabled|applied|recorded|acknowledged|done|restored|sent|set to|assigned|issued|marked|cancelled|resolved|published|uploaded|copied|filled/i.test(m) ? 'ok' : '';
-  if (kind) t.classList.add(kind);
-  t.innerHTML = `<span class="ti">${kind === 'err' ? '⚠️' : kind === 'ok' ? '✅' : 'ℹ️'}</span><span style="flex:1">${escapeHtml(m)}</span><span class="tq-more hint" style="font-size:11px;white-space:nowrap;color:#B9C2E8"></span><button class="toast-close" aria-label="Dismiss">✕</button>`;
-  box.appendChild(t); FH_TQ.cur = t; fhToastMore();
-  FH_TQ.timer = setTimeout(fhToastClose, kind === 'err' ? 8000 : 5000);
-  t.querySelector('.toast-close').onclick = fhToastClose;
+function fhNoteMore(){
+  const box = fhNoteBox(); let m = box.querySelector('.more');
+  if (!FHN.q.length){ if (m) m.remove(); return; }
+  if (!m){ m = document.createElement('div'); m.className = 'more'; box.prepend(m); }
+  m.innerHTML = `<span>+${FHN.q.length} more waiting</span><button type="button">Clear all</button>`;
+  m.querySelector('button').onclick = () => { FHN.q.length = 0; FHN.shown.slice().forEach(n => fhNoteClose(n)); fhNoteMore(); };
 }
+function fhNoteClose(n){
+  if (!n || n.closing) return; n.closing = true; clearTimeout(n.timer);
+  n.el.classList.remove('in'); n.el.classList.add('out');
+  FHN.shown = FHN.shown.filter(x => x !== n);
+  setTimeout(() => { n.el.remove(); fhNoteNext(); }, 300);
+  if (n.onClose) try { n.onClose(); } catch (_e) {}
+}
+function fhNoteTimer(n){
+  clearTimeout(n.timer); if (n.sticky) return;
+  const ms = n.kind === 'err' ? 8000 : n.kind === 'warn' ? 6500 : 4500;
+  const pb = n.el.querySelector('.pb'); if (pb){ pb.style.transition = 'none'; pb.style.transform = 'scaleX(1)'; void pb.offsetWidth; pb.style.transition = `transform ${ms}ms linear`; pb.style.transform = 'scaleX(0)'; }
+  n.timer = setTimeout(() => fhNoteClose(n), ms);
+}
+function fhNoteShow(n){
+  const box = fhNoteBox(), el = document.createElement('div');
+  el.className = 'fhn ' + n.kind + (n.onClick ? ' click' : ''); el.setAttribute('role', n.kind === 'err' ? 'alert' : 'status');
+  const icon = n.icon || (n.kind === 'ok' ? '✓' : n.kind === 'err' ? '!' : n.kind === 'warn' ? '!' : 'i');
+  el.innerHTML = `<span class="ic">${escapeHtml(icon)}</span><div class="tx">${n.title ? `<div class="tt" title="${escapeHtml(n.title)}">${escapeHtml(n.title)}</div>` : ''}${n.body ? `<div class="bd ${n.title ? '' : 'only'}">${escapeHtml(n.body)}</div>` : ''}${(n.actions || []).length ? `<div class="ac">${n.actions.map((a, i) => `<button type="button" data-i="${i}" class="${a.light ? 'l' : ''}">${escapeHtml(a.label)}</button>`).join('')}</div>` : ''}</div><button type="button" class="x" aria-label="Close" title="Close">✕</button>${n.sticky ? '' : '<span class="pb"></span>'}`;
+  n.el = el; box.appendChild(el); FHN.shown.push(n);
+  el.querySelector('.x').onclick = (e) => { e.stopPropagation(); if (n.onDismiss) try { n.onDismiss(); } catch (_e) {} fhNoteClose(n); };
+  el.querySelectorAll('.ac button').forEach(b => b.onclick = async (e) => { e.stopPropagation(); const a = n.actions[+b.dataset.i]; try { await a.fn(); } catch (_e) {} if (!a.keep) fhNoteClose(n); });
+  el.querySelector('.tx').onclick = () => { if (n.onClick){ try { n.onClick(); } catch (_e) {} fhNoteClose(n); } else el.classList.toggle('open'); };
+  el.onmouseenter = () => { clearTimeout(n.timer); const pb = el.querySelector('.pb'); if (pb){ const w = getComputedStyle(pb).transform; pb.style.transition = 'none'; pb.style.transform = w; } };
+  el.onmouseleave = () => fhNoteTimer(n);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+  fhNoteTimer(n);
+}
+function fhNoteNext(){
+  while (FHN.shown.length < FHN.max && FHN.q.length) fhNoteShow(FHN.q.shift());
+  fhNoteMore();
+}
+function fhNotice(o){
+  o = o || {}; const n = Object.assign({ kind: 'info' }, o);
+  if (!n.title && !n.body) return;
+  n.key = n.key || ((n.title || '') + '|' + (n.body || ''));
+  const same = FHN.shown.find(x => x.key === n.key); if (same){ fhNoteTimer(same); return same; }   // the same notice again: just keep it longer
+  if (FHN.q.some(x => x.key === n.key)) return;
+  FHN.q.push(n); fhNoteNext(); return n;
+}
+function fhNoteCloseNewest(){ const n = FHN.shown[FHN.shown.length - 1]; if (n) fhNoteClose(n); return !!n; }
 function toast(msg){
   const m = String(msg || ''); if (!m) return;
-  if (FH_TQ.cur && FH_TQ.cur.dataset.msg === m){ clearTimeout(FH_TQ.timer); FH_TQ.timer = setTimeout(fhToastClose, 5000); return; }
-  if (!FH_TQ.q.includes(m)) FH_TQ.q.push(m);
-  if (FH_TQ.cur) fhToastMore(); else fhToastNext();
+  fhNotice({ body: m, kind: fhNoteKind(m) });
 }
 function emptyState(msg){
   return `<div class="empty-state">
