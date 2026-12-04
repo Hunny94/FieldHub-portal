@@ -1203,6 +1203,9 @@ function paintBranding(data){
     setText('auth-subtitle', data.subtitle);
     setText('login-title-text', data.login_title);
     setText('login-subtitle-text', data.login_subtitle);
+    // v143: which look the sign-in page uses (chosen by the Super Admin; login-scene.js follows it)
+    window.__fhLoginStyle = data.login_style || 'city';
+    try { document.dispatchEvent(new CustomEvent('fh-login-style')); } catch (_e) {}
 
     if (data.logo_url){
       document.querySelectorAll('.auth-logo-img, .brand-logo, .ribbon-logo').forEach(img => { img.src = data.logo_url; });
@@ -1234,6 +1237,7 @@ async function fhLoginCodeGate(){
 
 function showAuthScreen(){
   document.body.classList.remove('fh-app');
+  try { const a = document.getElementById('auth-screen'); a.classList.remove('fh-handoff', 'fh-handoff-out'); } catch (_e) {}
   fhApplyTheme();   // the sign-in page is always light
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('pending-screen').style.display = 'none';
@@ -1287,7 +1291,9 @@ async function afterLogin(user){
     return;
   }
 
-  document.getElementById('auth-screen').style.display = 'none';
+  // v141: right after Sign In, the sign-in page stays on top (button shows a loading circle) until the first page is ready
+  let fhHand = false; try { fhHand = !!(window.fhHandoff && window.__fhFreshLogin && window.fhHandoff.begin()); } catch (_e) { fhHand = false; }
+  if (!fhHand) document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('pending-screen').style.display = 'none';
   document.getElementById('force-password-screen').style.display = 'none';
   document.getElementById('maintenance-screen').style.display = 'none';
@@ -1307,6 +1313,7 @@ async function afterLogin(user){
   const hashView = location.hash.replace('#','');
   const badHash = hashView && /^[A-Za-z_]+$/.test(hashView) && !allowedViews.includes(hashView);   // a mistyped / unavailable page address
   const firstPage = navigateTo(allowedViews.includes(hashView) ? hashView : 'dashboard');
+  if (fhHand) { try { window.fhHandoff.end(firstPage); } catch (_e) { document.getElementById('auth-screen').style.display = 'none'; } }
   if (badHash) setTimeout(() => fhPageNotFound(hashView), 400);
   setupSessionTimeout();
   fhStartActivityTracking();
@@ -5589,6 +5596,21 @@ async function renderBrandingSettings(body){
     <button class="btn" id="brand-save-btn">Save Text</button>
 
     <hr style="margin:24px 0; border:none; border-top:1px solid var(--line);">
+    <h3>Sign-in page look</h3>
+    <p class="hint" style="margin-bottom:12px;">Choose what the navy side of the sign-in page shows. It changes for everyone the next time they open the sign-in page. Slow phones always get the static picture.</p>
+    <div id="brand-style-list" style="display:grid;gap:10px;max-width:620px;">
+      ${[['city', 'Animated city (recommended)', 'A calm 3D city: riders visit homes, the camera gently comes down to a doorstep and back up, collection points and the head office.'],
+         ['city_calm', 'Calm city', 'The same city, only flying slowly over it — no close-ups or conversations.'],
+         ['city_still', 'City picture', 'One still picture of the city, no movement (lightest).'],
+         ['photo', 'Static picture', 'The original picture (or the "Sign-in page background" uploaded below).']].map(([v, t, d]) => `
+        <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;">
+          <input type="radio" name="brand-style" value="${v}" ${((b.login_style || 'city') === v) ? 'checked' : ''} style="margin-top:3px;">
+          <span style="display:block;"><b style="display:block;">${t}</b><span style="display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--muted,#6b7280);">${d}</span></span>
+        </label>`).join('')}
+    </div>
+    <button class="btn" id="brand-style-btn" style="margin-top:12px;">Save Sign-in Look</button>
+
+    <hr style="margin:24px 0; border:none; border-top:1px solid var(--line);">
     <h3>Pictures</h3>
     <p class="hint" style="margin-bottom:14px;">Upload a new picture to replace it everywhere instantly, or remove it to fall back to the default.</p>
 
@@ -5608,6 +5630,13 @@ async function renderBrandingSettings(body){
     }).eq('id', 1);
     if (error){ toast('Could not save: ' + error.message); return; }
     toast('Saved');
+  };
+
+  document.getElementById('brand-style-btn').onclick = async () => {
+    const pick = document.querySelector('input[name="brand-style"]:checked'); if (!pick) return;
+    const { error } = await sb.from('branding_settings').update({ login_style: pick.value, updated_by: state.user.id }).eq('id', 1);
+    if (error){ toast(/login_style/.test(error.message || '') ? 'Please run migration_81.sql in Supabase first, then try again.' : 'Could not save: ' + error.message); return; }
+    toast('Saved — the sign-in page will use this look'); await applyBrandingSettings();
   };
 
   ['logo','sidebar_bg','login_bg','favicon'].forEach(key => {
