@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v144). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v145). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -1030,7 +1030,7 @@
   // switching to the static picture (or back) without reloading
   document.addEventListener('fh-login-style', () => {
     const left = document.querySelector('#auth-screen .auth-left');
-    if (loginStyle() === 'photo') { if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
+    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
     else { L = null; drop3D(); if (!raf) start(); }
   });
   function layout() {
@@ -1063,7 +1063,7 @@
     try { render3D(T3, now, ctx, dt); } catch (e) { console.error("FHS", e && e.stack); fail(); return; }
     if (!still()) raf = requestAnimationFrame(tick);
   }
-  function fail() { failed = true; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); const left = document.querySelector('#auth-screen .auth-left'); if (left) left.classList.remove('fhs-on'); }
+  function fail() { failed = true; document.documentElement.classList.remove('fhs-early'); drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); const left = document.querySelector('#auth-screen .auth-left'); if (left) left.classList.remove('fhs-on'); }
   function start() {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
     left.classList.add('fhs-ui');
@@ -1078,7 +1078,7 @@
       new MutationObserver(() => { if (sub.firstChild !== ic) { const t = sub.textContent; sub.textContent = ''; sub.appendChild(ic); txt.textContent = t; sub.appendChild(txt); } }).observe(sub, { childList: true });
       host.insertBefore(sub, host.firstChild);
     }
-    if (failed || lowEnd() || !canWebGL() || loginStyle() === 'photo') return;   // the original photo stays
+    if (failed || lowEnd() || !canWebGL() || loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }   // the original photo stays   // the original photo stays
     if (!canvas) {
       canvas = document.createElement('canvas'); canvas.id = 'fhs-canvas'; canvas.setAttribute('aria-hidden', 'true');
       ctx = canvas.getContext('2d'); if (!ctx) return;
