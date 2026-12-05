@@ -43,7 +43,8 @@
     b.style.cssText = 'margin-top:10px;width:100%;background:transparent;color:var(--ink,#1E2A6E);border:2px solid var(--ink,#1E2A6E)';
     b.textContent = '☝ Sign in with fingerprint';
     b.onclick = bioSignIn;
-    const sub = form.querySelector('button[type="submit"]'); (sub && sub.parentNode ? sub.parentNode : form).appendChild(b);
+    // v146: right under the Sign In button (not at the very bottom of the form), so it is always in view
+    const sub = form.querySelector('button[type="submit"]'); if (sub && sub.parentNode) sub.insertAdjacentElement('afterend', b); else form.appendChild(b);
     if (!prompted) { prompted = true; setTimeout(bioSignIn, 400); }   // ask once, as soon as the app opens
   }
   setInterval(() => { if (native() && plugin()) ensureLoginButton(); }, 1200);
