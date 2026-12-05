@@ -122,7 +122,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
   if(app||window.innerWidth<=860||st==='photo'||st==='city_still'||sd)return;
   window.__fhsDesk=true;
   var dk=false; try{dk=localStorage.getItem('fh_theme')==='dark';}catch(e){}
-  var src=dk?'login-city-dark.mp4?v=3':'login-city.mp4?v=3';
+  var src=dk?'login-city-dark.mp4?v=4':'login-city.mp4?v=4';
   var v=document.createElement('video'); v.id='fhs-video';
   v.muted=true; v.defaultMuted=true; v.loop=true; v.autoplay=true; v.playsInline=true; v.preload='auto';
   v.setAttribute('muted',''); v.setAttribute('loop',''); v.setAttribute('autoplay',''); v.setAttribute('playsinline',''); v.setAttribute('aria-hidden','true');
@@ -298,7 +298,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="ui3d.js?v=8"></script>
 <script src="loader.js?v=5"></script>
 <script src="login-fx.js?v=4"></script>
-<script src="login-scene.js?v=14"></script>
+<script src="login-scene.js?v=15"></script>
 <script src="login-handoff.js?v=1"></script>
 <script src="insights.js?v=5"></script>
 <script src="fv-exec.js?v=3"></script>
