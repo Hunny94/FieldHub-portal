@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v145). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v146). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -19,9 +19,9 @@
   const getTheme = () => { try { return localStorage.getItem('fh_theme') === 'dark' ? 'dark' : 'light'; } catch (_e) { return 'light'; } };
   const css = document.createElement('style'); css.id = 'fh-scene-css';
   css.textContent = `
-    #auth-screen .auth-left.fhs-on{background:#1E2A6E!important}
+    html:not(.fhs-early) #auth-screen .auth-left.fhs-on{background:#1E2A6E!important}
     #auth-screen .auth-left.fhs-on::before{display:none!important}
-    #auth-screen .auth-left.fhs-on::after{opacity:.3}
+    #auth-screen .auth-left.fhs-on::after,html.fhs-early #auth-screen .auth-left::after{opacity:.3}
     #fhs-canvas,#fhs-gl{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
     #fhs-gl{display:none;opacity:0;transition:opacity .9s ease}
     #fhs-gl.fhs-ready{opacity:1}
@@ -48,9 +48,10 @@
     #auth-screen.fhs-dark .auth-form input:focus{border-color:#8da0ff!important;box-shadow:0 0 0 4px rgba(141,160,255,.18)!important}
     #auth-screen.fhs-dark .auth-message{filter:brightness(.92)}
     #auth-screen.fhs-dark #fhs-theme{background:#171e46;border-color:#2b3470;color:#E0B23B;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-    @media (max-width:860px){#auth-screen .auth-left.fhs-ui{padding-bottom:104px!important}
-      #auth-screen .auth-left.fhs-ui .auth-logo-box{width:78px!important;height:78px!important;padding:8px!important;margin-bottom:10px!important;border-radius:18px!important}
-      #auth-screen .auth-left.fhs-ui #auth-tagline{font-size:17px!important;padding:6px 12px}
+    @media (max-width:860px){#auth-screen .auth-left.fhs-ui{padding-top:22px!important;padding-bottom:58px!important}
+      #auth-screen .auth-left.fhs-ui .auth-logo-box{width:60px!important;height:60px!important;padding:6px!important;margin-bottom:8px!important;border-radius:14px!important}
+      #auth-screen .auth-left.fhs-ui #auth-tagline{font-size:14.5px!important;padding:5px 11px;border-radius:11px}
+      #auth-screen .auth-left.fhs-ui #auth-subtitle{font-size:11.5px!important;margin-top:6px!important;opacity:.9}
       #fhs-theme{top:12px;right:12px;width:40px;height:40px;background:rgba(255,255,255,.92)}
       #auth-screen.fhs-dark .auth-right{box-shadow:0 -8px 24px rgba(0,0,0,.35)}}
   `;
@@ -61,6 +62,7 @@
     const scr = document.getElementById('auth-screen'); if (!scr) return;
     const dark = getTheme() === 'dark';
     scr.classList.toggle('fhs-dark', dark);
+    document.documentElement.classList.toggle('fhs-early-dark', dark);   // the matching city picture shows while the 3D redraws
     let b = document.getElementById('fhs-theme');
     if (!b) {
       b = document.createElement('button'); b.id = 'fhs-theme'; b.type = 'button';
@@ -437,14 +439,49 @@
   ];
   const SHOP = [[{ s: [30, 33, 30], p: [0, 16.5, 0], tu: 30, tv: 33 }, ...parapet(30, 30, 34.4, 2.6), { s: [28, 0.7, 4], p: [0, 11.4, 17], plain: true }], 33];
   const WALLS = { light: ['#d9d0bf', '#dcc6b6', '#d4cba8', '#dedad2', '#c6cdbd', '#d6bca8', '#cbc6bd', '#d2bb98', '#c3cad2'], dark: ['#b8ae9a', '#bba190', '#b2a888', '#c2bfb8', '#a3ad9a', '#b8987e', '#a8a29a', '#b0946c', '#9ea8b2'] };
+  // big instanced meshes are cut into tiles, so whatever is outside the camera's view is skipped (much faster)
+  function splitInstances(T, scene) {
+    const TILE = 900, M = new T.Matrix4(), C = new T.Color(), todo = [];
+    scene.traverse((o) => { if (o.isInstancedMesh && o.count > 240 && !o.userData.noSplit) todo.push(o); });
+    todo.forEach((o) => {
+      const groups = new Map();
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const k = Math.floor(M.elements[12] / TILE) + ',' + Math.floor(M.elements[14] / TILE); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+      groups.forEach((ids) => {
+        const m = new T.InstancedMesh(o.geometry, o.material, ids.length);
+        ids.forEach((id, j) => { o.getMatrixAt(id, M); m.setMatrixAt(j, M); if (o.instanceColor) { o.getColorAt(id, C); m.setColorAt(j, C); } });
+        m.renderOrder = o.renderOrder; m.computeBoundingSphere(); o.parent.add(m);
+      });
+      o.parent.remove(o);
+    });
+  }
+  // a vehicle made of many little parts is baked into one shape (one draw instead of dozens); shapes are shared
+  const BAKED = new Map();
+  function bakeParts(T, root, skip) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), rel = new T.Matrix4(), list = [];
+    const blocked = (o) => { for (let p = o; p && p !== root; p = p.parent) if (skip && skip.has(p)) return true; return false; };
+    root.traverse((o) => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.map && !o.material.transparent && !blocked(o)) list.push(o); });
+    if (!list.length) return null;
+    const pos = [], nor = [], col = [];
+    list.forEach((o) => {
+      rel.multiplyMatrices(inv, o.matrixWorld); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(rel);
+      const P = g.attributes.position, N = g.attributes.normal, c = o.material.color;
+      for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); }
+      g.dispose(); o.parent.remove(o);
+    });
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    geo.computeBoundingSphere(); return geo;
+  }
+  let BAKEMAT = null;
+  function bakedMesh(T, geo) { if (!BAKEMAT) BAKEMAT = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 }); return new T.Mesh(geo, BAKEMAT); }
   function scaleUV(geo, w, h, d, tile) { const uv = geo.attributes.uv; for (let f = 0; f < 6; f++) { if (f === 2 || f === 3) continue; const sx = (f < 2 ? d : w) / tile, sy = h / tile; for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy); } uv.needsUpdate = true; }
 
   function build3D(T, L, dark) {
     const q = PAL3[dark ? 'dark' : 'light'];
     const renderer = new T.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, L.phone ? 1.4 : 2)); renderer.setSize(L.W, L.H, false);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25) * (Q.scale || 1)); renderer.setSize(L.W, L.H, false);
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = dark ? 1.0 : 0.8;
-    const shadows = !L.phone; renderer.shadowMap.enabled = shadows; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    const shadows = false; renderer.shadowMap.enabled = false;   // v146: no shadow pass (it doubled the work and made slower computers stutter) renderer.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(); scene.background = new T.Color(q.sky); scene.fog = new T.Fog(q.fog, 900, 3400);   // a soft haze: the city fades into the distance
     const camera = new T.PerspectiveCamera(38, L.W / L.H, 2, 4200);
     scene.add(new T.HemisphereLight(q.hemiS, q.hemiG, q.hemi)); const fill = new T.DirectionalLight(dark ? '#9fb0ff' : '#fff1de', dark ? 0.55 : 0.6); scene.add(fill, fill.target);
@@ -460,7 +497,7 @@
       pave.add(x0, z0, x1, z1, 0.05, (x1 - x0) / 40, (z1 - z0) / 40);
     }
     // the city carries on past the streets the riders use: more neighbourhoods all the way to the horizon
-    const XT = L.phone ? 4 : 6, E0 = -XT * S, E1 = WX + XT * S, EXTH = [];
+    const XT = L.phone ? 3 : 4, E0 = -XT * S, E1 = WX + XT * S, EXTH = [];
     water.add(CANAL - CW, E0, CANAL + CW, E1, -0.6, 1, (E1 - E0) / 120, 'z');
     bank.add(CR_W + 15, E0, CANAL - CW, E1, 0.02, 1, 1); bank.add(CANAL + CW, E0, CR_E - 15, E1, 0.02, 1, 1);
     for (let i = -XT; i < NB + XT; i++) for (let j = -XT; j < NB + XT; j++) {
@@ -518,12 +555,12 @@
       L2.forEach((h, i) => { place(m, i, h.x + (h.li === undefined ? h.jx : 0), h.cy, h.side > 0 ? Math.PI : 0, h.sy); m.setColorAt(i, col.set(walls[(i * 7 + st * 3) % walls.length])); });
       m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); });
     // every house has its front door (and a step) facing the lane; a visited house swaps in a door that opens
-    const housed = lists[0].concat(lists[1], lists[2]);
+    const housed = lists[0].concat(lists[1], lists[2]).filter((h) => h.li !== undefined);   // doors on the city's own streets (the far suburbs are too small to see them)
     const dGeo = new T.BoxGeometry(4.8, 8.8, 0.6), dFrame = new T.BoxGeometry(6.2, 9.8, 0.3), dStep = new T.BoxGeometry(7, 0.8, 2.2);
     const doorsI = new T.InstancedMesh(dGeo, M({ color: dark ? '#5a3e26' : '#6e4b2c', roughness: 0.7 }), housed.length), framesI = new T.InstancedMesh(dFrame, M({ color: dark ? '#6a6458' : '#cfc7b8' }), housed.length), stepsI = new T.InstancedMesh(dStep, M({ color: dark ? '#55534e' : '#bdb6a8' }), housed.length);
     housed.forEach((h, i) => { const x = h.x + (h.li === undefined ? h.jx : 0), f = h.cy - h.side * 16; h.dIdx = i;
       M4.makeTranslation(x, 4.4, f - h.side * 0.32); doorsI.setMatrixAt(i, M4); M4.makeTranslation(x, 4.9, f - h.side * 0.16); framesI.setMatrixAt(i, M4); M4.makeTranslation(x, 0.4, f - h.side * 1.1); stepsI.setMatrixAt(i, M4); });
-    [doorsI, framesI, stepsI].forEach((m) => { m.receiveShadow = shadows; scene.add(m); });
+    [doorsI, framesI, stepsI].forEach((m) => { m.userData.noSplit = true; scene.add(m); });
     // shopping streets: shop-houses round the edge of each market block, facing the roads
     const shops = [];
     for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
@@ -536,7 +573,7 @@
       const mz = (ez0 + ez1) / 2; for (let x = ex0 + 52; x <= ex1 - 52; x += 32) { shops.push([x, mz - 16, Math.PI]); shops.push([x, mz + 16, 0]); }   // a back row too, so no block stands empty
     }
     if (shops.length) { const m = new T.InstancedMesh(mergeBoxes(T, SHOP[0]), sMat, shops.length); shops.forEach((sp, i) => { place(m, i, sp[0], sp[1], sp[2]); m.setColorAt(i, col.set(walls[(i * 5) % walls.length])); }); m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); }
-    const tanks = new T.InstancedMesh(new T.CylinderGeometry(1.9, 1.9, 3.4, 10), M({ color: q.tank, roughness: 0.6 }), tankAt.length);
+    const tanks = new T.InstancedMesh(new T.CylinderGeometry(1.9, 1.9, 3.4, 8), M({ color: q.tank, roughness: 0.6 }), tankAt.length);
     tankAt.forEach(([h, st], i) => { const ht = HOUSE[st][1], f = h.side > 0 ? -1 : 1; M4.makeTranslation(h.x + 8 * f, ht * h.sy + 3.2, h.cy - 8 * f); tanks.setMatrixAt(i, M4); });
     tanks.castShadow = shadows; scene.add(tanks);
     const trees = [];
@@ -585,6 +622,7 @@
         const bulb = new T.Mesh(new T.SphereGeometry(1.5, 10, 8), new T.MeshBasicMaterial({ color: '#4fd08a' })); bulb.position.set(n.x + dx, 14, n.y + dy); scene.add(bulb); sigs.push({ bulb, n, ax }); }); });
     G = { sdoors: G.sdoors, doorsI, framesI, stepsI, T, renderer, scene, camera, sun, fill, q, dark, shadows, sigs, waterT, veh: new Map(), cast: new Map(), glow: radialTex(T, '255,214,120'), cone: null, pinTex: null, logoTex: null, cam: null };
     if (logoOk()) { G.logoTex = new T.Texture(logo); G.logoTex.colorSpace = T.SRGBColorSpace; G.logoTex.needsUpdate = true; }
+    splitInstances(T, scene);
     G.pinTex = ctex(T, 128, 128, (c, w) => { c.fillStyle = '#ffffff'; c.beginPath(); c.arc(w / 2, w / 2, w / 2 - 4, 0, 7); c.fill(); c.strokeStyle = '#2f52d2'; c.lineWidth = 9; c.stroke(); if (logoOk()) c.drawImage(logo, w * 0.24, w * 0.24, w * 0.52, w * 0.52); });
     G.cone = ctex(T, 64, 128, (c, w, h) => { const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, 'rgba(255,236,190,.85)'); g.addColorStop(1, 'rgba(255,236,190,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(w * 0.42, h); c.lineTo(0, 0); c.lineTo(w, 0); c.lineTo(w * 0.58, h); c.fill(); });
   }
@@ -703,10 +741,36 @@
       const hinge = new T.Group(); hinge.position.set(-4.45, 7.7, 0); body.add(hinge); box(T, hinge, 3.1, 0.3, 3.0, mat(T, '#2443ab'), 1.55, 0, 0);
       const rider = new T.Group(); seated(T, rider, '#3b62cc', '#f1f3f8'); body.add(rider);
       const pin = new T.Sprite(new T.SpriteMaterial({ map: G.pinTex, sizeAttenuation: false, depthTest: false, transparent: true })); pin.position.set(0, 26, 0); pin.scale.set(0.013, 0.013, 1); pin.renderOrder = 10; g.add(pin);
-      g.userData = { lid: hinge, rider, pin, wheels, body };
+      // bake the bike and the seated rider into one shape each (the lid, the logo bag and the pin stay separate)
+      const bg = bakeParts(T, body, new Set([hinge, rider])); if (bg) body.add(bakedMesh(T, bg));
+      const rg = bakeParts(T, rider, null); if (rg) rider.add(bakedMesh(T, rg));
+      g.userData = { lid: hinge, rider, pin, wheels: [], body };
     } else { const rider = new T.Group(); seated(T, rider, ['#6b6f86', '#8a5a4a', '#4d5a7a', '#5e6b52'][a.ci % 4], ['#2a2e45', '#8a1f1f', '#e6e6ea'][a.ci % 3]); body.add(rider); g.userData = { wheels, body }; }
     lightsFor(T, g, 8, 3);
     return g;
+  }
+  // everyday traffic: each kind and colour is built once and baked; every vehicle after that reuses the shape
+  function trafficVehicle(T, a) {
+    const key = a.kind + ':' + (a.ci % 8);
+    let b = BAKED.get(key);
+    if (!b) {
+      const g = makeVehicle(T, a); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.updateMatrixWorld(true);
+      const std = bakeParts(T, g, null);
+      // the little lamps (always lit) baked too; the night beam stays a separate soft shape
+      const inv = new T.Matrix4().copy(g.matrixWorld).invert(), pos = [], col = [], rel = new T.Matrix4(); let cone = null;
+      g.traverse((o) => { if (!o.isMesh || !o.material.isMeshBasicMaterial) return; if (o.material.map) { cone = { geo: o.geometry, mat: o.material, p: o.position.clone(), r: o.rotation.clone() }; return; }
+        rel.multiplyMatrices(inv, o.matrixWorld); const q = o.geometry.toNonIndexed(); q.applyMatrix4(rel); const P = q.attributes.position, c = o.material.color;
+        for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); col.push(c.r, c.g, c.b); } });
+      let lamps = null; if (pos.length) { lamps = new T.BufferGeometry(); lamps.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); lamps.setAttribute('color', new T.Float32BufferAttribute(col, 3)); }
+      b = { std, lamps, cone }; BAKED.set(key, b);
+      if (!BAKED.lampMat) BAKED.lampMat = new T.MeshBasicMaterial({ vertexColors: true });
+    }
+    const v = new T.Group();
+    if (b.std) v.add(bakedMesh(T, b.std));
+    if (b.lamps) v.add(new T.Mesh(b.lamps, BAKED.lampMat));
+    if (b.cone) { const c = new T.Mesh(b.cone.geo, b.cone.mat); c.position.copy(b.cone.p); c.rotation.copy(b.cone.r); v.add(c); }
+    v.userData = { wheels: [] };
+    return v;
   }
   function makeVehicle(T, a) {
     if (a.kind === 'bike' || a.kind === 'rider') return makeBike(T, a);
@@ -919,7 +983,7 @@
     }
     const ce = Math.cos(s.el);
     cam.position.set(s.tx + Math.sin(s.az) * s.R * ce, s.R * Math.sin(s.el), s.tz + Math.cos(s.az) * s.R * ce);
-    cam.fov = s.fov; cam.near = Math.max(1, s.R * 0.04); cam.far = 4200; cam.updateProjectionMatrix();
+    cam.fov = s.fov; cam.near = Math.max(1, s.R * 0.04); cam.far = 3600; cam.updateProjectionMatrix();
     cam.lookAt(s.tx, 0, s.tz);
     // keep the scene's subject below the logo and words
     const ty = Math.min(0.86, (L.text.cy + L.text.h / 2) / L.H + (1 - (L.text.cy + L.text.h / 2) / L.H) * 0.55), ndc = 1 - 2 * ty;
@@ -941,7 +1005,7 @@
     const seen = new Set();
     for (const a of agents) {
       seen.add(a.id);
-      let m = g.veh.get(a.id); if (!m) { m = makeVehicle(T, a); g.scene.add(m); g.veh.set(a.id, m); }
+      let m = g.veh.get(a.id); if (!m) { m = a.kind === 'rider' ? makeVehicle(T, a) : trafficVehicle(T, a); g.scene.add(m); g.veh.set(a.id, m); }
       m.position.set(a.x, 0, a.y); heading(m, a.hx, a.hy);
       // a touch larger from high up so the traffic reads; true size up close
       const ud = m.userData, mv = a.v * dt;
@@ -1010,12 +1074,14 @@
   function drop3D() {
     if (!G) return;
     try { G.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach((m) => { if (!m) return; ['map', 'emissiveMap'].forEach((p) => m[p] && m[p].dispose()); m.dispose(); }); }); G.renderer.dispose(); } catch (_e) {}
-    G = null; GEO.clear(); MATS.clear(); if (gl) gl.classList.remove('fhs-ready');
+    G = null; GEO.clear(); MATS.clear(); BAKED.clear(); BAKEMAT = null; if (gl) gl.classList.remove('fhs-ready');
   }
 
   // ---------- layout, sizing, running ----------
   // The moving city runs only on devices that can carry it (WebGL, more than 2 cores); everyone else keeps the
   // original photo. It stops as soon as the person has signed in.
+  // the city watches its own speed: on a slower computer it lowers the sharpness and the traffic until it runs smoothly
+  const Q = { scale: 1, traffic: 1, ema: 16, seen: 0, lvl: 0 };
   let canvas = null, ctx = null, L = null, raf = 0, lastStep = 0, T3 = null, failed = false, hiddenAt = 0;
   const lowEnd = () => { try { return (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.connection && navigator.connection.saveData); } catch (_e) { return false; } };
   const reduce = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_e) { return false; } };
@@ -1044,8 +1110,8 @@
   }
   function warmUp() {   // start with a living city: riders already out, traffic already flowing
     if (agents.length) return;
-    const ph = window.innerWidth <= 860; for (let i = 0; i < (ph ? 14 : 26); i++) addRider(i);
-    const max = ph ? 40 : 80;
+    const ph = window.innerWidth <= 860; for (let i = 0; i < (ph ? 12 : 20); i++) addRider(i);
+    const max = ph ? 32 : 60;
     for (let k = 0; k < 900; k++) step(1 / 15, max);
   }
   function visible() { const s = document.getElementById('auth-screen'); return !!(s && s.offsetParent !== null && (!document.body.classList.contains('fh-app') || s.classList.contains('fh-handoff')) && !document.hidden); }
@@ -1057,8 +1123,15 @@
     const dark = getTheme() === 'dark';
     if (!L || L.dark !== dark) { drop3D(); if (!layout()) { raf = requestAnimationFrame(tick); return; } }
     if (!G) { try { build3D(T3, L, dark); gl.style.display = "block"; canvas.parentNode.classList.add("fhs-on"); } catch (e) { console.error("FHS", e && e.stack); fail(); return; } }
-    const dt = lastStep ? Math.min(0.1, (now - lastStep) / 1000) : 0; lastStep = now;
-    const max = L.phone ? 40 : 80;
+    const raw = lastStep ? now - lastStep : 16, dt = lastStep ? Math.min(0.1, raw / 1000) : 0; lastStep = now;
+    if (!Q.t0) Q.t0 = now;
+    if (raw < 500 && now - Q.t0 > 4000) { Q.ema = Q.ema * 0.95 + raw * 0.05; Q.seen += raw; }   // judged only after the first 4 s (start-up is always a little slow)
+    if (Q.seen > 2500 && Q.lvl < 3 && Q.ema > (Q.lvl ? 50 : 45)) {
+      Q.lvl++; Q.seen = 0; Q.scale = [1, 0.85, 0.75, 0.75][Q.lvl]; Q.traffic = [1, 0.6, 0.4, 0.3][Q.lvl];
+      try { G.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25) * Q.scale); G.renderer.setSize(L.W, L.H, false); } catch (_e) {}
+      agents = agents.filter((a, i) => a.kind === 'rider' || i % 3 !== 0 || Q.lvl < 2);
+    }
+    const max = Math.round((L.phone ? 32 : 60) * Q.traffic);
     let left = dt; while (left > 0) { const d = Math.min(left, 1 / 30); step(d, max); left -= d; }
     try { render3D(T3, now, ctx, dt); } catch (e) { console.error("FHS", e && e.stack); fail(); return; }
     if (!still()) raf = requestAnimationFrame(tick);
@@ -1069,7 +1142,7 @@
     left.classList.add('fhs-ui');
     applyTheme();
     const sub = document.getElementById('auth-subtitle'), host = document.querySelector('#auth-screen .auth-right-inner');
-    if (sub && host && !sub.classList.contains('fhs-secure')) {
+    if (sub && host && !sub.classList.contains('fhs-secure') && window.innerWidth > 860) {   // on a phone it stays in the navy part, so the form (and the fingerprint button) is not pushed down
       sub.classList.add('fhs-secure');
       const ic = document.createElement('span'); ic.setAttribute('aria-hidden', 'true');
       ic.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10" width="15" height="11" rx="2.5" fill="currentColor"/></svg>';
