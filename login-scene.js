@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v151). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v152). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -378,7 +378,7 @@
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
   function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=3' : 'login-city.mp4?v=3'; }
-  function vPlay(v) { if (!v || !v.dataset.ok || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
+  function vPlay(v) { if (!v || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
     if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999);
@@ -387,42 +387,25 @@
     POSTER = true;
     if (!document.getElementById('fhs-poster')) { const d = document.createElement('div'); d.id = 'fhs-poster'; d.setAttribute('aria-hidden', 'true'); left.insertBefore(d, left.firstChild); }
     let saveData = false; try { saveData = !!(navigator.connection && navigator.connection.saveData); } catch (_e) {}
-    if (saveData || reduce() || loginStyle() === 'city_still') return;
     let v = document.getElementById('fhs-video');
+    // v152: on a computer (window.__fhsDesk, set in index.html) the video plays even with "reduce motion" on (office PCs often have it)
+    if (saveData || (reduce() && !window.__fhsDesk) || loginStyle() === 'city_still') { if (v) v.remove(); return; }
     if (!v) {
-      // v151: the video is shown only once enough of it has arrived to play through (until then the picture drifts),
-      // and whenever it stops moving (slow connection, a hiccup) it fades back to the drifting picture instead of freezing
-      v = document.createElement('video'); v.id = 'fhs-video'; v.muted = true; v.defaultMuted = true; v.autoplay = false; v.playsInline = true;
-      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.preload = 'auto';
-      const ahead = () => { try { const b = v.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 0.3 && b.end(i) >= v.currentTime) return b.end(i) - v.currentTime; } catch (_e) {} return 0; };
-      const full = () => { try { return v.duration > 0 && v.buffered.length && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.3 && v.buffered.start(0) <= 0.3; } catch (_e) { return false; } };
-      const gate = () => { if (v.dataset.ok) return; if (full() || ahead() >= 12 || (v.readyState >= 4 && Date.now() - (+v.dataset.t0 || 0) > 15000)) { v.dataset.ok = '1'; vPlay(v); } };
-      v.addEventListener('canplaythrough', gate); v.addEventListener('progress', gate); v.addEventListener('loadeddata', gate);
-      // at the end it simply goes back to the start (served from the browser's own copy after the first pass)
-      v.addEventListener('ended', () => { try { v.currentTime = 0; } catch (_e) {} vPlay(v); });
-      let tries = 0;
-      v.addEventListener('error', () => { v.classList.remove('fhs-ready'); if (tries++ > 6) return; setTimeout(() => { const t = v.currentTime || 0; v.load(); try { v.currentTime = t; } catch (_e) {} vPlay(v); }, 1200); });
-      // watchdog: shows the video only while it is really moving; a frozen frame never stays on screen
-      let lastT = -1, stuck = 0, kicked = 0;
-      setInterval(() => {
-        if (!document.contains(v) || !POSTER) return;
-        if (!visible()) { stuck = 0; return; }
-        gate(); if (!v.dataset.ok) return;
-        if (v.paused) vPlay(v);
-        const t = v.currentTime, now = Date.now();
-        if (t !== lastT && !v.paused) { stuck = 0; kicked = 0; v.classList.add('fhs-ready'); }
-        else {
-          if (!stuck) stuck = now;
-          if (now - stuck > 900) v.classList.remove('fhs-ready');   // waiting for data: the drifting picture shows instead
-          if (now - stuck > 7000 && now - kicked > 7000 && ahead() > 1) { kicked = now; try { v.currentTime = t + 0.05; } catch (_e) {} vPlay(v); }   // has the data but does not move: nudge it
-        }
-        lastT = t;
-      }, 300);
+      v = document.createElement('video'); v.id = 'fhs-video';
+      v.muted = true; v.defaultMuted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.preload = 'auto';
+      ['muted', 'loop', 'autoplay', 'playsinline'].forEach((k) => v.setAttribute(k, '')); v.setAttribute('aria-hidden', 'true');
+      v.addEventListener('playing', () => v.classList.add('fhs-ready'));
       const pp = document.getElementById('fhs-poster'); left.insertBefore(v, pp ? pp.nextSibling : left.firstChild);
+    } else { const pp = document.getElementById('fhs-poster'); if (pp && pp.nextSibling !== v) left.insertBefore(v, pp.nextSibling); }
+    if (!v.dataset.wired) {
+      v.dataset.wired = '1'; v.loop = true;   // a plain looping video: the browser itself repeats it, seamlessly
+      if (!v.paused && v.readyState >= 3) v.classList.add('fhs-ready');
+      let tries = 0;   // after a network hiccup it is loaded again and carries on (the picture stays underneath meanwhile)
+      v.addEventListener('error', () => { if (tries++ > 6) return; setTimeout(() => { const t = v.currentTime || 0; v.load(); try { v.currentTime = t; } catch (_e) {} vPlay(v); }, 1500); });
     }
     const want = vidSrc();
-    if (v.dataset.src !== want) { v.dataset.src = want; v.dataset.ok = ''; v.dataset.t0 = String(Date.now()); v.classList.remove('fhs-ready'); v.src = want; try { v.load(); } catch (_e) {} }
-    else if (v.paused) vPlay(v);
+    if (v.dataset.src !== want) { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
+    else vPlay(v);
     fhsInfo('recorded loop (' + (why || '') + ')');
   }
   // add ?fhsinfo to the address to see, in the corner, what the sign-in city is doing on this computer
@@ -430,7 +413,7 @@
     let on = false; try { on = /fhsinfo/.test(location.search + location.hash); } catch (_e) {} if (!on) return;
     let d = document.getElementById('fhs-info');
     if (!d) { d = document.createElement('div'); d.id = 'fhs-info'; d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483600;background:rgba(0,0,0,.75);color:#fff;font:12px/1.4 monospace;padding:6px 9px;border-radius:6px;max-width:60vw;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(d);
-      setInterval(() => { const v = document.getElementById('fhs-video'); d.textContent = 'mode: ' + (d.dataset.mode || '') + '\ngpu: ' + gpuName() + '\nframe: ' + (Q.ema ? Q.ema.toFixed(0) + ' ms' : '-') + '  level: ' + Q.lvl + '\nvideo: ' + (v ? (v.paused ? 'paused' : 'playing') + ' t=' + v.currentTime.toFixed(1) + ' ready=' + v.readyState + ' net=' + v.networkState + (v.error ? ' err=' + v.error.code : '') + (v.dataset.ok ? '' : ' loading') + (v.classList.contains('fhs-ready') ? ' shown' : ' hidden') : 'none'); }, 500); }
+      setInterval(() => { const v = document.getElementById('fhs-video'); d.textContent = 'mode: ' + (d.dataset.mode || '') + '\ngpu: ' + gpuName() + '\nframe: ' + (Q.ema ? Q.ema.toFixed(0) + ' ms' : '-') + '  level: ' + Q.lvl + '\nvideo: ' + (v ? (v.paused ? 'paused' : 'playing') + ' t=' + v.currentTime.toFixed(1) + ' ready=' + v.readyState + ' net=' + v.networkState + (v.error ? ' err=' + v.error.code : '') + (v.classList.contains('fhs-ready') ? ' shown' : ' hidden') : 'none'); }, 500); }
     d.dataset.mode = mode;
   }
   function gpuName() { try { const c = document.createElement('canvas'), g = c.getContext('webgl'); if (!g) return 'no WebGL'; const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'hidden'; } catch (_e) { return 'error'; } }
@@ -1184,7 +1167,7 @@
   document.addEventListener('fh-login-style', () => {
     const left = document.querySelector('#auth-screen .auth-left');
     const cur = loginStyle(); if (styleSeen === cur) return; styleSeen = cur;
-    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); const pp = document.getElementById('fhs-poster'); if (pp) pp.remove(); POSTER = false; if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
+    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); const pp = document.getElementById('fhs-poster'); if (pp) pp.remove(); const pv0 = document.getElementById('fhs-video'); if (pv0) pv0.remove(); POSTER = false; if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
     else { const pv = document.getElementById('fhs-video'); if (POSTER) { posterMode('style'); return; } if (pv) pv.remove(); L = null; drop3D(); if (!raf) start(); }
   });
   function layout() {
@@ -1243,6 +1226,7 @@
       host.insertBefore(sub, host.firstChild);
     }
     if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }   // the Super Admin chose the original photo
+    if (window.__fhsDesk && window.innerWidth > 860) { posterMode('computer: plain video'); return; }   // v152
     if (failed || POSTER || lowEnd() || !canWebGL() || softwareGL()) { posterMode(failed ? '3D stopped' : lowEnd() ? 'light device' : !canWebGL() ? 'no 3D' : 'graphics acceleration off'); return; }
    // the original photo stays   // the original photo stays
     if (!canvas) {
