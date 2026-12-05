@@ -2,7 +2,7 @@
 // It saves the app files (and the CDN libraries the portal needs) on the device.
 // Data (requests, circulars, expiry ...) is saved separately by offline.js, never here.
 // Network first: online you always get the newest files; offline you get the saved ones.
-const CACHE_NAME = 'fieldhub-shell-v63';
+const CACHE_NAME = 'fieldhub-shell-v64';
 const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './assistant.js', './pos.js', './printers.js', './region-close.js', './roster-ai.js', './top-performers.js', './offline.js', './biometric.js', './ui.js', './fuel-sec.js', './fuel-reimb.js', './acks.js', './ui3d.js', './loader.js', './login-fx.js', './login-scene.js', './login-handoff.js', './login-city.jpg?v=1', './login-city-dark.jpg?v=1', './insights.js', './fv-exec.js', './fuel-exec.js', './config.js', './manifest.json', './404.html', './privacy.html', './terms.html', './logo.png', './logo.jpg', './favicon-192.png', './favicon-32.png', './sidebar-bg.webp', './banner-riders.jpg', './banner-blooddraw.jpg'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.plot.ly'];
 
@@ -57,6 +57,7 @@ self.addEventListener('fetch', (event) => {
     // v147: files with a version tag (?v=…) never change, so they come straight from the phone/computer's copy;
     // pictures show the saved copy at once and refresh quietly; the page itself and untagged code still ask the
     // network first, but only wait 3 s before using the saved copy (was 6 s), so a slow connection no longer stalls the start
+    if (/\.(mp4|webm)$/i.test(url.pathname)) return;   // videos stream straight from the server (the browser keeps its own copy)
     if (/[?&]v=/.test(url.search)) event.respondWith(cacheFirst(req));
     else if (/\.(jpg|jpeg|png|webp|svg|gif|ico)$/i.test(url.pathname)) event.respondWith(staleWhileRevalidate(req));
     else event.respondWith(networkFirst(req, req.mode === 'navigate' || /\.(js|css)$/.test(url.pathname) ? 3000 : 0));
