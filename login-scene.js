@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v146). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v147). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -48,10 +48,25 @@
     #auth-screen.fhs-dark .auth-form input:focus{border-color:#8da0ff!important;box-shadow:0 0 0 4px rgba(141,160,255,.18)!important}
     #auth-screen.fhs-dark .auth-message{filter:brightness(.92)}
     #auth-screen.fhs-dark #fhs-theme{background:#171e46;border-color:#2b3470;color:#E0B23B;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-    @media (max-width:860px){#auth-screen .auth-left.fhs-ui{padding-top:22px!important;padding-bottom:58px!important}
-      #auth-screen .auth-left.fhs-ui .auth-logo-box{width:60px!important;height:60px!important;padding:6px!important;margin-bottom:8px!important;border-radius:14px!important}
-      #auth-screen .auth-left.fhs-ui #auth-tagline{font-size:14.5px!important;padding:5px 11px;border-radius:11px}
-      #auth-screen .auth-left.fhs-ui #auth-subtitle{font-size:11.5px!important;margin-top:6px!important;opacity:.9}
+    #auth-screen .auth-left.fhs-kb{overflow:hidden}
+    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=1') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
+    html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=1')}
+    @keyframes fhsKB{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-1.6%)}}
+    @media (prefers-reduced-motion:reduce){#fhs-poster{animation:none}}
+    @media (max-width:860px){
+      /* phone: a taller window onto the city, a smaller logo, and a tighter form so it all fits without scrolling */
+      #auth-screen .auth-left.fhs-ui{min-height:47vh!important;padding:16px 18px 44px!important;align-items:flex-start!important}
+      #auth-screen .auth-left.fhs-ui .auth-logo-box{width:52px!important;height:52px!important;padding:5px!important;margin-bottom:7px!important;border-radius:12px!important}
+      #auth-screen .auth-left.fhs-ui #auth-tagline{font-size:13.5px!important;padding:4px 10px;border-radius:10px}
+      #auth-screen .auth-left.fhs-ui #auth-subtitle{font-size:11px!important;margin-top:5px!important;opacity:.9}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right{padding:20px 20px 16px!important;align-items:flex-start!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .auth-form h2{font-size:17px!important;margin-bottom:2px!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .auth-form-sub{font-size:12px!important;margin-bottom:10px!important;line-height:1.35}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .auth-form label{margin-bottom:8px!important;font-size:12.5px!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .auth-form input{padding:9px 12px!important;margin-top:4px!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .field-hint{font-size:10.5px!important;margin-top:2px!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .auth-switch{margin:6px 0!important}
+      #auth-screen .auth-left.fhs-ui ~ .auth-right .btn-primary{margin-top:4px!important}
       #fhs-theme{top:12px;right:12px;width:40px;height:40px;background:rgba(255,255,255,.92)}
       #auth-screen.fhs-dark .auth-right{box-shadow:0 -8px 24px rgba(0,0,0,.35)}}
   `;
@@ -349,6 +364,21 @@
   // ---------- the 3D city (three.js, kept in the portal; jsDelivr as a spare) ----------
   const THREE_SRC = ['./three.module.min.js?v=160', 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js'];
   let G = null, gl = null, threeP = null;
+  // A computer with graphics acceleration switched off draws 3D on the processor (very slow): it gets the gentle
+  // moving picture instead. (localStorage fh_force3d=1 forces the 3D, for testing.)
+  function softwareGL() {
+    try { if (localStorage.getItem('fh_force3d') === '1') return false; } catch (_e) {}
+    try { const c = document.createElement('canvas'), g = c.getContext('webgl') || c.getContext('experimental-webgl'); if (!g) return false;
+      const e = g.getExtension('WEBGL_debug_renderer_info'), r = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : '';
+      return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(r); } catch (_e) { return false; }
+  }
+  function posterMode() {
+    const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
+    if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999);
+    document.documentElement.classList.add('fhs-early'); left.classList.add('fhs-kb'); POSTER = true;
+    if (!document.getElementById('fhs-poster')) { const d = document.createElement('div'); d.id = 'fhs-poster'; d.setAttribute('aria-hidden', 'true'); left.insertBefore(d, left.firstChild); }
+  }
+  let POSTER = false;
   function canWebGL() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (_e) { return false; } }
   function loadThree() { if (!threeP) threeP = (async () => { for (const u of THREE_SRC) { try { const m = await import(u); if (m && m.WebGLRenderer) return m; } catch (_e) { /* next copy */ } } return null; })(); return threeP; }
   function ctex(T, w, h, draw, rep) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; }
@@ -1096,7 +1126,7 @@
   // switching to the static picture (or back) without reloading
   document.addEventListener('fh-login-style', () => {
     const left = document.querySelector('#auth-screen .auth-left');
-    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
+    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); const pp = document.getElementById('fhs-poster'); if (pp) pp.remove(); POSTER = false; if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
     else { L = null; drop3D(); if (!raf) start(); }
   });
   function layout() {
@@ -1117,7 +1147,7 @@
   function visible() { const s = document.getElementById('auth-screen'); return !!(s && s.offsetParent !== null && (!document.body.classList.contains('fh-app') || s.classList.contains('fh-handoff')) && !document.hidden); }
   function tick() {
     raf = 0; const now = performance.now();
-    if (!visible() || !T3 || failed || loginStyle() === 'photo') { lastStep = 0; if (!hiddenAt) hiddenAt = Date.now(); return; }
+    if (!visible() || !T3 || failed || POSTER || loginStyle() === 'photo') { lastStep = 0; if (!hiddenAt) hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > 1500 && G && !calm()) stageOpening();   // back on the sign-in page (signed out): the opening plays again
     hiddenAt = 0;
     const dark = getTheme() === 'dark';
@@ -1131,6 +1161,7 @@
       try { G.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25) * Q.scale); G.renderer.setSize(L.W, L.H, false); } catch (_e) {}
       agents = agents.filter((a, i) => a.kind === 'rider' || i % 3 !== 0 || Q.lvl < 2);
     }
+    if (Q.lvl >= 3 && Q.seen > 3000 && Q.ema > 60) { posterMode(); return; }
     const max = Math.round((L.phone ? 32 : 60) * Q.traffic);
     let left = dt; while (left > 0) { const d = Math.min(left, 1 / 30); step(d, max); left -= d; }
     try { render3D(T3, now, ctx, dt); } catch (e) { console.error("FHS", e && e.stack); fail(); return; }
@@ -1151,7 +1182,8 @@
       new MutationObserver(() => { if (sub.firstChild !== ic) { const t = sub.textContent; sub.textContent = ''; sub.appendChild(ic); txt.textContent = t; sub.appendChild(txt); } }).observe(sub, { childList: true });
       host.insertBefore(sub, host.firstChild);
     }
-    if (failed || lowEnd() || !canWebGL() || loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }   // the original photo stays   // the original photo stays
+    if (failed || lowEnd() || !canWebGL() || loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }
+    if (POSTER || softwareGL()) { posterMode(); return; }   // the original photo stays   // the original photo stays
     if (!canvas) {
       canvas = document.createElement('canvas'); canvas.id = 'fhs-canvas'; canvas.setAttribute('aria-hidden', 'true');
       ctx = canvas.getContext('2d'); if (!ctx) return;
