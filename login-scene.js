@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v152). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v153). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -239,7 +239,7 @@
     car: { len: 18, wid: 8, v: 70 }, van: { len: 20, wid: 8.5, v: 62 }, bus: { len: 44, wid: 10, v: 52 }, auto: { len: 12, wid: 6, v: 48 },
     bike: { len: 8, wid: 3, v: 72 }, rider: { len: 8, wid: 3, v: 64 },
   };
-  const VISIT = 28.5, DROP = 13.4;
+  const VISIT = 31.2, DROP = 13.4;   // v153: the visit runs at natural speed (no fast-forwarded start)
   let agents = [], nextId = 1, spawnT = 0, simT = 0, hr = rng(31);
   const sigGreen = (n, axis, t) => { const ph = ((t + (n.x * 7 + n.y * 3) % 16) % 16); return axis === 'v' ? ph < 7 : ph >= 8 && ph < 15; };
   // where riders start from and bring samples back to: the head office, or the nearest collection point
@@ -377,7 +377,7 @@
   // For computers that cannot draw the 3D smoothly (graphics acceleration off, no 3D, a failure, too slow):
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
-  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=3' : 'login-city.mp4?v=3'; }
+  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=4' : 'login-city.mp4?v=4'; }
   function vPlay(v) { if (!v || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
@@ -776,13 +776,15 @@
     if (wid > 4) { const wh = new T.MeshBasicMaterial({ color: '#fff6dc' }); [-1, 1].forEach((sd) => box(T, g, 0.4, 0.8, 1.1, wh, len / 2 + 0.05, 3.2, sd * (wid / 2 - 1))); }
   }
   // the rider on the bike: sitting on the seat, feet on the pegs, hands on the handlebar (facing +x)
-  function seated(T, g, jacket, helmet) {
+  function seated(T, g, jacket, helmet, lab) {
     const j = mat(T, jacket), pants = mat(T, '#4a5068'), shoe = mat(T, '#1b1c22'), skin = mat(T, '#b98663');
     [-1, 1].forEach((sd) => { const z = sd * 0.75; limb(T, g, [-0.8, 5.5, z], [1.3, 5.4, z * 1.4], 1.1, pants); limb(T, g, [1.3, 5.4, z * 1.4], [0.9, 2.6, z * 1.5], 0.9, pants); box(T, g, 1.3, 0.6, 0.7, shoe, 1.2, 2.4, z * 1.5);
       limb(T, g, [-0.6, 8.4, sd * 1.15], [1.1, 6.9, sd * 1.4], 0.7, j); limb(T, g, [1.1, 6.9, sd * 1.4], [2.2, 6.3, sd * 1.7], 0.6, j); box(T, g, 0.5, 0.5, 0.5, skin, 2.35, 6.3, sd * 1.75); });
     limb(T, g, [-1.0, 5.6, 0], [-0.4, 8.7, 0], 2.2, j);
     box(T, g, 1.2, 0.8, 2.6, j, -0.45, 8.5, 0);
-    const h = new T.Mesh(geo(T, 'sph', 1.15, 14, 12), mat(T, helmet, { roughness: 0.3 })); h.position.set(-0.25, 9.9, 0); h.castShadow = G.shadows; g.add(h);
+    const hmat = lab ? new T.MeshStandardMaterial({ color: helmet, roughness: 0.3, emissive: '#0d2f86', emissiveIntensity: 0.45 }) : mat(T, helmet, { roughness: 0.3 });
+    const h = new T.Mesh(geo(T, 'sph', 1.15, 14, 12), hmat); h.position.set(-0.25, 9.9, 0); h.castShadow = G.shadows; g.add(h);
+    if (lab) { const sm = new T.MeshStandardMaterial({ color: '#eef2ff', emissive: '#6f7fb8', emissiveIntensity: 0.35 }); const st = new T.Mesh(new T.SphereGeometry(1.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), sm); st.scale.set(1, 1, 0.17); st.position.set(-0.25, 9.92, 0); g.add(st); }
     const visor = new T.Mesh(geo(T, 'box', 0.3, 0.7, 1.6), mat(T, '#1b2348', { roughness: 0.2 })); visor.position.set(0.82, 9.8, 0); g.add(visor);
   }
   // a Honda 70-style motorbike, the city's workhorse (facing +x, 2 m long)
@@ -808,7 +810,7 @@
       const lm = G.logoTex ? new T.MeshStandardMaterial({ map: G.logoTex, roughness: 0.5 }) : mat(T, '#2f52d2'), bm = mat(T, '#2f52d2', { roughness: 0.5 });
       const bag = new T.Mesh(geo(T, 'box', 3.0, 2.8, 2.9), [bm, lm, bm, bm, lm, lm]); bag.position.set(-2.95, 6.25, 0); bag.castShadow = G.shadows; body.add(bag);
       const hinge = new T.Group(); hinge.position.set(-4.45, 7.7, 0); body.add(hinge); box(T, hinge, 3.1, 0.3, 3.0, mat(T, '#2443ab'), 1.55, 0, 0);
-      const rider = new T.Group(); seated(T, rider, '#3b62cc', '#f1f3f8'); body.add(rider);
+      const rider = new T.Group(); seated(T, rider, '#3b62cc', '#1f5fe0', true); body.add(rider);
       const pin = new T.Sprite(new T.SpriteMaterial({ map: G.pinTex, sizeAttenuation: false, depthTest: false, transparent: true })); pin.position.set(0, 26, 0); pin.scale.set(0.013, 0.013, 1); pin.renderOrder = 10; g.add(pin);
       // bake the bike and the seated rider into one shape each (the lid, the logo bag and the pin stay separate)
       const bg = bakeParts(T, body, new Set([hinge, rider])); if (bg) body.add(bakedMesh(T, bg));
@@ -878,7 +880,9 @@
     const arm = (z) => { const p = new T.Group(); p.position.set(0, 6.6, z); g.add(p); own(p, 0.65, 2.9, 0.65, cloth, 0, -1.45, 0); own(p, 0.55, 0.55, 0.55, skin, 0, -3.0, 0); return p; };
     const a1 = arm(1.5), a2 = arm(-1.5);
     const head = new T.Mesh(new T.SphereGeometry(0.95, 14, 12), skin); head.position.set(0, 7.75, 0); g.add(head);
-    const hair = new T.Mesh(new T.SphereGeometry(resident ? 1.02 : 1.18, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M2(resident ? '#2a2420' : '#f1f3f8')); hair.position.set(-0.05, 7.85, 0); g.add(hair);   // the rider keeps the white helmet on
+    const hm = M2(resident ? '#2a2420' : '#1f5fe0'); if (!resident) { hm.roughness = 0.3; hm.emissive = new T.Color('#0d2f86'); hm.emissiveIntensity = 0.45; }
+    const hair = new T.Mesh(new T.SphereGeometry(resident ? 1.02 : 1.18, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), hm); hair.position.set(-0.05, 7.85, 0); g.add(hair);   // v153: the rider keeps the blue Chughtai Lab helmet on
+    if (!resident) { const st = M2('#eef2ff'); st.emissive = new T.Color('#6f7fb8'); st.emissiveIntensity = 0.35; const stripe = new T.Mesh(new T.SphereGeometry(1.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), st); stripe.scale.set(1, 1, 0.17); stripe.position.set(-0.05, 7.86, 0); g.add(stripe); }
     const bag = new T.Group(); a2.add(bag); bag.position.set(0, -3.2, 0);
     own(bag, 2.3, 1.8, 1.4, M2('#2f6cf0'), 0, -0.9, 0); own(bag, 1.0, 0.9, 1.46, M2('#ffffff'), 0, -0.9, 0); own(bag, 0.2, 0.7, 0.2, M2('#1e2a6e'), 0, 0.25, 0); bag.visible = false;
     const mats = []; g.traverse((o) => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
@@ -925,7 +929,7 @@
     const e = ease((k - 0.32) / 0.68);
     return { standing: true, rise: 1, p: [sx + px * (1.5 + 2.7 * e), sy + py * (1.5 + 2.7 * e)], y: 2.3 * (1 - e), face: [a.hx, a.hy] };
   }
-  const vclock = (u) => u < 1.6 ? u * 0.875 : u < 6.4 ? 1.4 + (u - 1.6) * 1.583 : u + 2.6;
+  const vclock = (u) => u;   // v153: natural speed throughout (was brisk for the first 6 s)
   function visitPose(a, u) {
     // the first part is brisk (someone may only look at this page for a few seconds): off the bike, bag out, a few
     // steps and the bell in 5 seconds; the greeting starts at 6 s. The timings below are on the original slower clock.
@@ -939,8 +943,8 @@
     P.door = Math.max(seg(u, 7.4, 8.6) * (1 - seg(u, 19.0, 19.6)), seg(u, 19.0, 19.6) * 0.55 * (1 - seg(u, 26.2, 27.2)));
     // the person of the house: comes to the door, steps back to let the rider in, comes out again after the rider
     const rIn = [h.x + 1.2, h.lane + sd * (F + 3.5)], rOut = [h.x + 2.0, h.lane + sd * (F - 1.8)];
-    if (u > 7.9 && u < 15.4) { const k1 = seg(u, 7.9, 9.0), k2 = seg(u, 14.2, 15.4); P.resPos = walkTo(walkTo(rIn, rOut, k1), rIn, k2); P.resFade = Math.min(seg(u, 7.9, 8.6), 1 - seg(u, 14.8, 15.4)); P.resWalk = (k1 > 0 && k1 < 1) || (k2 > 0 && k2 < 1); }
-    else if (u > 19.6 && u < 26.6) { const k1 = seg(u, 19.6, 20.8), k2 = seg(u, 25.8, 26.6); P.resPos = walkTo(walkTo(rIn, rOut, k1), rIn, k2); P.resFade = Math.min(seg(u, 19.6, 20.2), 1 - seg(u, 26.1, 26.6)); P.resWalk = (k1 > 0 && k1 < 1) || (k2 > 0 && k2 < 1); }
+    if (u > 7.9 && u < 15.4) { const k1 = seg(u, 7.9, 9.0), k2 = seg(u, 14.2, 15.4); P.resPos = walkTo(walkTo(rIn, rOut, k1), rIn, k2); P.resFade = Math.min(seg(u, 7.9, 8.6), 1 - seg(u, 14.8, 15.4)); P.resWalk = (k1 > 0 && k1 < 1) || (k2 > 0 && k2 < 1); P.resFace = u > 13.9 ? [0.25, sd] : [0, -sd]; }
+    else if (u > 19.6 && u < 26.6) { const k1 = seg(u, 19.6, 20.8), k2 = seg(u, 25.8, 26.6); P.resPos = walkTo(walkTo(rIn, rOut, k1), rIn, k2); P.resFade = Math.min(seg(u, 19.6, 20.2), 1 - seg(u, 26.1, 26.6)); P.resWalk = (k1 > 0 && k1 < 1) || (k2 > 0 && k2 < 1); P.resFace = u > 25.5 ? [0.25, sd] : [0, -sd]; }
     P.res = !!P.resPos;
     P.fade = 1;
     if (u < 0.2) P.p = null;
@@ -1021,14 +1025,15 @@
       return;
     }
   }
+  try { if (/fhsrec/.test(location.search)) window.__fhsCAM = CAM; } catch (_e) {}   // only for re-recording the video
   function director(dt, t) {
     CAM.since += dt;
     // the tour pauses while the camera is down at a doorstep
-    CAM.tour = (CAM.tour + dt * (1 - Math.min(1, CAM.k * 1.5)) / 26) % TOUR.length;
+    CAM.tour = (CAM.tour + dt * (1 - Math.min(1, CAM.k * 1.5)) / 36) % TOUR.length;   // v153: a calmer drone
     const c = tourAt(CAM.tour); CAM.tx = c[0]; CAM.tz = c[1];
     const f = CAM.focus;
     if (f) {
-      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 27.0 : DROP - 0.3;
+      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 29.6 : DROP - 0.3;
       if (CAM.hold > 0) CAM.hold -= dt;
       const want = live && u < end && !(CAM.hold > 0) ? 1 : 0;
       CAM.k = Math.max(0, Math.min(1, CAM.k + (want ? dt / (CAM.quick ? 3.6 : 5.5) : -dt / 6)));
@@ -1062,6 +1067,12 @@
 
   // ---------- drawing a frame ----------
   function heading(o, hx, hy) { o.rotation.y = Math.atan2(-hy, hx); }
+  // v153: people turn round smoothly (about half a second for an about-turn) instead of flipping on the spot
+  function turnTo(o, hx, hy, dt, snap) {
+    const want = Math.atan2(-hy, hx); if (snap || o.userData.turnSeen !== true) { o.rotation.y = want; o.userData.turnSeen = true; return; }
+    let d = want - o.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    o.rotation.y += d * Math.min(1, dt * 9);
+  }
   function render3D(T, now, c2, dt) {
     const g = G, t = now / 1000, q = g.q;
     director(dt, t);
@@ -1090,15 +1101,16 @@
       // parked on the side stand: the bike leans a little while the rider is off it
       const lean = P && !P.seated ? 0.13 : 0; m.userData.lean = lerp(m.userData.lean || 0, lean, Math.min(1, dt * 3)); ud.body.rotation.x = m.userData.lean;
       let per = g.cast.get(a.id); if (!per) { per = { p: makePerson(T, false) }; g.scene.add(per.p); g.cast.set(a.id, per); }
-      const pp = per.p; pp.visible = !!(P && P.p);
-      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) heading(pp, P.face[0], P.face[1]); pose(pp, P.walk || P.y > 0.05, t, P.ring); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
+      const pp = per.p, wasVis = pp.visible; pp.visible = !!(P && P.p);
+      if (!pp.visible) pp.userData.turnSeen = false;
+      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) turnTo(pp, P.face[0], P.face[1], dt, !wasVis || P.y > 0.05); pose(pp, P.walk || P.y > 0.05, t, P.ring); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
       // the door and the person who answers it
       if (a.phase === 'visit' && a.home) {
         const hk = a.home.x + ',' + a.home.lane + ',' + a.home.side;
         if (!g.doors) g.doors = new Map(); let d = g.doors.get(hk); if (!d) { d = makeDoor(T, a.home); g.doors.set(hk, d); }
         d.userData.hinge.rotation.y = P.door * 1.45;
         if (!per.res) { per.res = makePerson(T, true); g.scene.add(per.res); }
-        per.res.visible = P.res; if (P.res) { per.res.position.set(P.resPos[0], 0, P.resPos[1]); heading(per.res, 0, -a.home.side); pose(per.res, P.resWalk, t, false); fade(per.res, Math.max(0, Math.min(1, P.resFade))); }
+        if (!P.res) per.res.userData.turnSeen = false; per.res.visible = P.res; if (P.res) { per.res.position.set(P.resPos[0], 0, P.resPos[1]); const rf = P.resFace || [0, -a.home.side]; turnTo(per.res, rf[0], rf[1], dt, false); pose(per.res, P.resWalk, t, false); fade(per.res, Math.max(0, Math.min(1, P.resFade))); }
         per.say = P.say; per.home = a.home;
       } else { if (per.res) per.res.visible = false; per.say = null; }
     }
