@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v147). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v148). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -49,6 +49,8 @@
     #auth-screen.fhs-dark .auth-message{filter:brightness(.92)}
     #auth-screen.fhs-dark #fhs-theme{background:#171e46;border-color:#2b3470;color:#E0B23B;box-shadow:0 4px 14px rgba(0,0,0,.4)}
     #auth-screen .auth-left.fhs-kb{overflow:hidden}
+    #fhs-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;opacity:0;transition:opacity .8s ease}
+    #fhs-video.fhs-ready{opacity:1}
     #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=1') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
     html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=1')}
     @keyframes fhsKB{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-1.6%)}}
@@ -84,7 +86,7 @@
       b.addEventListener('click', () => {
         try { localStorage.setItem('fh_theme', getTheme() === 'dark' ? 'light' : 'dark'); } catch (_e) {}
         applyTheme(); if (typeof window.fhApplyTheme === 'function') { try { window.fhApplyTheme(); } catch (_e) {} }
-        L = null;
+        L = null; if (POSTER) posterMode('theme');
       });
       scr.appendChild(b);
     }
@@ -372,11 +374,29 @@
       const e = g.getExtension('WEBGL_debug_renderer_info'), r = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : '';
       return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(r); } catch (_e) { return false; }
   }
-  function posterMode() {
+  // For computers that cannot draw the 3D smoothly (graphics acceleration off, no 3D, a failure, too slow):
+  // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
+  // everywhere). Data saver / reduced motion: the still picture, gently drifting.
+  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=1' : 'login-city.mp4?v=1'; }
+  function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
     if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999);
-    document.documentElement.classList.add('fhs-early'); left.classList.add('fhs-kb'); POSTER = true;
+    document.documentElement.classList.add('fhs-early'); left.classList.add('fhs-kb');
+    if (!POSTER) { try { console.info('FHS sign-in city: recorded loop (' + (why || 'fallback') + ')'); } catch (_e) {} }
+    POSTER = true;
     if (!document.getElementById('fhs-poster')) { const d = document.createElement('div'); d.id = 'fhs-poster'; d.setAttribute('aria-hidden', 'true'); left.insertBefore(d, left.firstChild); }
+    let saveData = false; try { saveData = !!(navigator.connection && navigator.connection.saveData); } catch (_e) {}
+    if (saveData || reduce() || loginStyle() === 'city_still') return;
+    let v = document.getElementById('fhs-video');
+    if (!v) {
+      v = document.createElement('video'); v.id = 'fhs-video'; v.muted = true; v.defaultMuted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.preload = 'auto';
+      v.addEventListener('playing', () => v.classList.add('fhs-ready'));
+      v.addEventListener('error', () => { v.remove(); });   // the drifting picture stays
+      const pp = document.getElementById('fhs-poster'); left.insertBefore(v, pp ? pp.nextSibling : left.firstChild);
+    }
+    if (v.dataset.src !== vidSrc()) { v.classList.remove('fhs-ready'); v.dataset.src = vidSrc(); v.src = vidSrc(); }
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
   }
   let POSTER = false;
   function canWebGL() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (_e) { return false; } }
@@ -1124,10 +1144,12 @@
   const still = () => reduce() || loginStyle() === 'city_still';
   const calm = () => loginStyle() !== 'city';
   // switching to the static picture (or back) without reloading
+  let styleSeen = loginStyle();
   document.addEventListener('fh-login-style', () => {
     const left = document.querySelector('#auth-screen .auth-left');
+    const cur = loginStyle(); if (styleSeen === cur) return; styleSeen = cur;
     if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); const pp = document.getElementById('fhs-poster'); if (pp) pp.remove(); POSTER = false; if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); if (left) left.classList.remove('fhs-on'); }
-    else { L = null; drop3D(); if (!raf) start(); }
+    else { const pv = document.getElementById('fhs-video'); if (POSTER) { posterMode('style'); return; } if (pv) pv.remove(); L = null; drop3D(); if (!raf) start(); }
   });
   function layout() {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left || !canvas) return false;
@@ -1161,13 +1183,13 @@
       try { G.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25) * Q.scale); G.renderer.setSize(L.W, L.H, false); } catch (_e) {}
       agents = agents.filter((a, i) => a.kind === 'rider' || i % 3 !== 0 || Q.lvl < 2);
     }
-    if (Q.lvl >= 3 && Q.seen > 3000 && Q.ema > 60) { posterMode(); return; }
+    if (Q.lvl >= 3 && Q.seen > 3000 && Q.ema > 60) { posterMode('too slow'); return; }
     const max = Math.round((L.phone ? 32 : 60) * Q.traffic);
     let left = dt; while (left > 0) { const d = Math.min(left, 1 / 30); step(d, max); left -= d; }
     try { render3D(T3, now, ctx, dt); } catch (e) { console.error("FHS", e && e.stack); fail(); return; }
     if (!still()) raf = requestAnimationFrame(tick);
   }
-  function fail() { failed = true; document.documentElement.classList.remove('fhs-early'); drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); const left = document.querySelector('#auth-screen .auth-left'); if (left) left.classList.remove('fhs-on'); }
+  function fail() { failed = true; posterMode('3D stopped'); return; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999); const left = document.querySelector('#auth-screen .auth-left'); if (left) left.classList.remove('fhs-on'); }
   function start() {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
     left.classList.add('fhs-ui');
@@ -1182,8 +1204,9 @@
       new MutationObserver(() => { if (sub.firstChild !== ic) { const t = sub.textContent; sub.textContent = ''; sub.appendChild(ic); txt.textContent = t; sub.appendChild(txt); } }).observe(sub, { childList: true });
       host.insertBefore(sub, host.firstChild);
     }
-    if (failed || lowEnd() || !canWebGL() || loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }
-    if (POSTER || softwareGL()) { posterMode(); return; }   // the original photo stays   // the original photo stays
+    if (loginStyle() === 'photo') { document.documentElement.classList.remove('fhs-early'); return; }   // the Super Admin chose the original photo
+    if (failed || POSTER || lowEnd() || !canWebGL() || softwareGL()) { posterMode(failed ? '3D stopped' : lowEnd() ? 'light device' : !canWebGL() ? 'no 3D' : 'graphics acceleration off'); return; }
+   // the original photo stays   // the original photo stays
     if (!canvas) {
       canvas = document.createElement('canvas'); canvas.id = 'fhs-canvas'; canvas.setAttribute('aria-hidden', 'true');
       ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -1199,6 +1222,8 @@
   logo.addEventListener('load', () => { L = null; drop3D(); });
   // signed in: the city is kept for a while (signing out again shows it straight away), then let go to free memory
   setInterval(() => {
+    // the recorded loop rests while the portal is open, and carries on when the sign-in page shows again
+    const fv = document.getElementById('fhs-video'); if (fv) { if (visible()) { if (fv.paused) { const pr = fv.play(); if (pr && pr.catch) pr.catch(() => {}); } } else if (!fv.paused) fv.pause(); }
     if (G && hiddenAt && !visible() && Date.now() - hiddenAt > 90000) drop3D();
     if (!raf && visible()) start();
     if (L && visible()) { const left = document.querySelector('#auth-screen .auth-left'), inner = left && left.querySelector('.auth-left-inner');
