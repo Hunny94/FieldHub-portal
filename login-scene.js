@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v149). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v150). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -377,7 +377,7 @@
   // For computers that cannot draw the 3D smoothly (graphics acceleration off, no 3D, a failure, too slow):
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
-  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=1' : 'login-city.mp4?v=1'; }
+  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=2' : 'login-city.mp4?v=2'; }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
     if (raf) cancelAnimationFrame(raf); raf = 0; drop3D(); if (gl) gl.style.display = 'none'; if (ctx) ctx.clearRect(0, 0, 9999, 9999);
@@ -389,23 +389,30 @@
     if (saveData || reduce() || loginStyle() === 'city_still') return;
     let v = document.getElementById('fhs-video');
     if (!v) {
-      v = document.createElement('video'); v.id = 'fhs-video'; v.muted = true; v.defaultMuted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+      v = document.createElement('video'); v.id = 'fhs-video'; v.muted = true; v.defaultMuted = true; v.autoplay = true; v.playsInline = true;
       v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.preload = 'auto';
       v.addEventListener('playing', () => v.classList.add('fhs-ready'));
-      // never go blank: if the video ever stops with an error, the last good copy is loaded again
-      v.addEventListener('error', () => { v.classList.remove('fhs-ready'); setTimeout(() => { const u = VBLOB[v.dataset.src]; if (u) { v.src = u; const q = v.play(); if (q && q.catch) q.catch(() => {}); } }, 800); });
+      // it starts playing as soon as the first seconds arrive; at the end it simply goes back to the start
+      v.addEventListener('ended', () => { try { v.currentTime = 0; } catch (_e) {} const q = v.play(); if (q && q.catch) q.catch(() => {}); });
+      // never go blank: after a hiccup the video is loaded again and carries on (the picture stays underneath meanwhile)
+      let tries = 0;
+      v.addEventListener('error', () => { if (tries++ > 6) return; setTimeout(() => { const t = v.currentTime || 0; v.load(); try { v.currentTime = t; } catch (_e) {} const q = v.play(); if (q && q.catch) q.catch(() => {}); }, 1200); });
       const pp = document.getElementById('fhs-poster'); left.insertBefore(v, pp ? pp.nextSibling : left.firstChild);
     }
     const want = vidSrc();
-    if (v.dataset.src !== want) {
-      v.dataset.src = want;
-      // the whole video is downloaded once and played from memory, so it loops perfectly with no waiting on the internet
-      const use = (u) => { if (v.dataset.src !== want) return; v.classList.remove('fhs-ready'); v.src = u; const q = v.play(); if (q && q.catch) q.catch(() => {}); };
-      if (VBLOB[want]) use(VBLOB[want]);
-      else fetch(want).then((r) => { if (!r.ok) throw new Error('video ' + r.status); return r.blob(); }).then((bl) => { VBLOB[want] = URL.createObjectURL(bl); use(VBLOB[want]); }).catch(() => { /* the drifting picture stays */ });
-    } else if (v.paused && v.src) { const q = v.play(); if (q && q.catch) q.catch(() => {}); }
+    if (v.dataset.src !== want) { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
+    if (v.paused) { const q = v.play(); if (q && q.catch) q.catch(() => {}); }
+    fhsInfo('recorded loop (' + (why || '') + ')');
   }
-  const VBLOB = {};
+  // add ?fhsinfo to the address to see, in the corner, what the sign-in city is doing on this computer
+  function fhsInfo(mode) {
+    let on = false; try { on = /fhsinfo/.test(location.search + location.hash); } catch (_e) {} if (!on) return;
+    let d = document.getElementById('fhs-info');
+    if (!d) { d = document.createElement('div'); d.id = 'fhs-info'; d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483600;background:rgba(0,0,0,.75);color:#fff;font:12px/1.4 monospace;padding:6px 9px;border-radius:6px;max-width:60vw;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(d);
+      setInterval(() => { const v = document.getElementById('fhs-video'); d.textContent = 'mode: ' + (d.dataset.mode || '') + '\ngpu: ' + gpuName() + '\nframe: ' + (Q.ema ? Q.ema.toFixed(0) + ' ms' : '-') + '  level: ' + Q.lvl + '\nvideo: ' + (v ? (v.paused ? 'paused' : 'playing') + ' t=' + v.currentTime.toFixed(1) + ' ready=' + v.readyState + ' net=' + v.networkState + (v.error ? ' err=' + v.error.code : '') : 'none'); }, 500); }
+    d.dataset.mode = mode;
+  }
+  function gpuName() { try { const c = document.createElement('canvas'), g = c.getContext('webgl'); if (!g) return 'no WebGL'; const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'hidden'; } catch (_e) { return 'error'; } }
   let POSTER = false;
   function canWebGL() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (_e) { return false; } }
   function loadThree() { if (!threeP) threeP = (async () => { for (const u of THREE_SRC) { try { const m = await import(u); if (m && m.WebGLRenderer) return m; } catch (_e) { /* next copy */ } } return null; })(); return threeP; }
@@ -1182,7 +1189,7 @@
     hiddenAt = 0;
     const dark = getTheme() === 'dark';
     if (!L || L.dark !== dark) { drop3D(); if (!layout()) { raf = requestAnimationFrame(tick); return; } }
-    if (!G) { try { build3D(T3, L, dark); gl.style.display = "block"; canvas.parentNode.classList.add("fhs-on"); } catch (e) { console.error("FHS", e && e.stack); fail(); return; } }
+    if (!G) { fhsInfo('live 3D'); try { build3D(T3, L, dark); gl.style.display = "block"; canvas.parentNode.classList.add("fhs-on"); } catch (e) { console.error("FHS", e && e.stack); fail(); return; } }
     const raw = lastStep ? now - lastStep : 16, dt = lastStep ? Math.min(0.1, raw / 1000) : 0; lastStep = now;
     if (!Q.t0) Q.t0 = now;
     if (Q.fast === undefined) { Q.fn = (Q.fn || 0) + 1; if (Q.fn > 6 && raw < 1000) { Q.fs = (Q.fs || 0) + raw; Q.fc = (Q.fc || 0) + 1; }
