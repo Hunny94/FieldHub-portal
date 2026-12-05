@@ -85,7 +85,9 @@ if (window.top !== window.self) { document.documentElement.style.display = 'none
 #boot-loading.fh-boot-light{background:transparent!important}
 #boot-loading.fh-boot-light .fhl-art{transform:scale(.6)}
 #boot-loading.fh-boot-light .fhl-art::before{content:'';position:absolute;inset:-34px;border-radius:50%;background:rgba(30,42,110,.9);box-shadow:0 14px 40px rgba(10,16,50,.35)}
-html.fhs-early #auth-screen .auth-left{background:linear-gradient(160deg,#26306a,#1b2350)!important}
+html.fhs-early #auth-screen .auth-left{background:#1b2350 url('login-city.jpg?v=1') center/cover no-repeat!important}
+html.fhs-early.fhs-early-dark #auth-screen .auth-left{background:#111733 url('login-city-dark.jpg?v=1') center/cover no-repeat!important}
+@media (min-width:861px){#auth-screen.auth-split{background:#fff}#auth-screen .auth-left{clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}#auth-screen .auth-left-inner{transform:translateX(-7%)}}
 html.fhs-early #auth-screen .auth-left::before{display:none!important}
 </style>
 <script>
@@ -93,7 +95,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
   var signed=false; for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i)||''; if(/^sb-.*-auth-token$/.test(k)){signed=true;break;}}
   var st='city'; try{st=(JSON.parse(localStorage.getItem('fh_branding')||'{}')||{}).login_style||'city';}catch(e){}
   var slow=(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2)||(navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.connection&&navigator.connection.saveData);
-  if(st!=='photo'&&!slow) document.documentElement.classList.add('fhs-early');
+  if(st!=='photo'&&!slow){ document.documentElement.classList.add('fhs-early'); try{ if(localStorage.getItem('fh_theme')==='dark') document.documentElement.classList.add('fhs-early-dark'); }catch(e){} }
   window.__fhBootLight=!signed;
 }catch(e){}})();
 </script>
@@ -266,7 +268,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="roster-ai.js?v=2"></script>
 <script src="top-performers.js?v=5"></script>
 <script src="assistant.js?v=7"></script>
-<script src="biometric.js?v=1"></script>
+<script src="biometric.js?v=2"></script>
 <script src="fuel-sec.js?v=3"></script>
 <script src="fuel-reimb.js?v=9"></script>
 <script src="acks.js?v=1"></script>
@@ -274,7 +276,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="ui3d.js?v=8"></script>
 <script src="loader.js?v=5"></script>
 <script src="login-fx.js?v=4"></script>
-<script src="login-scene.js?v=7"></script>
+<script src="login-scene.js?v=8"></script>
 <script src="login-handoff.js?v=1"></script>
 <script src="insights.js?v=5"></script>
 <script src="fv-exec.js?v=3"></script>
