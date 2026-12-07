@@ -1,5 +1,5 @@
 /* =====================================================================
-   fh-look.js  (v161)  —  "Look & feel" studio for the whole portal
+   fh-look.js  (v163)  —  "Look & feel" studio for the whole portal
    ---------------------------------------------------------------------
    Looks only. No database, no SQL, nothing stored online.
    1) ALWAYS ON — readable titles: graph titles and table headings are
@@ -21,8 +21,9 @@
       dark navy + gold glass card, 6 glowing boxes, boxes fly into a
       turning ring while checking, shake if wrong, "Verified
       Successfully" card when right. Same in light and night mode.
-   6) Night mode: iOS switch row (sun/moon icon, 'Night mode', switch)
-      like the reference video; the page cross-fades calmly (0.75 s).
+   6) Night mode: tiny sky switch (clouds + sun by day, stars + moon by
+      night, glossy knob). The knob slides first, then the whole page
+      fades softly into the other theme (1 s), one change at a time.
    The sign-in page is not touched.  Choice is saved on each device.
    TO REMOVE IT FOR EVERYONE: delete this file and its <script> line
    in index.html. Nothing else depends on it.
@@ -100,11 +101,22 @@
     '#fhl-sb-foot .me small{display:block;font-weight:500;font-size:11px;opacity:.7}',
     '#app-shell .nav-link.fhl-hide,#app-shell .nav-group-header.fhl-hide{display:none!important}',
     /* day / night switch */
-    '.fhl-day{position:relative;flex:0 0 40px;width:40px;height:24px;border-radius:12px;border:0;padding:0;cursor:pointer;background:rgba(120,120,128,.32);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1px 2px rgba(0,0,0,.18);transition:background .3s ease}',
-    '.fhl-day:before{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:10px;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.05);transition:transform .38s cubic-bezier(.45,1.5,.5,1),width .18s ease}',
-    '#fhl-sb-foot .dn:active .fhl-day:before{width:25px}#fhl-sb-foot .dn:active .fhl-day.on:before{transform:translateX(11px)}',
-    '.fhl-day.on{background:#34c759}',
-    '.fhl-day.on:before{transform:translateX(16px)}',
+    '.fhl-day{position:relative;flex:0 0 46px;width:46px;height:24px;border-radius:12px;overflow:hidden;cursor:pointer;isolation:isolate;' +
+      'background:linear-gradient(180deg,#8fd2ff 0%,#4fa3ee 55%,#3a86da 100%);box-shadow:inset 0 2px 4px rgba(0,0,0,.28),inset 0 -1px 0 rgba(255,255,255,.35),0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(20,40,120,.28);transition:box-shadow .6s ease}',
+    '.fhl-day i{position:absolute;display:block;pointer-events:none}',
+    '.fhl-day .sn{inset:0;z-index:0;opacity:0;transition:opacity .7s cubic-bezier(.45,.05,.25,1);background:radial-gradient(1px 1px at 9px 6px,#fff 98%,transparent),radial-gradient(1px 1px at 17px 14px,#fff 98%,transparent),radial-gradient(1.3px 1.3px at 26px 5px,#fff 98%,transparent),radial-gradient(1px 1px at 33px 11px,#fff 98%,transparent),radial-gradient(1px 1px at 6px 15px,#fff 98%,transparent),radial-gradient(1px 1px at 22px 9px,#cfd8ff 98%,transparent),linear-gradient(180deg,#232a72 0%,#141a4e 60%,#0b1036 100%)}',
+    '.fhl-day.on .sn{opacity:1;animation:fhlStars 3s ease-in-out infinite}',
+    '@keyframes fhlStars{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}',
+    '.fhl-day .cl{left:-3px;right:-3px;bottom:-5px;height:13px;z-index:1;transition:transform .8s cubic-bezier(.45,.05,.25,1),opacity .7s ease,filter .7s ease;' +
+      'background:radial-gradient(circle at 8% 90%,#fff 6px,transparent 6.5px),radial-gradient(circle at 27% 80%,#fff 6.5px,transparent 7px),radial-gradient(circle at 48% 95%,#fff 7px,transparent 7.5px),radial-gradient(circle at 70% 85%,#fff 6px,transparent 6.5px),radial-gradient(circle at 90% 95%,#fff 6.5px,transparent 7px);opacity:.97}',
+    '.fhl-day .cl2{left:-2px;right:-2px;bottom:-3px;height:12px;z-index:1;opacity:.55;transform:translateX(3px);background:radial-gradient(circle at 18% 70%,#fff 5px,transparent 5.5px),radial-gradient(circle at 40% 60%,#fff 5px,transparent 5.5px),radial-gradient(circle at 62% 70%,#fff 5px,transparent 5.5px),radial-gradient(circle at 84% 60%,#fff 5px,transparent 5.5px);transition:transform .8s cubic-bezier(.45,.05,.25,1),opacity .7s ease}',
+    '.fhl-day.on .cl{opacity:.5;filter:brightness(.75) hue-rotate(200deg);transform:translateY(2px)}.fhl-day.on .cl2{opacity:.25;transform:translate(-3px,2px)}',
+    '.fhl-day .ic{top:7px;left:30px;width:10px;height:10px;border-radius:50%;z-index:1;background:radial-gradient(circle at 40% 38%,#fff9c8,#ffd23f 58%,#f4a300);box-shadow:0 0 8px 2px rgba(255,214,80,.75);transition:left .7s cubic-bezier(.5,1.25,.4,1),background .5s ease,box-shadow .6s ease}',
+    '.fhl-day.on .ic{left:7px;background:transparent;box-shadow:inset -3px -2px 0 0 #f4f6ff,0 0 6px 1px rgba(210,220,255,.35)}',
+    '.fhl-day:before{content:"";position:absolute;z-index:2;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0%,#f3f5fb 45%,#d3d9e8 100%);box-shadow:0 2px 4px rgba(0,0,0,.35),inset 0 -1px 2px rgba(0,0,0,.12),inset 0 1px 0 #fff;transition:transform .7s cubic-bezier(.5,1.35,.4,1)}',
+    '.fhl-day.on:before{transform:translateX(22px)}',
+    '.fhl-day.on{box-shadow:inset 0 2px 4px rgba(0,0,0,.45),inset 0 -1px 0 rgba(255,255,255,.12),0 1px 0 rgba(255,255,255,.2),0 2px 8px rgba(10,14,50,.45)}',
+    '#fhl-sb-foot .dn:hover .fhl-day:before{box-shadow:0 2px 5px rgba(0,0,0,.4),0 0 0 3px rgba(255,255,255,.25),inset 0 -1px 2px rgba(0,0,0,.12)}',
     '#fhl-sb-foot .dn{cursor:pointer;user-select:none}#fhl-sb-foot .dn:hover{background:rgba(255,255,255,.08)}html.fhl-glass:not(.fh-dark) #fhl-sb-foot .dn:hover,html.fhl-soft:not(.fh-dark) #fhl-sb-foot .dn:hover{background:rgba(30,42,110,.06)}',
     '#fhl-sb-foot .dico{flex:0 0 32px;height:32px;display:grid;place-items:center}#fhl-sb-foot .dico svg{width:18px;height:18px;transition:transform .6s cubic-bezier(.4,1.4,.5,1)}html.fh-dark #fhl-sb-foot .dico svg{transform:rotate(-30deg)}',
     '#fhl-sb-foot .dico .sun{display:inline}#fhl-sb-foot .dico .moon{display:none}html.fh-dark #fhl-sb-foot .dico .sun{display:none}html.fh-dark #fhl-sb-foot .dico .moon{display:inline}',
@@ -330,7 +342,7 @@
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) .sidebar #nav-links .nav-badge{position:absolute!important;margin:0!important;left:30px!important;top:3px!important;min-width:0!important;width:9px!important;height:9px!important;padding:0!important;font-size:0!important;border-radius:50%!important;box-shadow:0 0 0 2px rgba(255,255,255,.9)}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) .sidebar #nav-links .nav-group-items{display:none!important}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) :is(#fhl-sb-search input,#fhl-sb-search kbd,#fhl-sb-foot .lbl,#fhl-sb-foot .me>div){display:none!important}' +
-      'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day{display:none!important}' +
+      'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .dn .dico{display:none!important}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day{flex:0 0 42px;width:42px;height:22px}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day:before{width:16px;height:16px}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day.on:before{transform:translateX(20px)}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day .ic{top:6px;left:27px}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day.on .ic{left:6px}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-search{cursor:pointer;justify-content:center;padding:0}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .row{justify-content:center;padding:6px 0}' +
       'html.fhl-glass body.fh-rail:not(.fh-rail-open) #app-shell .sidebar{padding-left:5px!important;padding-right:5px!important}' +
@@ -364,11 +376,11 @@
     '@keyframes fhlFly{from{opacity:0;transform:translateX(-10px) scale(.94)}}',
 
     /* ===== 8. night-mode change: calm cross-fade of the whole page (0.75 s) ===== */
-    'html.fhl-vt::view-transition-group(root){animation-duration:.75s}',
-    'html.fhl-vt::view-transition-old(root){mix-blend-mode:normal;animation:fhlVtOut .75s cubic-bezier(.4,0,.2,1) both}',
-    'html.fhl-vt::view-transition-new(root){mix-blend-mode:normal;animation:fhlVtIn .75s cubic-bezier(.4,0,.2,1) both}',
+    'html.fhl-vt::view-transition-group(root){animation-duration:1.05s}',
+    'html.fhl-vt::view-transition-old(root){mix-blend-mode:normal;animation:none}',
+    'html.fhl-vt::view-transition-new(root){mix-blend-mode:normal;animation:fhlVtIn 1.05s cubic-bezier(.45,.05,.25,1) both}',
     '@keyframes fhlVtOut{from{opacity:1}to{opacity:0}}@keyframes fhlVtIn{from{opacity:0}to{opacity:1}}',
-    'html.fhl-theming,html.fhl-theming *,html.fhl-theming *:before,html.fhl-theming *:after{transition:background-color .9s ease,color .9s ease,border-color .9s ease,box-shadow .9s ease,fill .9s ease,stroke .9s ease!important}',
+    'html.fhl-theming,html.fhl-theming *,html.fhl-theming *:before,html.fhl-theming *:after{transition:background-color 1s cubic-bezier(.45,.05,.25,1),color 1s cubic-bezier(.45,.05,.25,1),border-color 1s cubic-bezier(.45,.05,.25,1),box-shadow 1s cubic-bezier(.45,.05,.25,1),fill 1s ease,stroke 1s ease!important}',
     '#fhl-veil{position:fixed;inset:0;z-index:2147483500;pointer-events:none;opacity:0;transition:opacity .35s ease}',
     /* the switch itself: twinkling stars, drifting cloud, sun glow */
 
@@ -388,7 +400,7 @@
     '#fhl-pick .sg button.on{background:#fff;color:#1E2A6E;box-shadow:0 3px 8px rgba(0,0,0,.12)}',
     '#fhl-pick .lb{font:700 11px var(--ios-font,Inter);letter-spacing:.06em;text-transform:uppercase;color:#7a80a0;margin:0 0 6px}',
     'html.fh-dark #fhl-pick :is(.opt,h2){color:#eef0ff}html.fh-dark #fhl-pick .sg button{color:#cfd6ff}html.fh-dark #fhl-pick .sg button.on{background:#3a4590;color:#fff}',
-    '@media (prefers-reduced-motion:reduce){.fhl-otp *,.fhl-otp,.fhl-day:before,.f2-wrap:before{animation:none!important;transition:none!important}}'
+    '@media (prefers-reduced-motion:reduce){.fhl-otp *,.fhl-otp,.f2-wrap:before{animation:none!important;transition:none!important}}'
   ].join('\n').replace(/(^|[,}\n])html([.:\s])/g, '$1html:not(#fhl0)$2');   // one step stronger than ios-look.js
 
   var st = document.createElement('style'); st.id = 'fh-look-style'; st.textContent = css;
@@ -415,7 +427,7 @@
     }
     if (!document.getElementById('fhl-sb-foot')) {
       var f = document.createElement('div'); f.id = 'fhl-sb-foot';
-      f.innerHTML = '<div class="row dn" role="switch" tabindex="0" aria-label="Night mode" title="Night mode"><span class="dico"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl">Night mode</span><span class="fhl-day"></span></div>' +
+      f.innerHTML = '<div class="row dn" role="switch" tabindex="0" aria-label="Night mode" title="Night mode"><span class="dico"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl">Night mode</span><span class="fhl-day"><i class="sn"></i><i class="cl2"></i><i class="cl"></i><i class="ic"></i></span></div>' +
         '<div class="row lk" role="button" tabindex="0" title="Look & feel"><span class="av" style="font-size:15px">🎨</span><span class="lbl">Look &amp; feel</span></div>' +
         '<div class="row me" role="button" tabindex="0" title="My profile"><span class="av"></span><div><span class="lbl nm"></span><small class="rl"></small></div></div>';
       sb.appendChild(f);
@@ -435,7 +447,7 @@
       else if (g.dataset.fhlWas) { var c = g.dataset.fhlWas === 'c'; g.classList.toggle('collapsed', c); if (hdr) { hdr.classList.remove('fhl-hide'); hdr.classList.toggle('collapsed', c); } delete g.dataset.fhlWas; }
     });
   }
-  function syncDay() { var d = document.querySelector('#fhl-sb-foot .fhl-day'), r = document.querySelector('#fhl-sb-foot .dn'), on = H.classList.contains('fh-dark'); if (d) d.classList.toggle('on', on); if (r) r.setAttribute('aria-checked', on ? 'true' : 'false'); }
+  function syncDay() { if (themeBusy) return; var d = document.querySelector('#fhl-sb-foot .fhl-day'), r = document.querySelector('#fhl-sb-foot .dn'), on = H.classList.contains('fh-dark'); if (d) d.classList.toggle('on', on); if (r) r.setAttribute('aria-checked', on ? 'true' : 'false'); }
   function syncMe() {
     var f = document.getElementById('fhl-sb-foot'); if (!f) return;
     var nmEl = document.getElementById('ribbon-profile-name'), nm = (nmEl && nmEl.textContent || '').trim();
@@ -509,30 +521,23 @@
 
   /* ---------------------------------------- night mode: circle reveal */
   var lastXY = null;
+  var themeBusy = false;
   function themeAnimated(orig, x, y) {
-    var reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_e) {}
-    if (reduce) { orig(); return; }
-    if (x == null) { x = window.innerWidth - 60; y = 30; }
-    var toDark = !H.classList.contains('fh-dark');
-    var vtOk = !!document.startViewTransition;
-    if (vtOk) {
+    // A gentle cross-fade is used even when Windows/phone "reduce animations" is on (it is a fade, not motion).
+    var done = function () { H.classList.remove('fhl-vt'); themeBusy = false; syncDay(); };
+    themeBusy = true;
+    if (document.startViewTransition) {
       try {
-        H.style.setProperty('--fhl-x', x + 'px'); H.style.setProperty('--fhl-y', y + 'px'); H.classList.add('fhl-vt');
+        H.classList.add('fhl-vt');
         var vt = document.startViewTransition(function () { orig(); });
         vt.finished.then(done, done);
-        function done() { H.classList.remove('fhl-vt'); }
+        setTimeout(done, 2500);   // safety
         return;
       } catch (_e) { H.classList.remove('fhl-vt'); }
     }
-    // phones without that feature: a soft glow + every colour fades over ~1 s (no hard edges)
-    var v = document.getElementById('fhl-veil');
-    if (!v) { v = document.createElement('div'); v.id = 'fhl-veil'; document.body.appendChild(v); }
-    var c = toDark ? '11,15,42' : '238,241,248';
-    v.style.background = 'rgba(' + c + ',.45)';
-    requestAnimationFrame(function () { v.style.opacity = '1'; });
-    setTimeout(function () { H.classList.add('fhl-theming'); orig(); }, 260);
-    setTimeout(function () { v.style.opacity = '0'; }, 520);
-    setTimeout(function () { H.classList.remove('fhl-theming'); }, 1500);
+    // browsers without that feature: every colour fades over 1 s
+    H.classList.add('fhl-theming'); void H.offsetWidth; orig();
+    setTimeout(function () { H.classList.remove('fhl-theming'); themeBusy = false; syncDay(); }, 1150);
   }
   function wrapTheme() {
     if (typeof window.fhToggleTheme !== 'function' || window.fhToggleTheme._fhl) return;
@@ -544,9 +549,12 @@
     var t = e.target.closest && e.target.closest('#ribbon-theme, #fhl-sb-foot .dn');
     if (!t) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    if (themeBusy) return;   // one change at a time, so it never jumps
+    themeBusy = true;
     var r = t.getBoundingClientRect(); lastXY = [r.left + r.width / 2, r.top + r.height / 2];
-    var sw = t.querySelector && t.querySelector('.fhl-day'); if (sw) sw.classList.toggle('on', !H.classList.contains('fh-dark'));   // switch slides at once
-    wrapTheme(); if (window.fhToggleTheme) window.fhToggleTheme();
+    var sw = t.querySelector && t.querySelector('.fhl-day'); if (sw) sw.classList.toggle('on', !H.classList.contains('fh-dark'));   // the switch slides first
+    wrapTheme();
+    setTimeout(function () { if (window.fhToggleTheme) window.fhToggleTheme(); }, sw ? 420 : 0);   // then the page fades
   }, true);
 
   /* ---------------------------------------------------------- code boxes */
