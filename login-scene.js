@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v159). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v161). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -51,7 +51,8 @@
     #auth-screen .auth-left.fhs-kb{overflow:hidden}
     #fhs-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;opacity:0;transition:opacity .8s ease}
     #fhs-video.fhs-ready{opacity:1}
-    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=4') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
+    #auth-screen .auth-left>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;opacity:0;transition:opacity .8s ease}#auth-screen .auth-left>video.fhs-ready{opacity:1}
+#fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=4') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
     html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=4')}
     @keyframes fhsKB{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-1.6%)}}
     @media (prefers-reduced-motion:reduce){#fhs-poster{animation:none}}
@@ -420,6 +421,7 @@
   function mkVid(src) {
     const n = document.createElement('video'); n.muted = true; n.defaultMuted = true; n.loop = true; n.playsInline = true; n.preload = 'auto';
     ['muted', 'loop', 'playsinline'].forEach((k) => n.setAttribute(k, '')); n.setAttribute('aria-hidden', 'true'); n.dataset.src = src; n.dataset.wired = '1';
+    n.style.position = 'absolute'; n.style.inset = '0'; n.style.width = '100%'; n.style.height = '100%'; n.style.objectFit = 'cover'; n.style.pointerEvents = 'none';   // v161: never takes up room in the page
     return n;
   }
   function hasAt(n, t) { try { const b = n.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t && b.end(i) >= t + 0.5) return true; } catch (_e) {} return false; }
