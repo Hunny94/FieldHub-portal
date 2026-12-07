@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v153). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v154). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -27,7 +27,7 @@
     #fhs-gl.fhs-ready{opacity:1}
     #auth-screen .auth-left-inner{position:relative;z-index:1}
     #auth-screen .auth-left-inner h1,#auth-screen .auth-left-inner p{text-shadow:0 2px 14px rgba(8,12,40,.55)}
-    #fhs-theme{position:absolute;top:16px;right:16px;z-index:5;width:44px;height:44px;border-radius:50%;border:1px solid #dfe3ee;background:#fff;color:#1E2A6E;
+    #fhs-theme{position:absolute;top:16px;right:16px;z-index:10001;width:44px;height:44px;border-radius:50%;border:1px solid #dfe3ee;background:#fff;color:#1E2A6E;
       display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(20,28,80,.12);padding:0}
     #fhs-theme svg{width:22px;height:22px;display:block}
     #fhs-theme:focus-visible{outline:3px solid #E0B23B;outline-offset:2px}
@@ -51,8 +51,8 @@
     #auth-screen .auth-left.fhs-kb{overflow:hidden}
     #fhs-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;opacity:0;transition:opacity .8s ease}
     #fhs-video.fhs-ready{opacity:1}
-    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=1') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
-    html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=1')}
+    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=2') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
+    html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=2')}
     @keyframes fhsKB{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-1.6%)}}
     @media (prefers-reduced-motion:reduce){#fhs-poster{animation:none}}
     @media (max-width:860px){
@@ -90,7 +90,7 @@
       });
       scr.appendChild(b);
     }
-    b.innerHTML = dark ? SUN : MOON;
+    if (b.dataset.icon !== (dark ? 'sun' : 'moon')) { b.dataset.icon = dark ? 'sun' : 'moon'; b.innerHTML = dark ? SUN : MOON; }   // v154: a click on a replaced icon was lost
     b.title = dark ? 'Switch to light mode' : 'Switch to dark mode'; b.setAttribute('aria-label', b.title);
   }
 
@@ -239,7 +239,7 @@
     car: { len: 18, wid: 8, v: 70 }, van: { len: 20, wid: 8.5, v: 62 }, bus: { len: 44, wid: 10, v: 52 }, auto: { len: 12, wid: 6, v: 48 },
     bike: { len: 8, wid: 3, v: 72 }, rider: { len: 8, wid: 3, v: 64 },
   };
-  const VISIT = 31.2, DROP = 13.4;   // v153: the visit runs at natural speed (no fast-forwarded start)
+  const VISIT = 34.4, D0 = 13.4, DROP = 16.6;   // v154: natural speed, plus 1.6 s to take the helmet off and 1.6 s to put it back on (visit and lab)
   let agents = [], nextId = 1, spawnT = 0, simT = 0, hr = rng(31);
   const sigGreen = (n, axis, t) => { const ph = ((t + (n.x * 7 + n.y * 3) % 16) % 16); return axis === 'v' ? ph < 7 : ph >= 8 && ph < 15; };
   // where riders start from and bring samples back to: the head office, or the nearest collection point
@@ -377,7 +377,7 @@
   // For computers that cannot draw the 3D smoothly (graphics acceleration off, no 3D, a failure, too slow):
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
-  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=4' : 'login-city.mp4?v=4'; }
+  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=5' : 'login-city.mp4?v=5'; }
   function vPlay(v) { if (!v || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
@@ -404,9 +404,40 @@
       v.addEventListener('error', () => { if (tries++ > 6) return; setTimeout(() => { const t = v.currentTime || 0; v.load(); try { v.currentTime = t; } catch (_e) {} vPlay(v); }, 1500); });
     }
     const want = vidSrc();
-    if (v.dataset.src !== want) { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
-    else vPlay(v);
+    if (v.dataset.src === want) { if (SWAP) { SWAP.remove(); SWAP = null; } vPlay(v); }   // (switched back before the other one was ready)
+    else if (v.dataset.src && v.readyState >= 2) swapVideo(v, want, left);   // v154: light <-> dark carries on from the same moment
+    else { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
     fhsInfo('recorded loop (' + (why || '') + ')');
+  }
+  // v154: light <-> dark: the other recording (same scene, same timing) loads on top of the playing one, jumps to the
+  // same moment and fades in, so the scene simply changes colour instead of starting again
+  let SWAP = null;
+  function swapVideo(v, want, left) {
+    if (SWAP) { if (SWAP.dataset.src === want) return; SWAP.remove(); SWAP = null; }
+    const n = document.createElement('video'); SWAP = n;
+    n.muted = true; n.defaultMuted = true; n.loop = true; n.playsInline = true; n.preload = 'auto';
+    ['muted', 'loop', 'playsinline'].forEach((k) => n.setAttribute(k, '')); n.setAttribute('aria-hidden', 'true');
+    n.style.cssText = v.style.cssText; n.className = ''; n.dataset.src = want; n.dataset.wired = '1';
+    left.insertBefore(n, v.nextSibling);
+    const lead = (d) => { const dur = n.duration || v.duration || 0; let t = v.currentTime + d; if (dur && t >= dur - 0.1) t -= dur; return Math.max(0, t); };
+    let target = 0, tries = 0, timer = 0, done = false;
+    const finish = () => {
+      if (done || SWAP !== n) return; done = true; clearInterval(timer);
+      const q = n.play(); if (q && q.catch) q.catch(() => {});
+      n.addEventListener('playing', () => { n.classList.add('fhs-ready'); setTimeout(() => { if (SWAP !== n) return; v.remove(); n.id = 'fhs-video'; SWAP = null; }, 900); }, { once: true });
+    };
+    const aim = () => { target = lead(1.2 + tries * 0.8); tries++; try { n.currentTime = target; } catch (_e) {} };
+    n.addEventListener('loadedmetadata', aim, { once: true });
+    // wait (paused, already at the right frame) until the playing video reaches the same moment, then hand over
+    timer = setInterval(() => {
+      if (SWAP !== n) { clearInterval(timer); return; }
+      if (n.readyState < 3 || n.seeking) { if (n.readyState >= 1 && !n.seeking && v.currentTime > target + 0.1 && tries < 6) aim(); return; }
+      const d = target - v.currentTime;
+      if (d <= 0.03 && d > -0.25) finish();
+      else if (d < -0.25 || d > 5) { if (tries < 6) aim(); else finish(); }
+    }, 25);
+    setTimeout(() => { if (SWAP === n && !done) { try { n.currentTime = lead(0); } catch (_e) {} finish(); } }, 15000);
+    n.src = want;
   }
   // add ?fhsinfo to the address to see, in the corner, what the sign-in city is doing on this computer
   function fhsInfo(mode) {
@@ -811,11 +842,16 @@
       const bag = new T.Mesh(geo(T, 'box', 3.0, 2.8, 2.9), [bm, lm, bm, bm, lm, lm]); bag.position.set(-2.95, 6.25, 0); bag.castShadow = G.shadows; body.add(bag);
       const hinge = new T.Group(); hinge.position.set(-4.45, 7.7, 0); body.add(hinge); box(T, hinge, 3.1, 0.3, 3.0, mat(T, '#2443ab'), 1.55, 0, 0);
       const rider = new T.Group(); seated(T, rider, '#3b62cc', '#1f5fe0', true); body.add(rider);
+      // v154: the helmet left on the seat while the rider is at the door
+      const seatHelm = new T.Group(); seatHelm.position.set(-0.55, 5.42, 0); seatHelm.visible = false; body.add(seatHelm);
+      const shm = new T.Mesh(geo(T, 'sph', 1.15, 14, 10), new T.MeshStandardMaterial({ color: '#1f5fe0', roughness: 0.3, emissive: '#0d2f86', emissiveIntensity: 0.45 })); shm.scale.set(1, 0.85, 1); shm.position.y = 0.55; shm.castShadow = G.shadows; seatHelm.add(shm);
+      const shb = new T.Mesh(new T.SphereGeometry(1.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: '#eef2ff', emissive: '#6f7fb8', emissiveIntensity: 0.35 })); shb.scale.set(1, 0.85, 0.17); shb.position.y = 0.56; seatHelm.add(shb);
+      const shv = new T.Mesh(geo(T, 'box', 0.3, 0.6, 1.5), mat(T, '#1b2348', { roughness: 0.2 })); shv.position.set(1.05, 0.45, 0); seatHelm.add(shv);
       const pin = new T.Sprite(new T.SpriteMaterial({ map: G.pinTex, sizeAttenuation: false, depthTest: false, transparent: true })); pin.position.set(0, 26, 0); pin.scale.set(0.013, 0.013, 1); pin.renderOrder = 10; g.add(pin);
       // bake the bike and the seated rider into one shape each (the lid, the logo bag and the pin stay separate)
-      const bg = bakeParts(T, body, new Set([hinge, rider])); if (bg) body.add(bakedMesh(T, bg));
+      const bg = bakeParts(T, body, new Set([hinge, rider, seatHelm])); if (bg) body.add(bakedMesh(T, bg));
       const rg = bakeParts(T, rider, null); if (rg) rider.add(bakedMesh(T, rg));
-      g.userData = { lid: hinge, rider, pin, wheels: [], body };
+      g.userData = { lid: hinge, rider, pin, wheels: [], body, seatHelm };
     } else { const rider = new T.Group(); seated(T, rider, ['#6b6f86', '#8a5a4a', '#4d5a7a', '#5e6b52'][a.ci % 4], ['#2a2e45', '#8a1f1f', '#e6e6ea'][a.ci % 3]); body.add(rider); g.userData = { wheels, body }; }
     lightsFor(T, g, 8, 3);
     return g;
@@ -882,18 +918,22 @@
     const head = new T.Mesh(new T.SphereGeometry(0.95, 14, 12), skin); head.position.set(0, 7.75, 0); g.add(head);
     const hm = M2(resident ? '#2a2420' : '#1f5fe0'); if (!resident) { hm.roughness = 0.3; hm.emissive = new T.Color('#0d2f86'); hm.emissiveIntensity = 0.45; }
     const hair = new T.Mesh(new T.SphereGeometry(resident ? 1.02 : 1.18, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), hm); hair.position.set(-0.05, 7.85, 0); g.add(hair);   // v153: the rider keeps the blue Chughtai Lab helmet on
-    if (!resident) { const st = M2('#eef2ff'); st.emissive = new T.Color('#6f7fb8'); st.emissiveIntensity = 0.35; const stripe = new T.Mesh(new T.SphereGeometry(1.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), st); stripe.scale.set(1, 1, 0.17); stripe.position.set(-0.05, 7.86, 0); g.add(stripe); }
+    let helm = null, bare = null;
+    if (!resident) { const st = M2('#eef2ff'); st.emissive = new T.Color('#6f7fb8'); st.emissiveIntensity = 0.35; const stripe = new T.Mesh(new T.SphereGeometry(1.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), st); stripe.scale.set(1, 1, 0.17); stripe.position.set(-0.05, 7.86, 0); g.add(stripe);
+      helm = [hair, stripe]; bare = new T.Mesh(new T.SphereGeometry(1.0, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M2('#1d1915')); bare.position.set(-0.05, 7.85, 0); bare.visible = false; g.add(bare); }
     const bag = new T.Group(); a2.add(bag); bag.position.set(0, -3.2, 0);
     own(bag, 2.3, 1.8, 1.4, M2('#2f6cf0'), 0, -0.9, 0); own(bag, 1.0, 0.9, 1.46, M2('#ffffff'), 0, -0.9, 0); own(bag, 0.2, 0.7, 0.2, M2('#1e2a6e'), 0, 0.25, 0); bag.visible = false;
     const mats = []; g.traverse((o) => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
-    g.userData = { l1, l2, a1, a2, bag, mats, op: 1 };
+    g.userData = { l1, l2, a1, a2, bag, mats, op: 1, helm, bare };
     return g;
   }
   function fade(p, o) { const u = p.userData; if (Math.abs(u.op - o) < 0.01) return; u.op = o; u.mats.forEach((m) => { m.opacity = o; m.depthWrite = o > 0.98; }); }
-  function pose(p, walking, t, ring) {
-    const s = walking ? Math.sin(t * 7.5) * 0.5 : 0, u = p.userData;
-    u.l1.rotation.z = s; u.l2.rotation.z = -s; u.a1.rotation.z = ring ? 2.1 : -s * 0.7; u.a2.rotation.z = u.bag.visible ? s * 0.25 : s * 0.7;
+  function pose(p, walking, t, ring, lift) {
+    const s = walking ? Math.sin(t * 7.5) * 0.5 : 0, u = p.userData, L = lift || 0;
+    u.l1.rotation.z = s; u.l2.rotation.z = -s; u.a1.rotation.z = ring ? 2.1 : -s * 0.7 * (1 - L) + 2.75 * L; u.a2.rotation.z = (u.bag.visible ? s * 0.25 : s * 0.7) * (1 - L) + 2.75 * L;
   }
+  // v154: helmet on the head (true) or off (dark hair shows)
+  function helmetOn(p, on) { const u = p.userData; if (!u.helm || u.helmOn === on) return; u.helmOn = on; u.helm.forEach((m) => { m.visible = on; }); u.bare.visible = !on; }
   function makeDoor(T, h) {   // the front door of the home, on the lane side; opens inward, with warm light behind it
     const g = new T.Group(), face = h.lane + h.side * 25;
     g.position.set(h.x, 0, face - h.side * 0.04); g.rotation.y = h.side < 0 ? 0 : Math.PI;
@@ -929,16 +969,28 @@
     const e = ease((k - 0.32) / 0.68);
     return { standing: true, rise: 1, p: [sx + px * (1.5 + 2.7 * e), sy + py * (1.5 + 2.7 * e)], y: 2.3 * (1 - e), face: [a.hx, a.hy] };
   }
-  const vclock = (u) => u;   // v153: natural speed throughout (was brisk for the first 6 s)
+  // v154: the rider takes the helmet off and leaves it on the seat before getting the bag, and puts it back on before
+  // getting on the bike. The original timings are kept on a clock that pauses during those two moments.
+  const HD = 1.6;
+  const hclock = (u, h1, g0) => u < h1 ? u : u < h1 + HD ? h1 : u < g0 + HD ? u - HD : u < g0 + 2 * HD ? g0 : u - 2 * HD;
+  // 0 = on the head, 1 = on the seat; lift = both hands up at the head
+  function helmetAt(u, h1, g0) {
+    if (u < h1) return { onBike: false, lift: 0, turn: false };
+    if (u < h1 + HD) { const k = (u - h1) / HD; return { onBike: k >= 0.55, lift: k < 0.4 ? ease(k / 0.4) : k < 0.55 ? 1 : k < 0.8 ? 1 - ease((k - 0.55) / 0.25) : 0, turn: k > 0.45 && k < 0.8 }; }
+    if (u < g0 + HD) return { onBike: true, lift: 0, turn: false };
+    if (u < g0 + 2 * HD) { const k = (u - g0 - HD) / HD; return { onBike: k < 0.45, lift: k < 0.2 ? 0 : k < 0.45 ? ease((k - 0.2) / 0.25) : k < 0.6 ? 1 : k < 0.9 ? 1 - ease((k - 0.6) / 0.3) : 0, turn: k > 0.2 && k < 0.5 }; }
+    return { onBike: false, lift: 0, turn: false };
+  }
+  const vclock = (u) => hclock(u, 1.4, 29.4);
   function visitPose(a, u) {
     // the first part is brisk (someone may only look at this page for a few seconds): off the bike, bag out, a few
     // steps and the bell in 5 seconds; the greeting starts at 6 s. The timings below are on the original slower clock.
-    u = vclock(u);
-    const h = a.home, sd = h.side, P = {}, F = 25;
+    const HL = helmetAt(u, 1.4, 29.4); u = vclock(u);
+    const h = a.home, sd = h.side, P = { helmBike: HL.onBike, lift: HL.lift }, F = 25;
     const side = sd * (a.hx >= 0 ? 1 : -1);   // step off on the house side
     const off = offBike(a, side, 1), p0 = off.p, door = [h.x - 1.2, h.lane + sd * (F - 6.5)], step = [h.x - 0.6, h.lane + sd * (F - 1.4)], inside = [h.x - 0.6, h.lane + sd * (F + 3)];
     P.seated = u < 0.2 || u > 30.9;
-    P.lid = Math.max(seg(u, 1.7, 2.3) * (1 - seg(u, 3.2, 3.7)), seg(u, 27.9, 28.5) * (1 - seg(u, 29.2, 29.7)));
+    P.lid = Math.max(seg(u, 1.7, 2.3) * (1 - seg(u, 3.2, 3.7)), seg(u, 27.9, 28.4) * (1 - seg(u, 28.85, 29.35)));
     P.bag = u > 2.6 && u < 28.8;
     P.door = Math.max(seg(u, 7.4, 8.6) * (1 - seg(u, 19.0, 19.6)), seg(u, 19.0, 19.6) * 0.55 * (1 - seg(u, 26.2, 27.2)));
     // the person of the house: comes to the door, steps back to let the rider in, comes out again after the rider
@@ -949,7 +1001,7 @@
     P.fade = 1;
     if (u < 0.2) P.p = null;
     else if (u < 1.4) { const o = offBike(a, side, seg(u, 0.2, 1.4)); P.p = o.standing ? o.p : null; P.y = o.y; P.face = o.face; P.seated = !o.standing; P.rise = o.rise; P.side = side; }
-    else if (u < 3.9) { P.p = p0; P.face = [-a.hx, -a.hy]; }
+    else if (u < 3.9) { P.p = p0; P.face = HL.turn ? [a.hy * side, -a.hx * side] : [-a.hx, -a.hy]; }
     else if (u < 7.0) { P.p = walkTo(p0, door, seg(u, 3.9, 7.0)); P.face = [door[0] - p0[0], door[1] - p0[1]]; P.walk = true; }
     else if (u < 14.6) { P.p = door; P.face = [0, sd]; P.ring = u > 7.1 && u < 7.7; }
     else if (u < 16.6) { const k = seg(u, 14.6, 16.6); P.p = k < 0.6 ? walkTo(door, step, k / 0.6) : walkTo(step, inside, (k - 0.6) / 0.4); P.face = [0, sd]; P.walk = true; P.fade = 1 - seg(u, 15.6, 16.6); }
@@ -958,18 +1010,19 @@
     else if (u < 20.3) { P.p = door; P.face = [0, -sd]; }
     else if (u < 26.6) { P.p = door; P.face = [0, sd]; }
     else if (u < 28.0) { P.p = walkTo(door, p0, seg(u, 26.6, 28.0)); P.face = [p0[0] - door[0], p0[1] - door[1]]; P.walk = true; }
-    else if (u < 29.4) { P.p = p0; P.face = [-a.hx, -a.hy]; }
+    else if (u < 29.4 || (u === 29.4)) { P.p = p0; P.face = HL.turn ? [a.hy * side, -a.hx * side] : [-a.hx, -a.hy]; }
     else if (u < 30.9) { const o = offBike(a, side, 1 - seg(u, 29.4, 30.9)); P.p = o.standing ? o.p : null; P.y = o.y; P.face = o.face; P.seated = !o.standing; P.rise = o.rise; P.side = side; }
     else P.p = null;
     P.say = SAY.find((x) => u >= x.a && u < x.b) || null;
     return P;
   }
   function dropPose(a, u) {
-    const B = BASES[a.base], P = { fade: 1 }, side = -1;
+    const HL = helmetAt(u, 1.7, D0 - 1.7); u = hclock(u, 1.7, D0 - 1.7);
+    const B = BASES[a.base], P = { fade: 1, helmBike: HL.onBike, lift: HL.lift }, side = -1;
     const off = offBike(a, side, 1), p0 = off.p, door = B.door, inside = B.inside;
-    P.seated = u < 0.2 || u > DROP - 0.1;
-    P.lid = Math.max(seg(u, 1.4, 1.9) * (1 - seg(u, 2.5, 2.9)), seg(u, DROP - 3.0, DROP - 2.5) * (1 - seg(u, DROP - 2.0, DROP - 1.6)));
-    P.bag = u > 2.1 && u < DROP - 2.2;
+    P.seated = u < 0.2 || u > D0 - 0.1;
+    P.lid = Math.max(seg(u, 1.9, 2.35) * (1 - seg(u, 2.75, 3.15)), seg(u, D0 - 3.0, D0 - 2.55) * (1 - seg(u, D0 - 2.15, D0 - 1.75)));
+    P.bag = u > 2.45 && u < D0 - 2.25;
     if (u < 0.2) P.p = null;
     else if (u < 1.7) { const o = offBike(a, side, seg(u, 0.2, 1.7)); P.p = o.standing ? o.p : null; P.y = o.y; P.face = o.face; P.seated = !o.standing; P.rise = o.rise; P.side = side; }
     else if (u < 3.2) { P.p = p0; P.face = [-a.hy, a.hx]; }
@@ -977,9 +1030,9 @@
     else if (u < 6.6) { P.p = walkTo(door, inside, seg(u, 5.4, 6.6)); P.face = [inside[0] - door[0], inside[1] - door[1]]; P.walk = true; P.fade = 1 - seg(u, 6.0, 6.6); }
     else if (u < 7.8) P.p = null;
     else if (u < 9.0) { P.p = walkTo(inside, door, seg(u, 7.8, 9.0)); P.face = [door[0] - inside[0], door[1] - inside[1]]; P.walk = true; P.fade = seg(u, 7.8, 8.3); }
-    else if (u < DROP - 3.0) { P.p = walkTo(door, p0, seg(u, 9.0, DROP - 3.0)); P.face = [p0[0] - door[0], p0[1] - door[1]]; P.walk = true; }
-    else if (u < DROP - 1.7) { P.p = p0; P.face = [-a.hy, a.hx]; }
-    else if (u < DROP - 0.1) { const o = offBike(a, side, 1 - seg(u, DROP - 1.7, DROP - 0.1)); P.p = o.standing ? o.p : null; P.y = o.y; P.face = o.face; P.seated = !o.standing; P.rise = o.rise; P.side = side; }
+    else if (u < D0 - 3.0) { P.p = walkTo(door, p0, seg(u, 9.0, D0 - 3.0)); P.face = [p0[0] - door[0], p0[1] - door[1]]; P.walk = true; }
+    else if (u <= D0 - 1.7) { P.p = p0; P.face = [-a.hy, a.hx]; }
+    else if (u < D0 - 0.1) { const o = offBike(a, side, 1 - seg(u, D0 - 1.7, D0 - 0.1)); P.p = o.standing ? o.p : null; P.y = o.y; P.face = o.face; P.seated = !o.standing; P.rise = o.rise; P.side = side; }
     else P.p = null;
     return P;
   }
@@ -1021,7 +1074,7 @@
       Object.values(NODES).forEach((n) => n.occ.delete(r.id));
       r.home = h; r.enter = e.k; r.path = nodePath([key(e.x, ln.y)], 'slow', [e.x + (e.k === 0 ? -30 : 30), ln.y], h.park); r.s = 0; r.phase = 'go'; r.v = r.vmax * 0.7; r.u = 0; r.moving = true; r.wait = 0;
       const st = at(r.path, 0); r.x = st.x; r.y = st.y; r.hx = st.hx; r.hy = st.hy;
-      CAM.focus = r; CAM.kind = 'visit'; CAM.hold = 2.0; CAM.quick = true;   // ~2 s of the city and the head office first
+      CAM.focus = r; CAM.kind = 'visit'; CAM.hold = 3.5; CAM.quick = true;   // v154: ~3.5 s of the city and the head office first
       return;
     }
   }
@@ -1033,10 +1086,10 @@
     const c = tourAt(CAM.tour); CAM.tx = c[0]; CAM.tz = c[1];
     const f = CAM.focus;
     if (f) {
-      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 29.6 : DROP - 0.3;
+      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 33.2 : DROP - 0.3;
       if (CAM.hold > 0) CAM.hold -= dt;
       const want = live && u < end && !(CAM.hold > 0) ? 1 : 0;
-      CAM.k = Math.max(0, Math.min(1, CAM.k + (want ? dt / (CAM.quick ? 3.6 : 5.5) : -dt / 6)));
+      CAM.k = Math.max(0, Math.min(1, CAM.k + (want ? dt / (CAM.quick ? 6.5 : 7.5) : -dt / 7.5)));   // v154: gentler glide down and up
       if (!want && CAM.k <= 0) CAM.quick = false;
       if (!want && CAM.k <= 0 && !(CAM.hold > 0)) { CAM.focus = null; CAM.since = 0; }
     } else if (!calm() && CAM.since > (CAM.alt ? 8 : 12)) {   // open on the city first (no close-ups in the calm look)
@@ -1098,12 +1151,13 @@
       const rise = P && P.rise && P.seated ? P.rise : 0, rs = P && P.side ? P.side : 1;
       ud.rider.position.set(-0.2 * rise, 0.9 * rise, rs * 0.9 * rise); ud.rider.rotation.x = rs * 0.22 * rise;
       ud.lid.rotation.z = P ? P.lid * 1.7 : 0;
+      if (ud.seatHelm) ud.seatHelm.visible = !!(P && P.helmBike);
       // parked on the side stand: the bike leans a little while the rider is off it
       const lean = P && !P.seated ? 0.13 : 0; m.userData.lean = lerp(m.userData.lean || 0, lean, Math.min(1, dt * 3)); ud.body.rotation.x = m.userData.lean;
       let per = g.cast.get(a.id); if (!per) { per = { p: makePerson(T, false) }; g.scene.add(per.p); g.cast.set(a.id, per); }
       const pp = per.p, wasVis = pp.visible; pp.visible = !!(P && P.p);
       if (!pp.visible) pp.userData.turnSeen = false;
-      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) turnTo(pp, P.face[0], P.face[1], dt, !wasVis || P.y > 0.05); pose(pp, P.walk || P.y > 0.05, t, P.ring); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
+      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) turnTo(pp, P.face[0], P.face[1], dt, !wasVis || P.y > 0.05); pose(pp, P.walk || P.y > 0.05, t, P.ring, P.lift); helmetOn(pp, !P.helmBike); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
       // the door and the person who answers it
       if (a.phase === 'visit' && a.home) {
         const hk = a.home.x + ',' + a.home.lane + ',' + a.home.side;
