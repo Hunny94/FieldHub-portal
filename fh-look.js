@@ -1,5 +1,5 @@
 /* =====================================================================
-   fh-look.js  (v159)  —  "Look & feel" studio for the whole portal
+   fh-look.js  (v161)  —  "Look & feel" studio for the whole portal
    ---------------------------------------------------------------------
    Looks only. No database, no SQL, nothing stored online.
    1) ALWAYS ON — readable titles: graph titles and table headings are
@@ -21,7 +21,8 @@
       dark navy + gold glass card, 6 glowing boxes, boxes fly into a
       turning ring while checking, shake if wrong, "Verified
       Successfully" card when right. Same in light and night mode.
-   6) Night mode fades in as a soft glow from the switch you pressed.
+   6) Night mode: iOS switch row (sun/moon icon, 'Night mode', switch)
+      like the reference video; the page cross-fades calmly (0.75 s).
    The sign-in page is not touched.  Choice is saved on each device.
    TO REMOVE IT FOR EVERYONE: delete this file and its <script> line
    in index.html. Nothing else depends on it.
@@ -99,12 +100,14 @@
     '#fhl-sb-foot .me small{display:block;font-weight:500;font-size:11px;opacity:.7}',
     '#app-shell .nav-link.fhl-hide,#app-shell .nav-group-header.fhl-hide{display:none!important}',
     /* day / night switch */
-    '.fhl-day{position:relative;flex:0 0 52px;height:28px;border-radius:14px;border:0;cursor:pointer;padding:0;background:linear-gradient(180deg,#8fd3ff,#4aa7ee);box-shadow:inset 0 2px 4px rgba(0,0,0,.25),0 1px 0 rgba(255,255,255,.25);transition:background .4s ease;overflow:hidden}',
-    '.fhl-day:before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff7c2,#ffd23f 60%,#f2a900);box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .45s cubic-bezier(.5,1.6,.4,1),background .4s ease}',
-    '.fhl-day:after{content:"";position:absolute;top:8px;right:8px;width:12px;height:5px;border-radius:4px;background:#fff;opacity:.85;box-shadow:-6px 6px 0 -1px #fff;transition:opacity .3s}',
-    '.fhl-day.on{background:linear-gradient(180deg,#1b2155,#0b0f2e)}',
-    '.fhl-day.on:before{transform:translateX(24px);background:radial-gradient(circle at 60% 40%,#f4f6ff,#c9cfe6 70%);box-shadow:inset -5px -2px 0 0 #a3abc9,0 2px 4px rgba(0,0,0,.4)}',
-    '.fhl-day.on:after{left:9px;right:auto;top:7px;width:2px;height:2px;border-radius:50%;box-shadow:6px 8px 0 #fff,12px 2px 0 #fff;opacity:1}',
+    '.fhl-day{position:relative;flex:0 0 40px;width:40px;height:24px;border-radius:12px;border:0;padding:0;cursor:pointer;background:rgba(120,120,128,.32);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1px 2px rgba(0,0,0,.18);transition:background .3s ease}',
+    '.fhl-day:before{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:10px;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.05);transition:transform .38s cubic-bezier(.45,1.5,.5,1),width .18s ease}',
+    '#fhl-sb-foot .dn:active .fhl-day:before{width:25px}#fhl-sb-foot .dn:active .fhl-day.on:before{transform:translateX(11px)}',
+    '.fhl-day.on{background:#34c759}',
+    '.fhl-day.on:before{transform:translateX(16px)}',
+    '#fhl-sb-foot .dn{cursor:pointer;user-select:none}#fhl-sb-foot .dn:hover{background:rgba(255,255,255,.08)}html.fhl-glass:not(.fh-dark) #fhl-sb-foot .dn:hover,html.fhl-soft:not(.fh-dark) #fhl-sb-foot .dn:hover{background:rgba(30,42,110,.06)}',
+    '#fhl-sb-foot .dico{flex:0 0 32px;height:32px;display:grid;place-items:center}#fhl-sb-foot .dico svg{width:18px;height:18px;transition:transform .6s cubic-bezier(.4,1.4,.5,1)}html.fh-dark #fhl-sb-foot .dico svg{transform:rotate(-30deg)}',
+    '#fhl-sb-foot .dico .sun{display:inline}#fhl-sb-foot .dico .moon{display:none}html.fh-dark #fhl-sb-foot .dico .sun{display:none}html.fh-dark #fhl-sb-foot .dico .moon{display:inline}',
 
     /* rail (thin side panel on computers): hide extras' text while closed */
     '@media (min-width:901px){body.fh-rail:not(.fh-rail-open) .sidebar:not(:hover) :is(#fhl-sb-search input,#fhl-sb-search kbd,#fhl-sb-foot .lbl,#fhl-sb-foot .me div){opacity:0}' +
@@ -327,7 +330,7 @@
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) .sidebar #nav-links .nav-badge{position:absolute!important;margin:0!important;left:30px!important;top:3px!important;min-width:0!important;width:9px!important;height:9px!important;padding:0!important;font-size:0!important;border-radius:50%!important;box-shadow:0 0 0 2px rgba(255,255,255,.9)}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) .sidebar #nav-links .nav-group-items{display:none!important}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) :is(#fhl-sb-search input,#fhl-sb-search kbd,#fhl-sb-foot .lbl,#fhl-sb-foot .me>div){display:none!important}' +
-      'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day{flex-basis:44px;width:44px;height:24px}html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day.on:before{transform:translateX(20px)}' +
+      'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .fhl-day{display:none!important}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-search{cursor:pointer;justify-content:center;padding:0}' +
       'html:not(.fhl-classic) body.fh-rail:not(.fh-rail-open) #fhl-sb-foot .row{justify-content:center;padding:6px 0}' +
       'html.fhl-glass body.fh-rail:not(.fh-rail-open) #app-shell .sidebar{padding-left:5px!important;padding-right:5px!important}' +
@@ -360,19 +363,14 @@
     'html.fh-dark #fhl-fly{color:#e6eaff;background:rgba(24,30,78,.82);box-shadow:0 0 0 1px rgba(160,175,255,.18),0 24px 50px -12px rgba(0,0,0,.7)}html.fh-dark #fhl-fly a:hover{background:rgba(255,255,255,.08)}html.fh-dark #fhl-fly a.active{background:#4a5ad0}',
     '@keyframes fhlFly{from{opacity:0;transform:translateX(-10px) scale(.94)}}',
 
-    /* ===== 8. night-mode change: soft, feathered glow that spreads from the switch ===== */
-    '@property --fhl-r{syntax:"<length>";inherits:true;initial-value:0px}',
-    'html.fhl-vt::view-transition-old(root){animation:none}',
-    'html.fhl-vt::view-transition-new(root){mix-blend-mode:normal;-webkit-mask-image:radial-gradient(circle at var(--fhl-x,50%) var(--fhl-y,50%),#000 var(--fhl-r),transparent calc(var(--fhl-r) + 42vmax));mask-image:radial-gradient(circle at var(--fhl-x,50%) var(--fhl-y,50%),#000 var(--fhl-r),transparent calc(var(--fhl-r) + 42vmax));animation:fhlVtNew 1.4s cubic-bezier(.45,0,.2,1) both}',
-    '@keyframes fhlVtNew{0%{--fhl-r:0px;opacity:0}25%{opacity:.85}100%{--fhl-r:160vmax;opacity:1}}',
+    /* ===== 8. night-mode change: calm cross-fade of the whole page (0.75 s) ===== */
+    'html.fhl-vt::view-transition-group(root){animation-duration:.75s}',
+    'html.fhl-vt::view-transition-old(root){mix-blend-mode:normal;animation:fhlVtOut .75s cubic-bezier(.4,0,.2,1) both}',
+    'html.fhl-vt::view-transition-new(root){mix-blend-mode:normal;animation:fhlVtIn .75s cubic-bezier(.4,0,.2,1) both}',
+    '@keyframes fhlVtOut{from{opacity:1}to{opacity:0}}@keyframes fhlVtIn{from{opacity:0}to{opacity:1}}',
     'html.fhl-theming,html.fhl-theming *,html.fhl-theming *:before,html.fhl-theming *:after{transition:background-color .9s ease,color .9s ease,border-color .9s ease,box-shadow .9s ease,fill .9s ease,stroke .9s ease!important}',
-    '#fhl-veil{position:fixed;inset:0;z-index:2147483500;pointer-events:none;opacity:0;transition:opacity .45s ease}',
+    '#fhl-veil{position:fixed;inset:0;z-index:2147483500;pointer-events:none;opacity:0;transition:opacity .35s ease}',
     /* the switch itself: twinkling stars, drifting cloud, sun glow */
-    '.fhl-day:hover:before{box-shadow:0 0 0 4px rgba(255,210,63,.25),0 2px 4px rgba(0,0,0,.3)}',
-    '.fhl-day.on:hover:before{box-shadow:inset -5px -2px 0 0 #a3abc9,0 0 0 4px rgba(200,210,255,.18),0 2px 4px rgba(0,0,0,.4)}',
-    '.fhl-day.on:after{animation:fhlTwinkle 2.4s ease-in-out infinite}',
-    '.fhl-day:not(.on):after{animation:fhlCloud 4s ease-in-out infinite}',
-    '@keyframes fhlTwinkle{0%,100%{opacity:1}50%{opacity:.35}}@keyframes fhlCloud{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}',
 
     /* ===== 6. the Look picker ===== */
     '#fhl-open{font-size:15px!important}',
@@ -417,7 +415,7 @@
     }
     if (!document.getElementById('fhl-sb-foot')) {
       var f = document.createElement('div'); f.id = 'fhl-sb-foot';
-      f.innerHTML = '<div class="row"><button type="button" class="fhl-day" aria-label="Night mode"></button><span class="lbl">Night mode</span></div>' +
+      f.innerHTML = '<div class="row dn" role="switch" tabindex="0" aria-label="Night mode" title="Night mode"><span class="dico"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl">Night mode</span><span class="fhl-day"></span></div>' +
         '<div class="row lk" role="button" tabindex="0" title="Look & feel"><span class="av" style="font-size:15px">🎨</span><span class="lbl">Look &amp; feel</span></div>' +
         '<div class="row me" role="button" tabindex="0" title="My profile"><span class="av"></span><div><span class="lbl nm"></span><small class="rl"></small></div></div>';
       sb.appendChild(f);
@@ -437,7 +435,7 @@
       else if (g.dataset.fhlWas) { var c = g.dataset.fhlWas === 'c'; g.classList.toggle('collapsed', c); if (hdr) { hdr.classList.remove('fhl-hide'); hdr.classList.toggle('collapsed', c); } delete g.dataset.fhlWas; }
     });
   }
-  function syncDay() { var d = document.querySelector('#fhl-sb-foot .fhl-day'); if (d) d.classList.toggle('on', H.classList.contains('fh-dark')); }
+  function syncDay() { var d = document.querySelector('#fhl-sb-foot .fhl-day'), r = document.querySelector('#fhl-sb-foot .dn'), on = H.classList.contains('fh-dark'); if (d) d.classList.toggle('on', on); if (r) r.setAttribute('aria-checked', on ? 'true' : 'false'); }
   function syncMe() {
     var f = document.getElementById('fhl-sb-foot'); if (!f) return;
     var nmEl = document.getElementById('ribbon-profile-name'), nm = (nmEl && nmEl.textContent || '').trim();
@@ -506,7 +504,7 @@
     if (hdr) { e.preventDefault(); e.stopImmediatePropagation(); openFly(hdr); return; }
     if (e.target.closest && e.target.closest('#fhl-sb-search')) { e.preventDefault(); setRail(true); setTimeout(function () { var i = document.querySelector('#fhl-sb-search input'); if (i) i.focus(); }, 320); }
   }, true);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeFly(); hideTip(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeFly(); hideTip(); } if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#fhl-sb-foot .dn')) { e.preventDefault(); e.target.click(); } });
   window.addEventListener('resize', function () { hideTip(); closeFly(); });
 
   /* ---------------------------------------- night mode: circle reveal */
@@ -516,7 +514,7 @@
     if (reduce) { orig(); return; }
     if (x == null) { x = window.innerWidth - 60; y = 30; }
     var toDark = !H.classList.contains('fh-dark');
-    var vtOk = !!document.startViewTransition; try { vtOk = vtOk && CSS.supports('mask-image', 'radial-gradient(#000,transparent)') && !!window.CSS.registerProperty; } catch (_e) { vtOk = false; }
+    var vtOk = !!document.startViewTransition;
     if (vtOk) {
       try {
         H.style.setProperty('--fhl-x', x + 'px'); H.style.setProperty('--fhl-y', y + 'px'); H.classList.add('fhl-vt');
@@ -530,7 +528,7 @@
     var v = document.getElementById('fhl-veil');
     if (!v) { v = document.createElement('div'); v.id = 'fhl-veil'; document.body.appendChild(v); }
     var c = toDark ? '11,15,42' : '238,241,248';
-    v.style.background = 'radial-gradient(circle at ' + x + 'px ' + y + 'px, rgba(' + c + ',.85) 0, rgba(' + c + ',.55) 35%, rgba(' + c + ',.25) 70%)';
+    v.style.background = 'rgba(' + c + ',.45)';
     requestAnimationFrame(function () { v.style.opacity = '1'; });
     setTimeout(function () { H.classList.add('fhl-theming'); orig(); }, 260);
     setTimeout(function () { v.style.opacity = '0'; }, 520);
@@ -543,11 +541,11 @@
     wrapped._fhl = true; window.fhToggleTheme = wrapped;
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('#ribbon-theme, #fhl-sb-foot .fhl-day');
+    var t = e.target.closest && e.target.closest('#ribbon-theme, #fhl-sb-foot .dn');
     if (!t) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var r = t.getBoundingClientRect(); lastXY = [r.left + r.width / 2, r.top + r.height / 2];
-    if (t.classList.contains('fhl-day')) t.classList.toggle('on', !H.classList.contains('fh-dark'));   // switch moves at once
+    var sw = t.querySelector && t.querySelector('.fhl-day'); if (sw) sw.classList.toggle('on', !H.classList.contains('fh-dark'));   // switch slides at once
     wrapTheme(); if (window.fhToggleTheme) window.fhToggleTheme();
   }, true);
 
