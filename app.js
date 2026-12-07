@@ -175,7 +175,7 @@ function fhProgress(on){
 let _fhUiBusy = false;
 function fhTheme(){ try{ return localStorage.getItem('fh_theme') === 'dark' ? 'dark' : 'light'; }catch(_e){ return 'light'; } }
 function fhApplyTheme(){
-  const on = fhTheme() === 'dark' && document.body.classList.contains('fh-app');
+  const on = fhTheme() === 'dark';   // v164: one choice everywhere: the sign-in page, the portal, and every popup on either
   document.documentElement.classList.toggle('fh-dark', on);
   const b = document.getElementById('ribbon-theme');
   if (b){ b.textContent = fhTheme() === 'dark' ? '☀' : '🌙'; b.title = fhTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'; b.setAttribute('aria-label', b.title); }
@@ -1238,7 +1238,7 @@ async function fhLoginCodeGate(){
 function showAuthScreen(){
   document.body.classList.remove('fh-app');
   try { const a = document.getElementById('auth-screen'); a.classList.remove('fh-handoff', 'fh-handoff-out'); } catch (_e) {}
-  fhApplyTheme();   // the sign-in page is always light
+  fhApplyTheme();   // v164: the sign-in page follows the same light/dark choice as the portal
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('pending-screen').style.display = 'none';
   document.getElementById('force-password-screen').style.display = 'none';
