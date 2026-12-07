@@ -1,4 +1,4 @@
-// FieldHub — sign-in page city scene (v154). LOOK ONLY: it never touches what is typed, signing in, or any data.
+// FieldHub — sign-in page city scene (v159). LOOK ONLY: it never touches what is typed, signing in, or any data.
 //   The navy panel of the sign-in page shows a calm 3D aerial view of a whole city, drawn in code (three.js):
 //   - Main Boulevard with a green median and traffic lights, the Lahore Canal with a one-way Canal Road on each bank
 //     and tree-lined banks, secondary roads, hundreds of homes in residential lanes, offices, a hospital, and the
@@ -51,8 +51,8 @@
     #auth-screen .auth-left.fhs-kb{overflow:hidden}
     #fhs-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;opacity:0;transition:opacity .8s ease}
     #fhs-video.fhs-ready{opacity:1}
-    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=2') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
-    html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=2')}
+    #fhs-poster{position:absolute;inset:-5%;z-index:0;pointer-events:none;background:url('login-city.jpg?v=4') center/cover no-repeat;animation:fhsKB 48s ease-in-out infinite alternate;will-change:transform}
+    html.fhs-early-dark #fhs-poster{background-image:url('login-city-dark.jpg?v=4')}
     @keyframes fhsKB{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-1.6%)}}
     @media (prefers-reduced-motion:reduce){#fhs-poster{animation:none}}
     @media (max-width:860px){
@@ -239,7 +239,7 @@
     car: { len: 18, wid: 8, v: 70 }, van: { len: 20, wid: 8.5, v: 62 }, bus: { len: 44, wid: 10, v: 52 }, auto: { len: 12, wid: 6, v: 48 },
     bike: { len: 8, wid: 3, v: 72 }, rider: { len: 8, wid: 3, v: 64 },
   };
-  const VISIT = 34.4, D0 = 13.4, DROP = 16.6;   // v154: natural speed, plus 1.6 s to take the helmet off and 1.6 s to put it back on (visit and lab)
+  const VISIT = 35.6, D0 = 13.4, DROP = 17.8;   // v154: natural speed, plus 1.6 s to take the helmet off and 1.6 s to put it back on (visit and lab)
   let agents = [], nextId = 1, spawnT = 0, simT = 0, hr = rng(31);
   const sigGreen = (n, axis, t) => { const ph = ((t + (n.x * 7 + n.y * 3) % 16) % 16); return axis === 'v' ? ph < 7 : ph >= 8 && ph < 15; };
   // where riders start from and bring samples back to: the head office, or the nearest collection point
@@ -304,7 +304,9 @@
     simT += dt; spawnT -= dt; if (spawnT <= 0) { spawnTraffic(maxTraffic); spawnT = 0.18; }
     for (const a of agents) {
       if (a.kind === 'rider' && (a.phase === 'visit' || a.phase === 'drop')) {
-        a.u += dt; a.moving = false;
+        // v156: the rider the camera is gliding down to waits on the parked bike (up to 4 s) until the camera is there
+        const camWait = a.u === 0 && CAM.focus === a && CAM.k < 0.97 && (a.waitCam || 0) < 4;
+        if (camWait) a.waitCam = (a.waitCam || 0) + dt; else { a.u += dt; a.waitCam = 0; } a.moving = false;
         const ready = a.phase === 'visit' ? a.u > VISIT : a.u > DROP;
         if (ready) {   // look both ways before pulling out
           const bn = NODES[BASES[a.base].node], jx = a.phase === 'visit' ? a.x : bn.x, jy = a.phase === 'visit' ? a.y : bn.y;
@@ -377,7 +379,7 @@
   // For computers that cannot draw the 3D smoothly (graphics acceleration off, no 3D, a failure, too slow):
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
-  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=5' : 'login-city.mp4?v=5'; }
+  function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=7' : 'login-city.mp4?v=7'; }
   function vPlay(v) { if (!v || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
@@ -404,40 +406,69 @@
       v.addEventListener('error', () => { if (tries++ > 6) return; setTimeout(() => { const t = v.currentTime || 0; v.load(); try { v.currentTime = t; } catch (_e) {} vPlay(v); }, 1500); });
     }
     const want = vidSrc();
-    if (v.dataset.src === want) { if (SWAP) { SWAP.remove(); SWAP = null; } vPlay(v); }   // (switched back before the other one was ready)
+    if (v.dataset.src === want) { if (SWAP) { const o = SWAP; SWAP = null; o.pause(); o.classList.remove('fhs-ready'); o.style.zIndex = ''; v.style.zIndex = ''; } v.style.filter = ''; vPlay(v); preloadOther(v, left); }   // (also: switched back before the other one was ready)
     else if (v.dataset.src && v.readyState >= 2) swapVideo(v, want, left);   // v154: light <-> dark carries on from the same moment
     else { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
     fhsInfo('recorded loop (' + (why || '') + ')');
   }
-  // v154: light <-> dark: the other recording (same scene, same timing) loads on top of the playing one, jumps to the
-  // same moment and fades in, so the scene simply changes colour instead of starting again
-  let SWAP = null;
+  // v156: light <-> dark. Both recordings have the same timing. A little after the sign-in page opens, the other one is
+  // fetched quietly into memory, so a switch just jumps it to the same moment and cross-fades (no wait, no restart).
+  // If the switch comes before that, the playing video dims/brightens at once while the other one loads, then cross-fades.
+  const VID = { light: 'login-city.mp4?v=7', dark: 'login-city-dark.mp4?v=7' };
+  const VIDS = {};
+  let SWAP = null, PRE = null;
+  function mkVid(src) {
+    const n = document.createElement('video'); n.muted = true; n.defaultMuted = true; n.loop = true; n.playsInline = true; n.preload = 'auto';
+    ['muted', 'loop', 'playsinline'].forEach((k) => n.setAttribute(k, '')); n.setAttribute('aria-hidden', 'true'); n.dataset.src = src; n.dataset.wired = '1';
+    return n;
+  }
+  function hasAt(n, t) { try { const b = n.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t && b.end(i) >= t + 0.5) return true; } catch (_e) {} return false; }
+  function preloadOther(v, left) {
+    if (PRE || SWAP || !v || v.paused || v.currentTime < 8 || !visible()) return;
+    try { if (navigator.connection && navigator.connection.saveData) return; } catch (_e) {}
+    const other = v.dataset.src === VID.dark ? VID.light : VID.dark;
+    if (VIDS[other]) return;
+    const ctl = window.AbortController ? new AbortController() : null; PRE = { src: other, ctl };
+    fetch(other, ctl ? { signal: ctl.signal } : {}).then((r) => (r.ok ? r.blob() : null)).then((b) => {
+      if (!b || VIDS[other] || PRE === null) return;
+      const n = mkVid(other); n.src = URL.createObjectURL(b); VIDS[other] = n; left.insertBefore(n, left.firstChild); try { n.load(); } catch (_e) {}
+    }).catch(() => { PRE = null; });
+  }
+  function themeHint(v, want) { v.style.transition = 'opacity .8s ease, filter .6s ease'; v.style.filter = want === VID.dark ? 'brightness(.5) saturate(.8)' : 'brightness(1.5) saturate(1.05)'; }
   function swapVideo(v, want, left) {
-    if (SWAP) { if (SWAP.dataset.src === want) return; SWAP.remove(); SWAP = null; }
-    const n = document.createElement('video'); SWAP = n;
-    n.muted = true; n.defaultMuted = true; n.loop = true; n.playsInline = true; n.preload = 'auto';
-    ['muted', 'loop', 'playsinline'].forEach((k) => n.setAttribute(k, '')); n.setAttribute('aria-hidden', 'true');
-    n.style.cssText = v.style.cssText; n.className = ''; n.dataset.src = want; n.dataset.wired = '1';
-    left.insertBefore(n, v.nextSibling);
+    if (SWAP) { if (SWAP.dataset.src === want) return; const o = SWAP; SWAP = null; o.pause(); o.classList.remove('fhs-ready'); o.style.zIndex = ''; }
+    v.style.filter = '';
+    VIDS[v.dataset.src] = v;
+    let n = VIDS[want]; if (!n) { n = mkVid(want); n.src = want; VIDS[want] = n; left.insertBefore(n, v.nextSibling); }
+    SWAP = n; n.classList.remove('fhs-ready'); n.style.zIndex = '1'; v.style.zIndex = '0';
+    const quick = n.readyState >= 1 && hasAt(n, v.currentTime + 0.3);
+    if (!quick) themeHint(v, want);   // respond at once while the other one loads
     const lead = (d) => { const dur = n.duration || v.duration || 0; let t = v.currentTime + d; if (dur && t >= dur - 0.1) t -= dur; return Math.max(0, t); };
     let target = 0, tries = 0, timer = 0, done = false;
     const finish = () => {
       if (done || SWAP !== n) return; done = true; clearInterval(timer);
       const q = n.play(); if (q && q.catch) q.catch(() => {});
-      n.addEventListener('playing', () => { n.classList.add('fhs-ready'); setTimeout(() => { if (SWAP !== n) return; v.remove(); n.id = 'fhs-video'; SWAP = null; }, 900); }, { once: true });
+      const show = () => {
+        if (SWAP !== n) return; n.classList.add('fhs-ready');
+        setTimeout(() => {
+          if (SWAP !== n) return; SWAP = null;
+          v.pause(); v.removeAttribute('id'); n.id = 'fhs-video'; v.classList.remove('fhs-ready'); n.style.zIndex = ''; v.style.zIndex = '';
+          setTimeout(() => { v.style.filter = ''; }, 900);
+        }, 850);
+      };
+      if (!n.paused && n.readyState >= 3) show(); else n.addEventListener('playing', show, { once: true });
     };
-    const aim = () => { target = lead(1.2 + tries * 0.8); tries++; try { n.currentTime = target; } catch (_e) {} };
-    n.addEventListener('loadedmetadata', aim, { once: true });
-    // wait (paused, already at the right frame) until the playing video reaches the same moment, then hand over
+    const aim = () => { target = lead((quick ? 0.25 : 1.2) + tries * 0.8); tries++; try { n.currentTime = target; } catch (_e) {} };
+    if (n.readyState >= 1) aim(); else n.addEventListener('loadedmetadata', aim, { once: true });
+    // wait (paused, on the right frame) until the playing video reaches that moment, then hand over
     timer = setInterval(() => {
       if (SWAP !== n) { clearInterval(timer); return; }
       if (n.readyState < 3 || n.seeking) { if (n.readyState >= 1 && !n.seeking && v.currentTime > target + 0.1 && tries < 6) aim(); return; }
       const d = target - v.currentTime;
       if (d <= 0.03 && d > -0.25) finish();
       else if (d < -0.25 || d > 5) { if (tries < 6) aim(); else finish(); }
-    }, 25);
-    setTimeout(() => { if (SWAP === n && !done) { try { n.currentTime = lead(0); } catch (_e) {} finish(); } }, 15000);
-    n.src = want;
+    }, 20);
+    setTimeout(() => { if (SWAP === n && !done) { try { n.currentTime = lead(0); } catch (_e) {} finish(); } }, 20000);
   }
   // add ?fhsinfo to the address to see, in the corner, what the sign-in city is doing on this computer
   function fhsInfo(mode) {
@@ -843,7 +874,7 @@
       const hinge = new T.Group(); hinge.position.set(-4.45, 7.7, 0); body.add(hinge); box(T, hinge, 3.1, 0.3, 3.0, mat(T, '#2443ab'), 1.55, 0, 0);
       const rider = new T.Group(); seated(T, rider, '#3b62cc', '#1f5fe0', true); body.add(rider);
       // v154: the helmet left on the seat while the rider is at the door
-      const seatHelm = new T.Group(); seatHelm.position.set(-0.55, 5.42, 0); seatHelm.visible = false; body.add(seatHelm);
+      const seatHelm = new T.Group(); seatHelm.position.set(-0.4, 5.42, 0);   // v159: the front of the seat, clear of the bag box (it covers the back half) seatHelm.visible = false; body.add(seatHelm);
       const shm = new T.Mesh(geo(T, 'sph', 1.15, 14, 10), new T.MeshStandardMaterial({ color: '#1f5fe0', roughness: 0.3, emissive: '#0d2f86', emissiveIntensity: 0.45 })); shm.scale.set(1, 0.85, 1); shm.position.y = 0.55; shm.castShadow = G.shadows; seatHelm.add(shm);
       const shb = new T.Mesh(new T.SphereGeometry(1.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: '#eef2ff', emissive: '#6f7fb8', emissiveIntensity: 0.35 })); shb.scale.set(1, 0.85, 0.17); shb.position.y = 0.56; seatHelm.add(shb);
       const shv = new T.Mesh(geo(T, 'box', 0.3, 0.6, 1.5), mat(T, '#1b2348', { roughness: 0.2 })); shv.position.set(1.05, 0.45, 0); seatHelm.add(shv);
@@ -930,7 +961,7 @@
   function fade(p, o) { const u = p.userData; if (Math.abs(u.op - o) < 0.01) return; u.op = o; u.mats.forEach((m) => { m.opacity = o; m.depthWrite = o > 0.98; }); }
   function pose(p, walking, t, ring, lift) {
     const s = walking ? Math.sin(t * 7.5) * 0.5 : 0, u = p.userData, L = lift || 0;
-    u.l1.rotation.z = s; u.l2.rotation.z = -s; u.a1.rotation.z = ring ? 2.1 : -s * 0.7 * (1 - L) + 2.75 * L; u.a2.rotation.z = (u.bag.visible ? s * 0.25 : s * 0.7) * (1 - L) + 2.75 * L;
+    u.l1.rotation.z = s; u.l2.rotation.z = -s; u.a1.rotation.z = ring ? 2.1 : L > 0.001 ? L : -s * 0.7; u.a2.rotation.z = L > 0.001 ? L : (u.bag.visible ? s * 0.25 : s * 0.7);   // v156: L = arm angle while handling the helmet
   }
   // v154: helmet on the head (true) or off (dark hair shows)
   function helmetOn(p, on) { const u = p.userData; if (!u.helm || u.helmOn === on) return; u.helmOn = on; u.helm.forEach((m) => { m.visible = on; }); u.bare.visible = !on; }
@@ -971,22 +1002,34 @@
   }
   // v154: the rider takes the helmet off and leaves it on the seat before getting the bag, and puts it back on before
   // getting on the bike. The original timings are kept on a clock that pauses during those two moments.
-  const HD = 1.6;
+  const HD = 2.2;   // v156: a little longer, so the helmet is carried rather than jumping
   const hclock = (u, h1, g0) => u < h1 ? u : u < h1 + HD ? h1 : u < g0 + HD ? u - HD : u < g0 + 2 * HD ? g0 : u - 2 * HD;
   // 0 = on the head, 1 = on the seat; lift = both hands up at the head
+  // v156: head -> both hands lift it off -> carried in an arc to the seat -> arms down (and the reverse to put it on).
+  // c: 0 = at the head, 1 = on the seat; arm: arm angle (rad) for both arms
   function helmetAt(u, h1, g0) {
-    if (u < h1) return { onBike: false, lift: 0, turn: false };
-    if (u < h1 + HD) { const k = (u - h1) / HD; return { onBike: k >= 0.55, lift: k < 0.4 ? ease(k / 0.4) : k < 0.55 ? 1 : k < 0.8 ? 1 - ease((k - 0.55) / 0.25) : 0, turn: k > 0.45 && k < 0.8 }; }
-    if (u < g0 + HD) return { onBike: true, lift: 0, turn: false };
-    if (u < g0 + 2 * HD) { const k = (u - g0 - HD) / HD; return { onBike: k < 0.45, lift: k < 0.2 ? 0 : k < 0.45 ? ease((k - 0.2) / 0.25) : k < 0.6 ? 1 : k < 0.9 ? 1 - ease((k - 0.6) / 0.3) : 0, turn: k > 0.2 && k < 0.5 }; }
-    return { onBike: false, lift: 0, turn: false };
+    const R = (head, c, arm, turn) => ({ head: head, bike: !head && c >= 1, c: !head && c < 1 ? c : null, arm, turn });
+    const UP = 2.05, OUT = 1.15;   // hands at the helmet, not above the head
+    if (u < h1) return R(true, 0, 0, false);
+    if (u < h1 + HD) { const k = (u - h1) / HD;
+      if (k < 0.28) return R(true, 0, UP * ease(k / 0.28), false);
+      if (k < 0.36) return R(true, 0, UP, false);
+      if (k < 0.82) { const c = ease((k - 0.36) / 0.46); return R(false, c, lerp(UP, OUT, c), true); }
+      return R(false, 1, OUT * (1 - ease((k - 0.82) / 0.18)), k < 0.92); }
+    if (u < g0 + HD) return R(false, 1, 0, false);
+    if (u < g0 + 2 * HD) { const k = (u - g0 - HD) / HD;
+      if (k < 0.18) return R(false, 1, OUT * ease(k / 0.18), true);
+      if (k < 0.64) { const c = 1 - ease((k - 0.18) / 0.46); return R(false, c, lerp(UP, OUT, c), true); }
+      if (k < 0.72) return R(true, 0, UP, false);
+      return R(true, 0, UP * (1 - ease((k - 0.72) / 0.28)), false); }
+    return R(true, 0, 0, false);
   }
   const vclock = (u) => hclock(u, 1.4, 29.4);
   function visitPose(a, u) {
     // the first part is brisk (someone may only look at this page for a few seconds): off the bike, bag out, a few
     // steps and the bell in 5 seconds; the greeting starts at 6 s. The timings below are on the original slower clock.
     const HL = helmetAt(u, 1.4, 29.4); u = vclock(u);
-    const h = a.home, sd = h.side, P = { helmBike: HL.onBike, lift: HL.lift }, F = 25;
+    const h = a.home, sd = h.side, P = { helmHead: HL.head, helmBike: HL.bike, helmC: HL.c, lift: HL.arm }, F = 25;
     const side = sd * (a.hx >= 0 ? 1 : -1);   // step off on the house side
     const off = offBike(a, side, 1), p0 = off.p, door = [h.x - 1.2, h.lane + sd * (F - 6.5)], step = [h.x - 0.6, h.lane + sd * (F - 1.4)], inside = [h.x - 0.6, h.lane + sd * (F + 3)];
     P.seated = u < 0.2 || u > 30.9;
@@ -1018,7 +1061,7 @@
   }
   function dropPose(a, u) {
     const HL = helmetAt(u, 1.7, D0 - 1.7); u = hclock(u, 1.7, D0 - 1.7);
-    const B = BASES[a.base], P = { fade: 1, helmBike: HL.onBike, lift: HL.lift }, side = -1;
+    const B = BASES[a.base], P = { fade: 1, helmHead: HL.head, helmBike: HL.bike, helmC: HL.c, lift: HL.arm }, side = -1;
     const off = offBike(a, side, 1), p0 = off.p, door = B.door, inside = B.inside;
     P.seated = u < 0.2 || u > D0 - 0.1;
     P.lid = Math.max(seg(u, 1.9, 2.35) * (1 - seg(u, 2.75, 3.15)), seg(u, D0 - 3.0, D0 - 2.55) * (1 - seg(u, D0 - 2.15, D0 - 1.75)));
@@ -1040,6 +1083,7 @@
   // ---------- the camera: a slow aerial over the whole city, gliding down to a doorstep now and then ----------
   // A drone drifts slowly over the city (neighbourhoods, Canal Road, the head office, the markets). When a rider is
   // pulling up at a home or a lab close to where it is, it eases gently down to watch, then eases back up and carries on.
+  const HQC = [HQ.x + HQ.w / 2, HQ.y + HQ.d / 2];   // centre of the head office
   const TOUR = [[MAINX - 180, MAINY + 380], [MAINX - 560, MAINY + 820], [CANAL + 260, 2050], [MAINX - 120, MAINY + 120], [2250, 1250], [2480, 2050], [MAINX + 260, MAINY + 420], [CANAL + 240, 1050], [1250, 820], [MAINX - 300, MAINY - 40]];   // the head office comes round every few stops
   const CAM = { focus: null, kind: '', k: 0, since: 0, alt: 0, tour: 0, tx: TOUR[0][0], tz: TOUR[0][1] };
   function tourAt(u) {
@@ -1050,8 +1094,13 @@
   }
   function hint() { return [CAM.tx, CAM.tz]; }
   const smooth = (k) => k * k * k * (k * (k * 6 - 15) + 10);
+  // v159: from the air the drone faces the Chughtai Lab head office: the camera sits on the far side of the view from
+  // it, so the tall building stands in the picture, and the view leans a little towards it when it is far away
   function wideShot(L, t) {
-    return { tx: CAM.tx, tz: CAM.tz, R: L.phone ? 820 : 740, el: 0.6, az: -0.42 + Math.sin(t * 0.018) * 0.32, fov: 38 };
+    const dx = HQC[0] - CAM.tx, dz = HQC[1] - CAM.tz, dist = Math.hypot(dx, dz);
+    const pull = dist > 260 ? Math.min(0.45, (dist - 260) / 1600) : 0, tx = CAM.tx + dx * pull, tz = CAM.tz + dz * pull;
+    const az = dist > 60 ? Math.atan2(-(HQC[0] - tx), -(HQC[1] - tz)) + Math.sin(t * 0.018) * 0.22 : -0.42 + Math.sin(t * 0.018) * 0.32;
+    return { tx, tz, R: L.phone ? 820 : 740, el: 0.6, az, fov: 38 };
   }
   function dest(a) { return a.phase === 'go' || a.phase === 'visit' ? (a.home ? a.home.park : null) : BASES[a.base].park(a.spot); }
   function closeShot(a) {
@@ -1086,7 +1135,7 @@
     const c = tourAt(CAM.tour); CAM.tx = c[0]; CAM.tz = c[1];
     const f = CAM.focus;
     if (f) {
-      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 33.2 : DROP - 0.3;
+      const arriving = f.phase === (CAM.kind === 'visit' ? 'go' : 'back'), live = f.phase === CAM.kind || arriving, u = arriving ? 0 : f.u || 0, end = CAM.kind === 'visit' ? 34.2 : DROP - 0.3;
       if (CAM.hold > 0) CAM.hold -= dt;
       const want = live && u < end && !(CAM.hold > 0) ? 1 : 0;
       CAM.k = Math.max(0, Math.min(1, CAM.k + (want ? dt / (CAM.quick ? 6.5 : 7.5) : -dt / 7.5)));   // v154: gentler glide down and up
@@ -1094,7 +1143,7 @@
       if (!want && CAM.k <= 0 && !(CAM.hold > 0)) { CAM.focus = null; CAM.since = 0; }
     } else if (!calm() && CAM.since > (CAM.alt ? 8 : 12)) {   // open on the city first (no close-ups in the calm look)
       const pref = CAM.alt % 2 === 1 ? 'back' : 'go';
-      const ok = (a, ph) => { if (a.kind !== 'rider' || a.phase !== ph) return false; const left = a.path.len - a.s, d = dest(a); return left < 260 && left > 120 && d && Math.hypot(d[0] - CAM.tx, d[1] - CAM.tz) < 520; };
+      const ok = (a, ph) => { if (a.kind !== 'rider' || a.phase !== ph) return false; const left = a.path.len - a.s, d = dest(a); return left < 260 && left > 120 && d && Math.hypot(d[0] - CAM.tx, d[1] - CAM.tz) < 520 };
       let c2 = agents.find((a) => ok(a, pref)), ph = pref; if (!c2) { ph = pref === 'go' ? 'back' : 'go'; c2 = agents.find((a) => ok(a, ph)); }
       if (c2) { CAM.focus = c2; CAM.kind = ph === 'go' ? 'visit' : 'drop'; CAM.alt++; }
     }
@@ -1157,7 +1206,19 @@
       let per = g.cast.get(a.id); if (!per) { per = { p: makePerson(T, false) }; g.scene.add(per.p); g.cast.set(a.id, per); }
       const pp = per.p, wasVis = pp.visible; pp.visible = !!(P && P.p);
       if (!pp.visible) pp.userData.turnSeen = false;
-      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) turnTo(pp, P.face[0], P.face[1], dt, !wasVis || P.y > 0.05); pose(pp, P.walk || P.y > 0.05, t, P.ring, P.lift); helmetOn(pp, !P.helmBike); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
+      if (pp.visible) { pp.position.set(P.p[0], P.y || 0, P.p[1]); if (P.face && Math.hypot(P.face[0], P.face[1]) > 0.01) turnTo(pp, P.face[0], P.face[1], dt, !wasVis || P.y > 0.05); pose(pp, P.walk || P.y > 0.05, t, P.ring, P.lift); helmetOn(pp, P.helmHead !== false); pp.userData.bag.visible = !!P.bag; fade(pp, P.fade === undefined ? 1 : P.fade); }
+      // v156: the helmet in the rider's hands, carried in a small arc between the head and the seat
+      if (ud.seatHelm) {
+        let th = per.th;
+        if (P && P.p && P.helmC !== null && P.helmC !== undefined) {
+          if (!th) { th = per.th = ud.seatHelm.clone(true); g.scene.add(th); }
+          pp.updateMatrixWorld(true); m.updateMatrixWorld(true);
+          const A = per.vA || (per.vA = new T.Vector3()), B = per.vB || (per.vB = new T.Vector3());
+          pp.userData.helm[0].getWorldPosition(A); ud.seatHelm.getWorldPosition(B);
+          ud.seatHelm.getWorldQuaternion(th.quaternion); ud.seatHelm.getWorldScale(th.scale);
+          const c = P.helmC; th.position.lerpVectors(A, B, c); th.position.y += Math.sin(Math.PI * c) * 1.4 * th.scale.y; th.visible = true;
+        } else if (th) th.visible = false;
+      }
       // the door and the person who answers it
       if (a.phase === 'visit' && a.home) {
         const hk = a.home.x + ',' + a.home.lane + ',' + a.home.side;
@@ -1311,7 +1372,7 @@
   // signed in: the city is kept for a while (signing out again shows it straight away), then let go to free memory
   setInterval(() => {
     // the recorded loop rests while the portal is open, and carries on when the sign-in page shows again
-    const fv = document.getElementById('fhs-video'); if (fv) { if (visible()) vPlay(fv); else if (!fv.paused) fv.pause(); }
+    const fv = document.getElementById('fhs-video'); if (fv) { if (visible()) vPlay(fv); else { if (!fv.paused) fv.pause(); if (PRE && PRE.ctl && !VIDS[PRE.src]) { try { PRE.ctl.abort(); } catch (_e) {} PRE = null; } } }
     if (G && hiddenAt && !visible() && Date.now() - hiddenAt > 90000) drop3D();
     if (!raf && visible()) start();
     if (L && visible()) { const left = document.querySelector('#auth-screen .auth-left'), inner = left && left.querySelector('.auth-left-inner');
