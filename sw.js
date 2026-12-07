@@ -2,8 +2,8 @@
 // It saves the app files (and the CDN libraries the portal needs) on the device.
 // Data (requests, circulars, expiry ...) is saved separately by offline.js, never here.
 // Network first: online you always get the newest files; offline you get the saved ones.
-const CACHE_NAME = 'fieldhub-shell-v69';
-const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './assistant.js', './pos.js', './printers.js', './region-close.js', './roster-ai.js', './top-performers.js', './offline.js', './biometric.js', './ui.js', './fuel-sec.js', './fuel-reimb.js', './acks.js', './ui3d.js', './loader.js', './login-fx.js', './login-scene.js', './login-handoff.js', './login-city.jpg?v=1', './login-city-dark.jpg?v=1', './insights.js', './fv-exec.js', './fuel-exec.js', './config.js', './manifest.json', './404.html', './privacy.html', './terms.html', './logo.png', './logo.jpg', './favicon-192.png', './favicon-32.png', './sidebar-bg.webp', './banner-riders.jpg', './banner-blooddraw.jpg'];
+const CACHE_NAME = 'fieldhub-shell-v71';
+const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './assistant.js', './pos.js', './printers.js', './region-close.js', './roster-ai.js', './top-performers.js', './offline.js', './biometric.js', './ui.js', './fuel-sec.js', './fuel-reimb.js', './acks.js', './ui3d.js', './ios-look.js', './loader.js', './login-fx.js', './login-scene.js', './login-handoff.js', './login-city.jpg?v=2', './login-city-dark.jpg?v=2', './insights.js', './fv-exec.js', './fuel-exec.js', './config.js', './manifest.json', './404.html', './privacy.html', './terms.html', './logo.png', './logo.jpg', './favicon-192.png', './favicon-32.png', './sidebar-bg.webp', './banner-riders.jpg', './banner-blooddraw.jpg'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.plot.ly'];
 
 self.addEventListener('install', (event) => {
