@@ -936,7 +936,8 @@ function fhInstallSelectSearch(){
     sel.__ss = 1;
     const all = [...sel.options].map(o => ({ v: o.value, t: o.textContent, d: o.disabled }));
     const inp = document.createElement('input');
-    inp.type = 'search'; inp.placeholder = '🔍 Type a name or Employee ID to search…'; inp.setAttribute('aria-label', 'Search the list');
+    const ppl = /rider|user|person|people|staff|member|assign|poc|lead|coord|employee|profile/i.test((sel.id || '') + ' ' + (sel.name || ''));   // v179
+    inp.type = 'search'; inp.placeholder = ppl ? '🔍 Type a name or Employee ID to search…' : '🔍 Type to search the list…'; inp.setAttribute('aria-label', 'Search the list');
     inp.style.cssText = 'width:100%;box-sizing:border-box;margin-bottom:6px;padding:8px 10px;border:1px solid var(--line,#dfe3ee);border-radius:8px;font:inherit;font-size:13px';
     sel.parentNode.insertBefore(inp, sel);
     inp.oninput = () => {
@@ -12124,7 +12125,7 @@ async function renderRosterMain(){
       <select id="rf-dayoff"><option value="">All Day-Offs</option>${dayOffs.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}</select>
       <select id="rf-status"><option value="">All Statuses</option><option value="active">Approved / Working</option><option value="removed">Resigned/Terminated/Transferred</option></select>
       ${reasons.length ? `<select id="rf-reason"><option value="">All Reasons</option>${reasons.map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}</select>` : ''}
-      <input type="text" id="rf-search" placeholder="Search rider name or Employee ID…" style="flex:1; min-width:160px;">
+      <input type="text" id="rf-search" placeholder="Search rider name or Employee ID…" style="flex:1; min-width:180px; padding:0 14px; height:42px; box-sizing:border-box; border-radius:12px;">
     </div>
     <div style="display:flex; gap:8px; margin-bottom:10px;">
       <button class="btn small outline" id="roster-download-filtered-btn">Download Filtered</button>
@@ -12151,35 +12152,36 @@ async function renderRosterMain(){
   };
 
   // sub-region filter: only the sub-regions that exist on the roster, narrowed to the chosen region
+  // v179: filters can hold several choices (fh-multi.js); fhMvR gives [] for "all"
+  const fhMvR = (id) => { const el = document.getElementById(id); if (!el) return []; return window.fhMv ? window.fhMv(el) : (el.value ? [el.value] : []); };
+  const fhSetR = (id, v) => { const el = document.getElementById(id); if (!el || v == null) return; if (window.fhMvSet) window.fhMvSet(el, Array.isArray(v) ? v : (v ? [v] : []), true); else el.value = Array.isArray(v) ? (v[0] || '') : v; };
   const fillSub = (keep) => {
-    const rg = document.getElementById('rf-region').value, seen = new Map();
-    (entries||[]).forEach(e => { if (e.sub_region_id && e.sub_regions?.name && (!rg || e.region_id === rg)) seen.set(e.sub_region_id, e.sub_regions.name); });
+    const rgs = fhMvR('rf-region'), seen = new Map();
+    (entries||[]).forEach(e => { if (e.sub_region_id && e.sub_regions?.name && (!rgs.length || rgs.includes(e.region_id))) seen.set(e.sub_region_id, e.sub_regions.name); });
     const sel = document.getElementById('rf-sub');
     sel.innerHTML = '<option value="">All Sub-regions</option>' + [...seen.entries()].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,n]) => `<option value="${id}">${escapeHtml(n)}</option>`).join('');
-    if (keep && seen.has(keep)) sel.value = keep;
+    const want = (Array.isArray(keep) ? keep : (keep ? [keep] : [])).filter(k => seen.has(k));
+    if (want.length) fhSetR('rf-sub', want);
   };
   fillSub('');
   document.getElementById('rf-region').addEventListener('change', () => fillSub(''));
   const applyFilters = () => {
-    const region = document.getElementById('rf-region').value;
-    const sub = document.getElementById('rf-sub').value;
-    const desig = document.getElementById('rf-designation').value;
-    const shift = document.getElementById('rf-shift').value;
-    const dayOff = document.getElementById('rf-dayoff').value;
-    const status = document.getElementById('rf-status').value;
-    const reason = document.getElementById('rf-reason')?.value || '';
+    const region = fhMvR('rf-region'), sub = fhMvR('rf-sub'), desig = fhMvR('rf-designation'), shift = fhMvR('rf-shift'),
+      dayOff = fhMvR('rf-dayoff'), status = fhMvR('rf-status'), reason = fhMvR('rf-reason');
     const q = document.getElementById('rf-search').value.toLowerCase();
     ROSTER_F = { region, sub, desig, shift, dayOff, status, reason, q: document.getElementById('rf-search').value };
+    const any = (arr, v) => !arr.length || arr.includes(v);
     const filtered = entries.filter(e =>
-      (!region || e.region_id === region) &&
-      (!sub || e.sub_region_id === sub) &&
-      (!desig || entryDesig(e) === desig) &&
-      (!shift || e.shift_types?.name === shift) &&
-      (!dayOff || e.day_off === dayOff) &&
-      (!status || (status==='removed' ? e.status==='removed' : e.status!=='removed')) &&
-      (!reason || e.removal_reason === reason) &&
+      any(region, e.region_id) &&
+      any(sub, e.sub_region_id) &&
+      any(desig, entryDesig(e)) &&
+      any(shift, e.shift_types?.name) &&
+      any(dayOff, e.day_off) &&
+      (!status.length || status.some(s => s==='removed' ? e.status==='removed' : e.status!=='removed')) &&
+      any(reason, e.removal_reason) &&
       (!q || (e.profiles?.full_name||'').toLowerCase().includes(q) || (e.profiles?.employee_id||'').toLowerCase().includes(q))
     );
+    if (window.fhMultiRefresh) window.fhMultiRefresh(document.getElementById('main-content'));
     currentFiltered = filtered;
     document.getElementById('roster-stats').innerHTML = renderStats(filtered);
     tweenRosterStats(false);
@@ -12189,14 +12191,15 @@ async function renderRosterMain(){
   };
   ['rf-region','rf-sub','rf-designation','rf-shift','rf-dayoff','rf-status','rf-reason'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.onchange = applyFilters;
+    if (el) { el.onchange = applyFilters; if (window.fhMulti) window.fhMulti(el); }   // v179: tick several + Select all
   });
   document.getElementById('rf-search').oninput = applyFilters;
   // coming back from an edit: keep the same filters and the same place on the page
   if (ROSTER_F) {
-    const f = ROSTER_F, set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
-    set('rf-region', f.region); fillSub(f.sub); set('rf-sub', f.sub); set('rf-designation', f.desig); set('rf-shift', f.shift); set('rf-dayoff', f.dayOff); set('rf-status', f.status); set('rf-reason', f.reason); set('rf-search', f.q);
-    if (f.region || f.sub || f.desig || f.shift || f.dayOff || f.status || f.reason || f.q) applyFilters();
+    const f = ROSTER_F, has = (v) => Array.isArray(v) ? v.length > 0 : !!v;
+    fhSetR('rf-region', f.region); fillSub(f.sub); fhSetR('rf-designation', f.desig); fhSetR('rf-shift', f.shift); fhSetR('rf-dayoff', f.dayOff); fhSetR('rf-status', f.status); fhSetR('rf-reason', f.reason);
+    { const s = document.getElementById('rf-search'); if (s && f.q != null) s.value = f.q; }
+    if (has(f.region) || has(f.sub) || has(f.desig) || has(f.shift) || has(f.dayOff) || has(f.status) || has(f.reason) || f.q) applyFilters();
   }
   if (_rkeep && _rsc) { _rsc.scrollTop = _rkeep; setTimeout(() => { _rsc.scrollTop = _rkeep; }, 60); setTimeout(() => { _rsc.scrollTop = _rkeep; }, 300); }
 
@@ -12224,7 +12227,7 @@ async function renderRosterMain(){
   function bindStatClicks(){
     document.querySelectorAll('[data-desig-filter]').forEach(card => {
       card.onclick = () => {
-        document.getElementById('rf-designation').value = card.dataset.desigFilter;
+        fhSetR('rf-designation', card.dataset.desigFilter ? [card.dataset.desigFilter] : []);
         applyFilters();
         document.getElementById('roster-list').scrollIntoView({behavior:'smooth', block:'start'});
       };
@@ -12232,9 +12235,9 @@ async function renderRosterMain(){
     document.querySelectorAll('[data-stat-filter]').forEach(card => {
       card.onclick = () => {
         const which = card.dataset.statFilter;
-        if (which === '') document.getElementById('rf-designation').value = '';
-        document.getElementById('rf-status').value = which === 'replacement' ? 'removed' : which;
-        if (document.getElementById('rf-reason')) document.getElementById('rf-reason').value = '';
+        if (which === '') fhSetR('rf-designation', []);
+        fhSetR('rf-status', which === 'replacement' ? ['removed'] : (which ? [which] : []));
+        fhSetR('rf-reason', []);
         applyFilters();
         if (which === 'replacement'){
           const replacementList = currentFiltered.filter(e=>e.status==='removed' && e.replacement_pending);
@@ -12340,7 +12343,7 @@ async function fhOjtLoginFix(prefill, riders, applyRiderDefaults){
     };
     return;
   }
-  box.innerHTML = `<p class="hint">No login exists for this person yet.</p>${btn('ro-fix-go', 'Create login now (and continue)')}<span class="hint"> The login uses the mobile number and Employee ID. A random first password is shown once after it is created; give it to the rider privately. They must change it at first sign-in.</span>`;
+  box.innerHTML = `<p class="hint">No login exists for this person yet.</p><div style="display:flex;flex-direction:column;align-items:flex-start;gap:8px">${btn('ro-fix-go', 'Create login now (and continue)')}<p class="hint" style="margin:0">The login uses the mobile number and Employee ID. A random first password is shown once after it is created; give it to the rider privately. They must change it at first sign-in.</p></div>`;
   document.getElementById('ro-fix-go').onclick = async () => {
     const b = document.getElementById('ro-fix-go');
     if (!prefill.mobile) { toast('This trainee has no mobile number — edit the trainee first.'); return; }
