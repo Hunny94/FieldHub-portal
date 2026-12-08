@@ -1,3 +1,4 @@
+// v173 (Pack 5 step 2b): menu colours folded onto the FieldHub colour set. 3D shading gradients kept on purpose.
 // FieldHub — 3D look for the whole portal (light AND dark mode, website AND phone app). About 9 KB, no 3D engine.
 // LOOK ONLY. It reads nothing from the database and changes nothing: no data, no buttons, no layout sizes, no colours of
 // notices or status badges. Light and dark mode both keep working as before; the 3D look follows whichever is chosen.
@@ -221,14 +222,14 @@
     #fh3d-btn .fh3d-dot.off{background:#9aa6c8}
     #fh3d-btn .fh3d-car{font-style:normal;font-size:10px;opacity:.75}
     @media (max-width:560px){#fh3d-btn span{font-size:12px}#fh3d-btn .fh3d-car{display:none}}
-    #fh3d-menu{position:fixed;z-index:10050;width:280px;background:#fff;color:#151C3F;border:1px solid #e3e7f2;border-radius:14px;box-shadow:0 18px 40px rgba(20,28,80,.28);padding:6px;font-size:14px}
-    html.fh-dark #fh3d-menu{background:#171e46;color:#e8ecff;border-color:#273066}
+    #fh3d-menu{position:fixed;z-index:10050;width:280px;background:#fff;color:#151C3F;border:1px solid #D6DAEC;border-radius:14px;box-shadow:0 18px 40px rgba(20,28,80,.28);padding:6px;font-size:14px}
+    html.fh-dark #fh3d-menu{background:#171e46;color:#e8ecff;border-color:#2B3470}
     #fh3d-menu .fh3d-mh{font-weight:700;padding:8px 10px 4px}
     #fh3d-menu .fh3d-mf{font-size:11.5px;opacity:.65;padding:6px 10px 6px}
     #fh3d-menu button{all:unset;box-sizing:border-box;display:flex;gap:8px;width:100%;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:flex-start}
     #fh3d-menu button:hover,#fh3d-menu button:focus-visible{background:rgba(30,42,110,.08)} html.fh-dark #fh3d-menu button:hover{background:rgba(255,255,255,.07)}
     #fh3d-menu button[aria-checked=true]{background:rgba(30,42,110,.10)} html.fh-dark #fh3d-menu button[aria-checked=true]{background:rgba(224,178,59,.14)}
-    #fh3d-menu .fh3d-tick{font-style:normal;width:16px;flex:0 0 16px;font-weight:700;color:#1E8A5A}
+    #fh3d-menu .fh3d-tick{font-style:normal;width:16px;flex:0 0 16px;font-weight:700;color:#1E7A4C}
     #fh3d-menu b{display:block} #fh3d-menu small{display:block;opacity:.7;font-size:12px;line-height:1.35;margin-top:2px}
   `;
   document.head.appendChild(bcss);
