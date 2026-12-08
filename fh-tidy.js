@@ -394,7 +394,29 @@
       try { const v = a && a.notification && a.notification.extra && a.notification.extra.view; if (v && typeof getAllowedViews === 'function' && getAllowedViews().includes(v)) navigateTo(v); } catch (_e) {}
     });
   }
-  window.fhTrayInfo = () => { const P = (window.Capacitor && window.Capacitor.Plugins) || {}; return { app: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()), push: !!P.PushNotifications, local: !!P.LocalNotifications }; };
+  // v179: if this phone has alerts switched off, say so and offer to switch them on (no new APK needed)
+  async function alertPermCheck() {
+    const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+    const PN = (C.Plugins || {}).PushNotifications; if (!PN || !PN.checkPermissions) return;
+    let st = null; try { st = st0(); if (!st || !st.user) return; } catch (_e) { return; }
+    let perm; try { perm = await PN.checkPermissions(); } catch (_e) { return; }
+    window.__fhAlertPerm = perm && perm.receive;
+    if (!perm || perm.receive === 'granted' || document.getElementById('fh-alert-off')) return;
+    const d = document.createElement('div'); d.id = 'fh-alert-off'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:10065;background:#1E2A6E;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 12px 30px rgba(8,12,40,.4);font-size:14px;display:flex;gap:10px;align-items:center';
+    d.innerHTML = '<span style="flex:1"><b>Phone alerts are off on this phone.</b> Turn them on to get new tasks, requests and circulars in the notification bar.</span><button type="button" data-on style="all:unset;cursor:pointer;background:#E0B23B;color:#151C3F;font-weight:800;padding:9px 14px;border-radius:10px">Turn on</button><button type="button" data-x aria-label="Close" style="all:unset;cursor:pointer;padding:6px 8px;font-size:18px">×</button>';
+    d.querySelector('[data-x]').onclick = () => d.remove();
+    d.querySelector('[data-on]').onclick = async () => {
+      try {
+        const r = await PN.requestPermissions();
+        if (r.receive === 'granted') { await PN.register(); d.remove(); if (typeof toast === 'function') toast('Phone alerts are on'); }
+        else d.querySelector('span').innerHTML = '<b>Android blocked it.</b> Open phone <b>Settings → Apps → FieldHub → Notifications</b> and switch them on, then reopen the app.';
+      } catch (_e) {}
+    };
+    document.body.appendChild(d);
+  }
+  const st0 = () => { try { return state; } catch (_e) { return null; } };
+  window.fhTrayInfo = () => { const P = (window.Capacitor && window.Capacitor.Plugins) || {}; return { app: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()), push: !!P.PushNotifications, local: !!P.LocalNotifications, permission: window.__fhAlertPerm || 'unknown' }; };
 
   // ---------------------------------------------------------------- run
   let t = 0;
@@ -409,10 +431,12 @@
   function soon() { if (!t) t = setTimeout(tick, 80); }
   function start() {
     try { trayWhileOpen(); } catch (_e) {}
+    setTimeout(() => { try { alertPermCheck(); } catch (_e) {} }, 6000);
+    try { const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (A && A.addListener) A.addListener('appStateChange', (x) => { if (x && x.isActive) setTimeout(() => { try { alertPermCheck(); } catch (_e) {} }, 1500); }); } catch (_e) {}
     tick();
     try { new MutationObserver(soon).observe(document.body, { childList: true, subtree: true }); } catch (_e) {}
     window.addEventListener('resize', () => closeAppear());
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.fhTidy = { version: 178, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
+  window.fhTidy = { version: 179, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
 })();
