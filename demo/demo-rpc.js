@@ -371,7 +371,9 @@
           const phone = '+92' + String(r.phone || '').replace(/[^0-9]/g, '').replace(/^0|^92/, '');
           if (T('profiles').some((p) => p.phone === phone)) return { phone: r.phone, ok: false, success: false, error: 'Phone already registered' };
           const p = D.ins('profiles', { full_name: r.full_name || r.name, phone, employee_id: r.employee_id || null, role: r.role || 'rider', status: 'active', region_id: r.region_id || null, must_change_password: true })[0];
-          return { phone: r.phone, ok: true, success: true, id: p.id, user_id: p.id };
+          const U = 'ABCDEFGHJKLMNPQRSTUVWXYZ', L = 'abcdefghjkmnpqrstuvwxyz', N = '23456789', pk = (x) => x[Math.floor(Math.random() * x.length)];
+          const temp_password = pk(U) + pk(L) + pk(L) + pk(L) + pk(L) + '@' + pk(N) + pk(N) + pk(N) + pk(N);   // v176: like the real helper, a random first password per rider
+          return { phone: r.phone, ok: true, success: true, id: p.id, user_id: p.id, full_name: r.full_name || r.name || '', temp_password };
         });
         return { results, created: results.filter((x) => x.ok).length };
       }
