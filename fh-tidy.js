@@ -1,5 +1,5 @@
 // =====================================================================================
-// fh-tidy.js — Audit Pack 4 "Tidier screens" (v170). Add-on file: it only rearranges
+// fh-tidy.js — Audit Pack 4 "Tidier screens" (v170, v171). Add-on file: it only rearranges
 // buttons that already exist and adds shortcuts. No data is read or written here.
 //  1. One Appearance menu (🎨 in the top bar): night mode, 3D look (Auto / On / Off) and
 //     "Style, buttons & switches". The separate "3D: Auto" button and the second
@@ -10,6 +10,8 @@
 //  4. "Need help? Ask me anything" bubble: first sign-in on a device only.
 //  5. Rider dashboard: three big buttons at the top (New request, My devices, My tools).
 //  6. Settings: a search box above the Settings list (type "backup", "regions", "logo"…).
+//  7. v171: Delete buttons dark red and Edit buttons navy-tinted everywhere; a second check
+//     ("Are you sure?") on the 3 remove actions that had none; smoother side menu; new Appearance menu.
 // TO REMOVE IT: delete this file (fh-tidy.js) and its line in index.html.
 // =====================================================================================
 (function () {
@@ -29,27 +31,58 @@
   css.textContent = `
     .top-ribbon-actions #fh3d-btn,.top-ribbon-actions #fhl-open{display:none!important}
     #fhl-sb-foot .row.lk{display:none!important}
-    #fh-appear-btn{font-size:16px!important;min-width:40px;justify-content:center}
+    #fh-appear-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:7px;font-weight:700;white-space:nowrap}
+    #fh-appear-btn svg{width:19px;height:19px;flex:0 0 19px;transition:transform .5s cubic-bezier(.34,1.56,.64,1)}
+    #fh-appear-btn:hover svg,#fh-appear-btn[aria-expanded=true] svg{transform:rotate(-24deg) scale(1.08)}
+    #fh-appear-btn .ap-txt{display:none}
+    @media (min-width:1180px){#fh-appear-btn .ap-txt{display:inline}#fh-appear-btn{padding:0 12px!important}}
     @media (max-width:760px){
-      .top-ribbon-actions #fh-appear-btn{display:inline-flex!important;align-items:center;justify-content:center;width:44px!important;height:44px!important;min-width:44px!important;padding:0!important;border-radius:12px!important;font-size:19px!important;line-height:1!important;background:rgba(255,255,255,.12)!important}
+      .top-ribbon-actions #fh-appear-btn{width:44px!important;height:44px!important;min-width:44px!important;padding:0!important;border-radius:12px!important;line-height:1!important;background:rgba(255,255,255,.12)!important}
     }
     @media (max-width:600px){ #app-shell .top-ribbon-brand > div:not(:first-child){display:none!important} }
-    #fh-appear-menu{position:fixed;z-index:10060;width:290px;max-width:calc(100vw - 16px);background:#fff;color:#151C3F;border:1px solid #e3e7f2;border-radius:14px;box-shadow:0 18px 40px rgba(20,28,80,.28);padding:8px;font-size:14px}
-    html.fh-dark #fh-appear-menu{background:#171e46;color:#e8ecff;border-color:#273066}
-    #fh-appear-menu h2{font-size:15px;margin:4px 8px 8px;font-weight:700}
-    #fh-appear-menu .ap-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 8px;border-radius:10px}
-    #fh-appear-menu .ap-lbl{font-weight:600} #fh-appear-menu small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:2px}
-    #fh-appear-menu .ap-sw{all:unset;cursor:pointer;width:46px;height:26px;border-radius:13px;background:#c9cfe2;position:relative;flex:0 0 46px}
-    #fh-appear-menu .ap-sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
-    #fh-appear-menu .ap-sw[aria-checked=true]{background:#1E2A6E} html.fh-dark #fh-appear-menu .ap-sw[aria-checked=true]{background:#8da0ff}
-    #fh-appear-menu .ap-sw[aria-checked=true]::after{left:23px}
-    #fh-appear-menu .ap-seg{display:flex;gap:4px;background:rgba(30,42,110,.07);border-radius:10px;padding:3px} html.fh-dark #fh-appear-menu .ap-seg{background:rgba(255,255,255,.08)}
-    #fh-appear-menu .ap-seg button{all:unset;cursor:pointer;padding:5px 11px;border-radius:8px;font-size:13px;font-weight:600}
-    #fh-appear-menu .ap-seg button[aria-checked=true]{background:#1E2A6E;color:#fff} html.fh-dark #fh-appear-menu .ap-seg button[aria-checked=true]{background:#8da0ff;color:#0d1233}
-    #fh-appear-menu .ap-link{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:10px 8px;border-radius:10px;font-weight:600;border-top:1px solid rgba(30,42,110,.1);margin-top:4px}
-    html.fh-dark #fh-appear-menu .ap-link{border-top-color:rgba(255,255,255,.1)}
-    #fh-appear-menu .ap-link:hover,#fh-appear-menu .ap-link:focus-visible,#fh-appear-menu .ap-seg button:focus-visible,#fh-appear-menu .ap-sw:focus-visible{outline:2px solid #4a63ff;outline-offset:2px}
-    #fh-appear-menu .ap-note{font-size:11.5px;opacity:.75;padding:4px 8px 2px}
+    #fh-more-menu [data-fh-press="ribbon-theme"]{display:none!important}
+    @keyframes fhApIn{from{opacity:0;transform:translateY(-8px) scale(.96)}to{opacity:1;transform:none}}
+    #fh-appear-menu{position:fixed;z-index:10060;width:320px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;color:#151C3F;border:1px solid #e3e7f2;border-radius:18px;box-shadow:0 24px 60px rgba(20,28,80,.30),0 2px 6px rgba(20,28,80,.08);padding:14px;font-size:14px;transform-origin:top right;animation:fhApIn .28s cubic-bezier(.2,.9,.3,1.1) both}
+    html.fh-dark #fh-appear-menu{background:#161d45;color:#e8ecff;border-color:#2a336c;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+    #fh-appear-menu .ap-hd{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+    #fh-appear-menu .ap-hd .ap-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#1E2A6E,#3b4fb8);color:#fff;flex:0 0 34px}
+    #fh-appear-menu .ap-hd .ap-ic svg{width:18px;height:18px}
+    #fh-appear-menu .ap-hd h2{font-size:16px;margin:0;font-weight:800;flex:1}
+    #fh-appear-menu .ap-x{all:unset;cursor:pointer;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:18px;opacity:.7}
+    #fh-appear-menu .ap-x:hover{opacity:1;background:rgba(30,42,110,.08)} html.fh-dark #fh-appear-menu .ap-x:hover{background:rgba(255,255,255,.08)}
+    #fh-appear-menu .ap-sec{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:4px 2px 8px}
+    #fh-appear-menu .ap-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+    #fh-appear-menu .ap-tile{all:unset;box-sizing:border-box;cursor:pointer;border-radius:14px;padding:8px;border:2px solid #e1e5f2;text-align:center;font-weight:700;font-size:13px;transition:border-color .2s,transform .2s,box-shadow .2s}
+    html.fh-dark #fh-appear-menu .ap-tile{border-color:#2c356e}
+    #fh-appear-menu .ap-tile:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(20,28,80,.15)}
+    #fh-appear-menu .ap-tile[aria-checked=true]{border-color:#1E2A6E;box-shadow:0 0 0 3px rgba(30,42,110,.15)}
+    html.fh-dark #fh-appear-menu .ap-tile[aria-checked=true]{border-color:#8da0ff;box-shadow:0 0 0 3px rgba(141,160,255,.2)}
+    #fh-appear-menu .ap-pv{display:block;height:54px;border-radius:9px;margin-bottom:7px;position:relative;overflow:hidden}
+    #fh-appear-menu .ap-pv i{position:absolute;border-radius:4px}
+    #fh-appear-menu .ap-pv.l{background:#eef1f8} #fh-appear-menu .ap-pv.d{background:#0f1533}
+    #fh-appear-menu .ap-pv .sb{left:0;top:0;bottom:0;width:16px;border-radius:0}
+    #fh-appear-menu .ap-pv.l .sb{background:#1E2A6E} #fh-appear-menu .ap-pv.d .sb{background:#1a2257}
+    #fh-appear-menu .ap-pv .c1{left:22px;right:8px;top:8px;height:14px} #fh-appear-menu .ap-pv .c2{left:22px;width:34px;top:28px;height:18px} #fh-appear-menu .ap-pv .c3{left:62px;right:8px;top:28px;height:18px}
+    #fh-appear-menu .ap-pv.l .c1,#fh-appear-menu .ap-pv.l .c2,#fh-appear-menu .ap-pv.l .c3{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+    #fh-appear-menu .ap-pv.d .c1,#fh-appear-menu .ap-pv.d .c2,#fh-appear-menu .ap-pv.d .c3{background:#222b62}
+    #fh-appear-menu .ap-pv .c2{background:#e0b23b!important}
+    #fh-appear-menu .ap-tick{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;margin-right:5px;font-size:10px;vertical-align:-3px;background:#1E2A6E;color:#fff;visibility:hidden}
+    html.fh-dark #fh-appear-menu .ap-tick{background:#8da0ff;color:#0d1233}
+    #fh-appear-menu .ap-tile[aria-checked=true] .ap-tick{visibility:visible}
+    #fh-appear-menu .ap-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:rgba(30,42,110,.07);border-radius:12px;padding:4px;margin-bottom:6px}
+    html.fh-dark #fh-appear-menu .ap-seg{background:rgba(255,255,255,.07)}
+    #fh-appear-menu .ap-seg button{all:unset;cursor:pointer;text-align:center;padding:8px 4px;border-radius:9px;font-size:13px;font-weight:700;transition:background .2s,color .2s}
+    #fh-appear-menu .ap-seg button[aria-checked=true]{background:#1E2A6E;color:#fff;box-shadow:0 2px 6px rgba(30,42,110,.3)}
+    html.fh-dark #fh-appear-menu .ap-seg button[aria-checked=true]{background:#8da0ff;color:#0d1233}
+    #fh-appear-menu .ap-hint{font-size:12px;opacity:.75;margin:0 2px 14px}
+    #fh-appear-menu .ap-link{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;cursor:pointer;padding:11px 12px;border-radius:12px;font-weight:700;background:rgba(30,42,110,.06);transition:background .2s}
+    html.fh-dark #fh-appear-menu .ap-link{background:rgba(255,255,255,.06)}
+    #fh-appear-menu .ap-link:hover{background:rgba(30,42,110,.12)} html.fh-dark #fh-appear-menu .ap-link:hover{background:rgba(255,255,255,.12)}
+    #fh-appear-menu .ap-link small{display:block;font-weight:500;font-size:12px;opacity:.75}
+    #fh-appear-menu .ap-link .ap-chev{margin-left:auto;opacity:.6;font-size:18px}
+    #fh-appear-menu :is(.ap-tile,.ap-seg button,.ap-link,.ap-x):focus-visible{outline:2px solid #4a63ff;outline-offset:2px}
+    #fh-appear-menu .ap-note{font-size:11.5px;opacity:.7;margin:12px 2px 0;text-align:center}
+    @media (prefers-reduced-motion:reduce){#fh-appear-menu{animation:none}#fh-appear-btn svg,#fh-appear-menu .ap-tile{transition:none}}
 
     .fh-more-wrap{position:relative;display:inline-flex}
     .fh-more-pan{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:230px;background:#fff;border:1px solid #e3e7f2;border-radius:12px;box-shadow:0 14px 34px rgba(20,28,80,.22);padding:6px;display:none;flex-direction:column;gap:2px}
@@ -58,9 +91,52 @@
     #main-content .fh-more-pan > button.fh-mi{all:unset!important;opacity:1!important;transform:none!important;box-sizing:border-box!important;display:block!important;width:100%!important;cursor:pointer!important;padding:9px 12px!important;border-radius:9px!important;font-size:14px!important;font-weight:600!important;color:#1E2A6E!important;white-space:nowrap!important}
     html.fh-dark #main-content .fh-more-pan > button.fh-mi{color:#e8ecff!important}
     #main-content .fh-more-pan > button.fh-mi:hover,#main-content .fh-more-pan > button.fh-mi:focus-visible{background:rgba(30,42,110,.08)!important} html.fh-dark #main-content .fh-more-pan > button.fh-mi:hover{background:rgba(255,255,255,.08)!important}
-    html body #app-shell #main-content button[data-bulk="del"],html body #app-shell #main-content button[data-bulk="del"]:hover{background:#c0392b!important;background-image:none!important;color:#fff!important;border-color:#c0392b!important;text-shadow:none!important}
-    html.fh-dark body #app-shell #main-content button[data-bulk="del"]{background:#d9443a!important}
+    html body #app-shell #main-content button[data-bulk="del"],html body #app-shell #main-content button[data-bulk="del"]:hover{background:#9b1c1c!important;background-image:none!important;color:#fff!important;border-color:#7a1414!important;text-shadow:none!important}
+    html.fh-dark body #app-shell #main-content button[data-bulk="del"]{background:#b42323!important}
 
+    /* Delete = dark red, Edit = portal navy tint, everywhere (pages and pop-ups) */
+    html body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="del"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]{background:#9b1c1c!important;background-image:none!important;color:#fff!important;border:1px solid #7a1414!important;text-shadow:none!important;box-shadow:0 2px 6px rgba(155,28,28,.28)!important}
+    html body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="del"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]:hover{background:#7a1414!important}
+    html.fh-dark body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="del"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]{background:#b42323!important;border-color:#d04848!important}
+    html body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="edit"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]{background:#dde4fb!important;background-image:none!important;color:#1E2A6E!important;border:1px solid #8e9ee0!important;text-shadow:none!important;box-shadow:0 1px 3px rgba(30,42,110,.12)!important}
+    html body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="edit"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]:hover{background:#d6ddf8!important}
+    html.fh-dark body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k="edit"][data-fh-k][data-fh-k][data-fh-k][data-fh-k]{background:#27317a!important;color:#e3e8ff!important;border-color:#4553a8!important}
+    html body :is(#app-shell,.modal-overlay,#fh-x) button[data-fh-k][data-fh-k][data-fh-k][data-fh-k][data-fh-k]::after{display:none!important}
+
+    /* Smooth side menu: computer (rail opens wider) and phone (drawer slides in) */
+    @keyframes fhSbItem{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:no-preference){
+      @media (min-width:901px){
+        html body.fh-rail #app-shell .sidebar{transition:width .55s cubic-bezier(.16,1,.3,1),box-shadow .45s ease,padding .45s ease!important}
+        html body.fh-rail #app-shell .main-area{transition:margin-left .55s cubic-bezier(.16,1,.3,1),padding-left .55s cubic-bezier(.16,1,.3,1),left .55s cubic-bezier(.16,1,.3,1)!important}
+        html body.fh-rail.fh-rail-open #app-shell .sidebar #nav-links > *{animation:fhSbItem .5s cubic-bezier(.16,1,.3,1) both}
+      }
+      @media (max-width:900px){
+        html body #app-shell .sidebar{transition:transform .55s cubic-bezier(.16,1,.3,1),box-shadow .55s ease!important}
+        html body #fh-backdrop{transition:opacity .45s ease,backdrop-filter .45s ease!important}
+        html body.fh-drawer-open #fh-backdrop{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+        html body.fh-drawer-open #app-shell .sidebar #nav-links > *{animation:fhSbItem .55s cubic-bezier(.16,1,.3,1) both}
+        html body.fh-drawer-open #app-shell .sidebar #fhl-sb-foot{animation:fhSbItem .55s .25s cubic-bezier(.16,1,.3,1) both}
+      }
+      html body #app-shell .sidebar #nav-links > *:nth-child(1){animation-delay:0.07s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(2){animation-delay:0.09s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(3){animation-delay:0.12s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(4){animation-delay:0.14s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(5){animation-delay:0.17s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(6){animation-delay:0.19s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(7){animation-delay:0.22s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(8){animation-delay:0.24s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(9){animation-delay:0.27s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(10){animation-delay:0.29s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(11){animation-delay:0.32s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(12){animation-delay:0.34s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(13){animation-delay:0.36s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(14){animation-delay:0.39s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(15){animation-delay:0.41s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(16){animation-delay:0.44s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(17){animation-delay:0.47s!important}
+      html body #app-shell .sidebar #nav-links > *:nth-child(18){animation-delay:0.49s!important}
+    }
     #fh-rider-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
     #fh-rider-quick button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:12px 8px;border-radius:16px;background:#1E2A6E;color:#fff;font-weight:700;font-size:14px;text-align:center;box-shadow:0 6px 16px rgba(30,42,110,.25)}
     #fh-rider-quick button .qi{font-size:24px;line-height:1}
@@ -93,13 +169,17 @@
   }
   function outside(e) { if (!e.target.closest('#fh-appear-menu,#fh-appear-btn')) closeAppear(); }
   function esc(e) { if (e.key === 'Escape') { closeAppear(); const b = $('#fh-appear-btn'); if (b) b.focus(); } }
+  const PAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/><circle cx="7.5" cy="10.5" r="1.3" fill="currentColor"/><circle cx="11" cy="6.5" r="1.3" fill="currentColor"/><circle cx="16" cy="7.5" r="1.3" fill="currentColor"/></svg>';
+  const LOOKNAME = { glass: 'Glass', gloss: 'Glossy', soft: 'Soft', keys: 'Tactile', classic: 'Classic' };
+  function lookName() { try { const o = JSON.parse(localStorage.getItem('fh_look_v1') || '{}') || {}; return LOOKNAME[o.look] || 'Default'; } catch (_e) { return 'Default'; } }
   function paintAppear(m) {
     const d = isDark(), t = threeD(), has3D = !!$('#fh3d-btn');
+    const tile = (v, l) => '<button type="button" class="ap-tile" role="radio" data-th="' + v + '" aria-checked="' + (v === 'd' ? d : !d) + '"><span class="ap-pv ' + v + '" aria-hidden="true"><i class="sb"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i></span><span class="ap-tick" aria-hidden="true">✓</span>' + l + '</button>';
     const seg = (v, l) => '<button type="button" role="radio" data-3d="' + v + '" aria-checked="' + (t === v) + '">' + l + '</button>';
-    m.innerHTML = '<h2>Appearance</h2>' +
-      '<div class="ap-row"><span class="ap-lbl" id="ap-n">Night mode<small>Dark colours, easier at night</small></span><button type="button" class="ap-sw" role="switch" aria-labelledby="ap-n" aria-checked="' + d + '"></button></div>' +
-      (has3D ? '<div class="ap-row"><span class="ap-lbl" id="ap-3">3D look<small>Auto switches off on weak phones</small></span><div class="ap-seg" role="radiogroup" aria-labelledby="ap-3">' + seg('auto', 'Auto') + seg('on', 'On') + seg('off', 'Off') + '</div></div>' : '') +
-      (typeof window.fhLookPicker === 'function' ? '<button type="button" class="ap-link" data-look>🎨 Style, buttons &amp; switches…</button>' : '') +
+    m.innerHTML = '<div class="ap-hd"><span class="ap-ic">' + PAL + '</span><h2>Appearance</h2><button type="button" class="ap-x" aria-label="Close">×</button></div>' +
+      '<div class="ap-sec" id="ap-t">Theme</div><div class="ap-tiles" role="radiogroup" aria-labelledby="ap-t">' + tile('l', 'Day') + tile('d', 'Night') + '</div>' +
+      (has3D ? '<div class="ap-sec" id="ap-3">3D look</div><div class="ap-seg" role="radiogroup" aria-labelledby="ap-3">' + seg('auto', 'Auto') + seg('on', 'On') + seg('off', 'Off') + '</div><div class="ap-hint">Auto turns 3D off by itself on weak phones and data saver.</div>' : '') +
+      (typeof window.fhLookPicker === 'function' ? '<button type="button" class="ap-link" data-look><span class="ap-ic" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#e0b23b;color:#1E2A6E;flex:0 0 30px">✦</span><span>Style, buttons &amp; switches<small>Now: ' + lookName() + '</small></span><span class="ap-chev" aria-hidden="true">›</span></button>' : '') +
       '<div class="ap-note">Saved on this device only. Your data is not touched.</div>';
   }
   function openAppear(b) {
@@ -107,15 +187,18 @@
     try { const mm = $('#fh-more-menu'); if (mm) mm.remove(); } catch (_e) {}
     const m = document.createElement('div'); m.id = 'fh-appear-menu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Appearance');
     paintAppear(m); document.body.appendChild(m);
-    const r = b.getBoundingClientRect(), w = Math.min(290, window.innerWidth - 16);
-    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = Math.round(r.bottom + 6) + 'px';
+    const r = b.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = Math.round(r.bottom + 8) + 'px';
     b.setAttribute('aria-expanded', 'true');
+    const repaint = (focusSel) => { const mm = $('#fh-appear-menu'); if (!mm) return; paintAppear(mm); mm.style.animation = 'none'; const f = focusSel && mm.querySelector(focusSel); if (f) f.focus(); };
     m.addEventListener('click', (e) => {
-      if (e.target.closest('.ap-sw')) { toggleNight(); setTimeout(() => { const mm = $('#fh-appear-menu'); if (mm) paintAppear(mm); }, 120); return; }
-      const s = e.target.closest('[data-3d]'); if (s) { set3D(s.dataset['3d']); const mm = $('#fh-appear-menu'); if (mm) paintAppear(mm); return; }
+      if (e.target.closest('.ap-x')) { closeAppear(); b.focus(); return; }
+      const th = e.target.closest('[data-th]');
+      if (th) { const want = th.dataset.th === 'd'; if (want !== isDark()) { toggleNight(); setTimeout(() => repaint('[data-th="' + th.dataset.th + '"]'), 150); setTimeout(() => repaint('[data-th="' + th.dataset.th + '"]'), 900); } return; }
+      const s = e.target.closest('[data-3d]'); if (s) { set3D(s.dataset['3d']); repaint('[data-3d="' + s.dataset['3d'] + '"]'); return; }
       if (e.target.closest('[data-look]')) { closeAppear(); window.fhLookPicker(); }
     });
-    setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', esc, true); const f = m.querySelector('button'); if (f) f.focus(); }, 0);
+    setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', esc, true); const f = m.querySelector('.ap-tile[aria-checked=true]') || m.querySelector('button'); if (f) f.focus(); }, 0);
   }
   function appearButton() {
     if (!document.body.classList.contains('fh-app')) return;
@@ -124,8 +207,8 @@
     if (!b) {
       const ref = $('#fhl-open') || $('#notif-bell-btn') || $('#ribbon-profile-btn'); if (!ref) return;
       b = document.createElement('button'); b.id = 'fh-appear-btn'; b.type = 'button'; b.className = 'ribbon-link';
-      b.title = 'Appearance: night mode, 3D look, style'; b.setAttribute('aria-label', 'Appearance'); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
-      b.textContent = '🎨';
+      b.title = 'Appearance: day or night, 3D look, style'; b.setAttribute('aria-label', 'Appearance'); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+      b.innerHTML = PAL + '<span class="ap-txt">Appearance</span>';
       b.onclick = (e) => { e.stopPropagation(); openAppear(b); };
     }
     const bell = $('#notif-bell-btn', act), anchor = bell || $('#ribbon-profile-btn', act);
@@ -230,6 +313,38 @@
     if (setQ) { filterSettings(); if (document.activeElement === document.body) { i.focus(); try { i.setSelectionRange(setQ.length, setQ.length); } catch (_e) {} } }
   }
 
+  // ---------------------------------------------------------------- 7. Delete / Edit colours
+  const clean = (x) => (x || '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  function kindOf(b) {
+    if (b.closest('#fh-appear-menu,.fh-more-pan,#fh-more-menu,#nav-links,.top-ribbon,#fh-bot,#fhl-pick,.fh-set-nav')) return '';
+    const d = b.dataset, t = clean(b.textContent), isBtn = /\b(btn|fv-btn|btn-primary|btn-secondary)\b/.test(b.className);
+    const ti = isBtn ? clean(b.getAttribute('title') || b.getAttribute('aria-label')) : '';   // icon-only buttons count only when they are real buttons, not chip "×"
+    if (/filter|search|selection/.test(t)) return '';
+    if (d.bulk === 'del' || d.act === 'del' || d.act === 'delete' || 'deleteRequest' in d || 'deleteTask' in d || /^(delete|remove|permanently delete|hard delete)\b/.test(t) || (!t && /^(delete|remove)\b/.test(ti)) || /^🗑/.test((b.textContent || '').trim())) return 'del';
+    if (d.act === 'edit' || /^edit\b/.test(t) || (!t && /^edit\b/.test(ti)) || /^[✎✏]/.test((b.textContent || '').trim())) return 'edit';
+    return '';
+  }
+  function colourButtons() {
+    $$('#app-shell #main-content button:not([data-fh-s]), .modal-overlay button:not([data-fh-s])').forEach((b) => {
+      b.dataset.fhS = '1';
+      if ((b.textContent || '').length > 40) return;   // long labels are never plain Delete / Edit buttons
+      const k = kindOf(b); if (k) b.dataset.fhK = k;
+    });
+  }
+
+  // ---------------------------------------------------------------- 8. second check before removing (places that had none)
+  const GUARDS = [
+    ['#ft-cats [data-cd]', (b) => 'Remove this fuel category?'],
+    ['[data-del-no]', () => 'Reject this account deletion request?'],
+    ['[data-rm*="|"]', () => 'Remove this picture rule? It goes back to the default.']
+  ];
+  document.addEventListener('click', (e) => {
+    for (const [sel, msg] of GUARDS) {
+      const b = e.target.closest && e.target.closest(sel);
+      if (b) { if (!confirm(msg(b))) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
+    }
+  }, true);
+
   // ---------------------------------------------------------------- run
   let t = 0;
   function tick() {
@@ -238,6 +353,7 @@
     try { tidyTools(); } catch (_e) {}
     try { riderQuick(); } catch (_e) {}
     try { settingsSearch(); } catch (_e) {}
+    try { colourButtons(); } catch (_e) {}
   }
   function soon() { if (!t) t = setTimeout(tick, 80); }
   function start() {
@@ -246,5 +362,5 @@
     window.addEventListener('resize', () => closeAppear());
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.fhTidy = { version: 170, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
+  window.fhTidy = { version: 171, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
 })();
