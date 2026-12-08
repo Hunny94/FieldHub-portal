@@ -2016,9 +2016,13 @@ function bindAuthForms(){
     const bike_number = requested_role === 'rider' ? document.getElementById('signup-bike').value.trim() : '';
     const password = document.getElementById('signup-password').value;
 
-    const { data: existing } = await sb.rpc('check_employee_id', { p_employee_id: employee_id });
-    if (existing && existing.length){
-      showAuthMessage(`Employee ID "${employee_id}" is already registered to ${existing[0].full_name} (${toLocalPhone(existing[0].phone)}). Each Employee ID can only be used once.`);
+    // v166: the sign-up page only asks "is this Employee ID taken?" (yes / no) — it no longer gets the owner's name and phone (migration_82)
+    let taken = false;
+    const t1 = await sb.rpc('fh_employee_id_taken', { p_employee_id: employee_id });
+    if (!t1.error) taken = t1.data === true;
+    else { const t2 = await sb.rpc('check_employee_id', { p_employee_id: employee_id }); taken = !!(t2.data && t2.data.length); }   // before migration_82 / demo
+    if (taken){
+      showAuthMessage(`Employee ID "${employee_id}" is already registered. Each Employee ID can only be used once. If this is your ID, use "Forgot password" instead, or ask your supervisor.`);
       return;
     }
 
