@@ -12,6 +12,8 @@
 //  6. Settings: a search box above the Settings list (type "backup", "regions", "logo"…).
 //  7. v171: Delete buttons dark red and Edit buttons navy-tinted everywhere; a second check
 //     ("Are you sure?") on the 3 remove actions that had none; smoother side menu; new Appearance menu.
+//  8. v178: phone side menu redesigned (navy, compact) and fixed so it scrolls; no blur behind it (faster);
+//     alert also put in the notification bar while the app is open, when the app has Local Notifications.
 // TO REMOVE IT: delete this file (fh-tidy.js) and its line in index.html.
 // =====================================================================================
 (function () {
@@ -114,7 +116,6 @@
       @media (max-width:900px){
         html body #app-shell .sidebar{transition:transform .55s cubic-bezier(.16,1,.3,1),box-shadow .55s ease!important}
         html body #fh-backdrop{transition:opacity .45s ease,backdrop-filter .45s ease!important}
-        html body.fh-drawer-open #fh-backdrop{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
         html body.fh-drawer-open #app-shell .sidebar #nav-links > *{animation:fhSbItem .55s cubic-bezier(.16,1,.3,1) both}
         html body.fh-drawer-open #app-shell .sidebar #fhl-sb-foot{animation:fhSbItem .55s .25s cubic-bezier(.16,1,.3,1) both}
       }
@@ -136,6 +137,35 @@
       html body #app-shell .sidebar #nav-links > *:nth-child(16){animation-delay:0.44s!important}
       html body #app-shell .sidebar #nav-links > *:nth-child(17){animation-delay:0.47s!important}
       html body #app-shell .sidebar #nav-links > *:nth-child(18){animation-delay:0.49s!important}
+    }
+    /* v178: phone side menu (drawer) — navy, compact, scrolls properly */
+    @media (max-width:900px){
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar{display:flex!important;flex-direction:column!important;width:min(84vw,292px)!important;max-width:292px!important;background:linear-gradient(170deg,#1E2A6E 0%,#151C3F 100%)!important;background-image:linear-gradient(170deg,#1E2A6E 0%,#151C3F 100%)!important;color:#E8ECFF!important;border:0!important;border-radius:0 22px 22px 0!important;box-shadow:12px 0 40px rgba(8,12,40,.45)!important;padding:12px 10px 10px!important;overflow:hidden!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+      html.fh-dark:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar{background:linear-gradient(170deg,#171E46 0%,#0D1230 100%)!important;background-image:linear-gradient(170deg,#171E46 0%,#0D1230 100%)!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain;padding:4px 2px 8px!important;margin:0!important;background:transparent!important;scrollbar-width:none}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links::-webkit-scrollbar{display:none}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-head,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fh-sb-pin,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fh-rail-pin{display:none!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-search{flex:0 0 auto;display:flex!important;align-items:center;gap:8px;margin:2px 2px 10px!important;padding:9px 12px!important;border-radius:12px!important;background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.14)!important;box-shadow:none!important;color:#E8ECFF!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-search input{background:transparent!important;border:0!important;color:#fff!important;font-size:14px!important;box-shadow:none!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-search input::placeholder{color:#AAB3D6!important;opacity:1}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-search kbd{display:none!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-search svg{color:#AAB3D6!important;stroke:#AAB3D6!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar .fh-drawer-user{background:rgba(255,255,255,.08)!important;color:#E8ECFF!important;border:0!important;border-radius:12px!important;font-size:13px!important;padding:8px 12px!important;margin:0 2px 8px!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-header{color:#E8ECFF!important;background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:12px!important;font-size:14.5px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important;padding:10px 12px!important;margin:1px 0!important;min-height:44px;display:flex!important;align-items:center;gap:12px;transform:none!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-header{font-size:12px!important;font-weight:800!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:#AAB3D6!important;margin-top:6px!important;min-height:40px}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-header .nav-ghead{display:flex;align-items:center;gap:12px;flex:1}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-arrow{color:#AAB3D6!important;transition:transform .25s ease;font-size:12px}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-header.collapsed .nav-group-arrow{transform:rotate(-90deg)}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-items .nav-link{padding-left:22px!important;font-weight:500!important;font-size:14px!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-ico,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-ico svg{color:#AAB3D6!important;stroke:currentColor;width:20px;height:20px;flex:0 0 20px}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link:active,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-group-header:active{background:rgba(255,255,255,.08)!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link.active{background:rgba(255,255,255,.14)!important;color:#fff!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link.active .nav-ico,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link.active .nav-ico svg{color:#E0B23B!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link:before,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #nav-links .nav-link:after{display:none!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-foot{flex:0 0 auto;margin:8px 2px 0!important;padding:8px 10px!important;border-radius:16px!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.10)!important;box-shadow:none!important;color:#E8ECFF!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-foot *{color:#E8ECFF!important}
+      html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-foot small,html:not(#fhx0):not(#fhx1) body #app-shell .app-body > aside.sidebar.sidebar #fhl-sb-foot .sub{color:#AAB3D6!important}
+      html body #fh-backdrop{background:rgba(8,12,40,.45)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
     }
     #fh-rider-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
     #fh-rider-quick button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:12px 8px;border-radius:16px;background:#1E2A6E;color:#fff;font-weight:700;font-size:14px;text-align:center;box-shadow:0 6px 16px rgba(30,42,110,.25)}
@@ -345,6 +375,27 @@
     }
   }, true);
 
+  // ---------------------------------------------------------------- 9. v178: phone alert in the notification bar while the app is OPEN
+  // Android shows the alert in the bar by itself when the app is closed or in the background. While it is open,
+  // the alert goes to the app (a toast). If the app has the Local Notifications part, we also put it in the bar.
+  function trayWhileOpen() {
+    const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+    const P = C.Plugins || {}, PN = P.PushNotifications, LN = P.LocalNotifications;
+    if (!PN || !LN || !PN.addListener || !LN.schedule) return;
+    let n = 0;
+    PN.addListener('pushNotificationReceived', async (m) => {
+      try {
+        const perm = LN.checkPermissions ? await LN.checkPermissions() : { display: 'granted' };
+        if (perm.display !== 'granted' && LN.requestPermissions) { const r = await LN.requestPermissions(); if (r.display !== 'granted') return; }
+        await LN.schedule({ notifications: [{ id: (Date.now() % 2000000000) + (n++), title: m.title || 'FieldHub', body: m.body || '', channelId: 'fieldhub_default', smallIcon: 'ic_stat_fieldhub', iconColor: '#1E2A6E', extra: m.data || {} }] });
+      } catch (_e) {}
+    });
+    if (LN.addListener) LN.addListener('localNotificationActionPerformed', (a) => {
+      try { const v = a && a.notification && a.notification.extra && a.notification.extra.view; if (v && typeof getAllowedViews === 'function' && getAllowedViews().includes(v)) navigateTo(v); } catch (_e) {}
+    });
+  }
+  window.fhTrayInfo = () => { const P = (window.Capacitor && window.Capacitor.Plugins) || {}; return { app: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()), push: !!P.PushNotifications, local: !!P.LocalNotifications }; };
+
   // ---------------------------------------------------------------- run
   let t = 0;
   function tick() {
@@ -357,10 +408,11 @@
   }
   function soon() { if (!t) t = setTimeout(tick, 80); }
   function start() {
+    try { trayWhileOpen(); } catch (_e) {}
     tick();
     try { new MutationObserver(soon).observe(document.body, { childList: true, subtree: true }); } catch (_e) {}
     window.addEventListener('resize', () => closeAppear());
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.fhTidy = { version: 171, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
+  window.fhTidy = { version: 178, openAppearance: () => { const b = $('#fh-appear-btn'); if (b) openAppear(b); } };
 })();
