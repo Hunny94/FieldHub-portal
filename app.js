@@ -2015,6 +2015,7 @@ function bindAuthForms(){
     const email = document.getElementById('signup-email').value.trim();
     const bike_number = requested_role === 'rider' ? document.getElementById('signup-bike').value.trim() : '';
     const password = document.getElementById('signup-password').value;
+    { const pe = fhPwProblem(password); if (pe){ showAuthMessage(pe); return; } }
 
     // v166: the sign-up page only asks "is this Employee ID taken?" (yes / no) — it no longer gets the owner's name and phone (migration_82)
     let taken = false;
@@ -2079,10 +2080,19 @@ function showForcedPasswordChange(){
   document.getElementById('force-password-screen').style.display = 'flex';
 }
 
+// v167: one password rule everywhere: at least 8 characters, with letters and numbers ('' = OK)
+function fhPwProblem(pw){
+  pw = String(pw || '');
+  if (pw.length < 8) return 'The password needs at least 8 characters.';
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'The password needs both letters and numbers.';
+  return '';
+}
+
 function bindForcePasswordForm(){
   document.getElementById('force-password-form').onsubmit = async (e) => {
     e.preventDefault();
     const pw = document.getElementById('force-new-password').value;
+    { const pe = fhPwProblem(pw); if (pe){ toast(pe); return; } }
     const { error } = await sb.auth.updateUser({ password: pw });
     if (error){ toast('Could not update password: ' + error.message); return; }
     await sb.from('profiles').update({ must_change_password: false }).eq('id', state.user.id);
@@ -4259,7 +4269,7 @@ function openGeneralUserModal(){
     <form id="gu-form">
       <div class="two-col"><div class="form-row"><label>Full name</label><input id="gu-name" required></div>
       <div class="form-row"><label>Mobile number (login)</label><input id="gu-phone" required maxlength="11" placeholder="03XXXXXXXXX"></div></div>
-      <div class="two-col"><div class="form-row"><label>Password (at least 6)</label><input id="gu-pw" type="text" required minlength="6"></div>
+      <div class="two-col"><div class="form-row"><label>Password (at least 8, letters and numbers)</label><input id="gu-pw" type="text" required minlength="8"></div>
       <div class="form-row"><label>Email (optional)</label><input id="gu-email" type="email"></div></div>
       <div class="form-row"><label>What can this person see?</label>
         <div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:240px;overflow:auto">
@@ -4275,6 +4285,7 @@ function openGeneralUserModal(){
     e.preventDefault();
     const st = document.getElementById('gu-st'), full_name = toProperCase(document.getElementById('gu-name').value.trim());
     const phone = toE164(document.getElementById('gu-phone').value.trim()), pw = document.getElementById('gu-pw').value, email = document.getElementById('gu-email').value.trim();
+    { const pe = fhPwProblem(pw); if (pe){ toast(pe); return; } }
     const keys = [...document.querySelectorAll('[data-gk]:checked')].map(c => c.dataset.gk);
     const until = document.getElementById('gu-until').value;
     if (!phone){ toast('Please enter a valid mobile number'); return; }
@@ -12829,7 +12840,7 @@ async function renderMyProfile(){
       <h3>Change password</h3>
       <p class="hint">Changing your password will sign you out of all other devices, for security.</p>
       <div class="form-row"><label>New password</label>
-        <div class="password-field"><input type="password" id="mp-new-pw" minlength="6"><button type="button" class="password-toggle" id="mp-pw-toggle">Show</button></div>
+        <div class="password-field"><input type="password" id="mp-new-pw" minlength="8"><button type="button" class="password-toggle" id="mp-pw-toggle">Show</button></div>
       </div>
       <button class="btn" id="mp-pw-btn">Change password</button>
     </div>
@@ -12879,7 +12890,7 @@ async function renderMyProfile(){
   };
   document.getElementById('mp-pw-btn').onclick = async () => {
     const pw = document.getElementById('mp-new-pw').value;
-    if (!pw || pw.length < 6){ toast('Password must be at least 6 characters'); return; }
+    { const pe = fhPwProblem(pw); if (pe){ toast(pe); return; } }
     const { error } = await sb.auth.updateUser({ password: pw });
     if (error){ toast('Could not update: ' + error.message); return; }
     toast('Password updated. Signing you out for security…');
