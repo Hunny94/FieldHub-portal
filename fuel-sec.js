@@ -78,7 +78,7 @@
   const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
   function qrLib() {
     if (window.qrcode) return Promise.resolve(window.qrcode);
-    return new Promise((res) => { const sc = document.createElement('script'); sc.src = QR_LIB; sc.onload = () => res(window.qrcode || null); sc.onerror = () => res(null); document.head.appendChild(sc); setTimeout(() => res(window.qrcode || null), 8000); });
+    return new Promise((res) => { const sc = document.createElement('script'); sc.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'; sc.crossOrigin = 'anonymous'; sc.src = QR_LIB; sc.onload = () => res(window.qrcode || null); sc.onerror = () => res(null); document.head.appendChild(sc); setTimeout(() => res(window.qrcode || null), 8000); });
   }
   async function qrImg(text) {
     try { const q = await qrLib(); if (!q) return ''; const qr = q(0, 'M'); qr.addData(text); qr.make(); return qr.createDataURL(5, 2); } catch (_e) { return ''; }
