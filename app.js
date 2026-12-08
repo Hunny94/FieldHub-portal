@@ -4581,6 +4581,16 @@ async function toggleMemberStatus(profileId){
 }
 
 // v116: a random temporary password is e-mailed to the person's recovery e-mail (fieldhub-actions). No more Test@123.
+// v176: show a new login's first password once, in a small panel that stays until closed (not saved anywhere)
+function fhShowFirstPassword(name, phone, pw){
+  const old = document.getElementById('fh-firstpw'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'fh-firstpw'; d.setAttribute('role', 'alert');
+  d.style.cssText = 'position:fixed;z-index:10070;right:16px;bottom:104px;max-width:340px;background:#fff;color:#151C3F;border:1px solid #D6DAEC;border-radius:14px;box-shadow:0 18px 40px rgba(20,28,80,.3);padding:14px 16px;font-size:14px';
+  d.innerHTML = `<b>First password for ${escapeHtml(name || phone || 'the new login')}</b><div class="mono" style="font-size:20px;margin:8px 0;letter-spacing:.04em">${escapeHtml(pw)}</div><p class="hint" style="margin:0 0 10px">Shown once. Give it to the rider privately; they must change it at first sign-in.</p><div style="display:flex;gap:8px"><button type="button" class="btn small" data-c>📋 Copy</button><button type="button" class="btn small outline" data-x>Close</button></div>`;
+  d.querySelector('[data-c]').onclick = async () => { try { await navigator.clipboard.writeText(pw); toast('Copied'); } catch (_e) { toast('Could not copy'); } };
+  d.querySelector('[data-x]').onclick = () => d.remove();
+  document.body.appendChild(d);
+}
 function fhMaskMail(e){ const [a, d] = String(e || '').split('@'); return d ? (a[0] || '') + '•••@' + d : ''; }
 function openResetPasswordModal(profileId, resetRequestId){
   const p = state.profilesInScope.find(x=>x.id===profileId);
@@ -4792,7 +4802,7 @@ function openBulkUploadModal(){
   const regionOptions = state.regions.map(r=>`<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
   openModal(`
     <h2>Bulk add riders</h2>
-    <p class="hint">Paste rows as: <strong>Mobile Number, Employee ID, Full Name, Region</strong> — one rider per line, comma-separated. Region is optional per row (falls back to the default below). Everyone gets password <strong>Test@123</strong> (forced to change it on first login), and lands as <strong>pending</strong> — just review and Approve them on this page afterward.</p>
+    <p class="hint">Paste rows as: <strong>Mobile Number, Employee ID, Full Name, Region</strong> — one rider per line, comma-separated. Region is optional per row (falls back to the default below). Everyone gets <strong>their own random first password</strong>, shown below <strong>once</strong> after you press Create — copy or download the list and give each rider their own password privately. They must choose a new password at first sign-in, and land as <strong>pending</strong> — review and Approve them on this page afterward.</p>
     <form id="bulk-form">
       <div class="form-row"><label>Default region (used if a row doesn't specify one)</label><select id="bulk-region">${regionOptions}</select></div>
       <div class="form-row"><label>Rider list</label><textarea id="bulk-rows" rows="8" placeholder="03001234567, EMP1001, Ali Khan, Lahore
@@ -4823,9 +4833,19 @@ function openBulkUploadModal(){
       return;
     }
     const results = resp.results || [];
-    document.getElementById('bulk-results').innerHTML = `<table><thead><tr><th>Mobile</th><th>Result</th></tr></thead><tbody>
-      ${results.map(r=>`<tr><td class="mono">${escapeHtml(r.phone)}</td><td>${r.ok ? '<span class="badge pending">Created — pending approval</span>' : `<span class="badge open">Failed: ${escapeHtml(r.error||'')}</span>`}</td></tr>`).join('')}
-    </tbody></table>`;
+    const pwOf = (r) => r.temp_password || (r.ok ? 'Test@123' : '');   // v176: random per rider; 'Test@123' only if the old server helper is still deployed
+    const made = results.filter(r => r.ok);
+    document.getElementById('bulk-results').innerHTML = `${made.length ? `<p class="hint" style="margin:0 0 8px"><b>Shown once.</b> Copy or download this list now and give each rider their own first password privately. It is not saved anywhere.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="btn small" id="bulk-pw-copy">📋 Copy list</button><button type="button" class="btn small outline" id="bulk-pw-dl">⬇ Download list (CSV)</button></div>` : ''}
+      <div style="overflow-x:auto"><table><thead><tr><th>Mobile</th><th>First password</th><th>Result</th></tr></thead><tbody>
+      ${results.map(r=>`<tr><td class="mono">${escapeHtml(r.phone)}</td><td class="mono" style="white-space:nowrap;font-weight:700">${r.ok ? escapeHtml(pwOf(r)) : '—'}</td><td>${r.ok ? '<span class="badge pending">Created — pending</span>' : `<span class="badge open" style="white-space:normal">Failed: ${escapeHtml(r.error||'')}</span>`}</td></tr>`).join('')}
+    </tbody></table></div>`;
+    if (made.length) {
+      const lines = made.map(r => [r.phone, r.full_name || '', pwOf(r)]);
+      const cpy = document.getElementById('bulk-pw-copy'), dl = document.getElementById('bulk-pw-dl');
+      if (cpy) cpy.onclick = async () => { try { await navigator.clipboard.writeText(lines.map(l => l.join('\t')).join('\n')); toast('Copied — paste it somewhere private'); } catch (_e) { toast('Could not copy — please select the table and copy it'); } };
+      if (dl) dl.onclick = () => { const csv = 'Mobile,Name,First password\n' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const x = document.createElement('a'); x.href = u; x.download = 'new-rider-first-passwords.csv'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
+    }
     toast(`${results.filter(r=>r.ok).length} of ${results.length} logins created — approve them below`);
     renderTeam();
   };
@@ -12320,7 +12340,7 @@ async function fhOjtLoginFix(prefill, riders, applyRiderDefaults){
     };
     return;
   }
-  box.innerHTML = `<p class="hint">No login exists for this person yet.</p>${btn('ro-fix-go', 'Create login now (and continue)')}<span class="hint"> The login uses the mobile number and Employee ID; the standard first password applies and they must change it.</span>`;
+  box.innerHTML = `<p class="hint">No login exists for this person yet.</p>${btn('ro-fix-go', 'Create login now (and continue)')}<span class="hint"> The login uses the mobile number and Employee ID. A random first password is shown once after it is created; give it to the rider privately. They must change it at first sign-in.</span>`;
   document.getElementById('ro-fix-go').onclick = async () => {
     const b = document.getElementById('ro-fix-go');
     if (!prefill.mobile) { toast('This trainee has no mobile number — edit the trainee first.'); return; }
@@ -12328,6 +12348,7 @@ async function fhOjtLoginFix(prefill, riders, applyRiderDefaults){
     const resp = await callEdgeFunction('bulk_create_riders', { rows: [{ phone: prefill.mobile, employee_id: prefill.employee_id || '', full_name: toProperCase(prefill.full_name || ''), region_id: prefill.region_id || null }], region_id: prefill.region_id || (state.regions[0] && state.regions[0].id) });
     if (resp.skipped || resp.error) { b.disabled = false; b.textContent = 'Create login now (and continue)'; toast(resp.error || 'The login service is not set up yet.'); return; }
     const r0 = (resp.results || [])[0]; if (r0 && !r0.ok) { b.disabled = false; b.textContent = 'Create login now (and continue)'; toast('Could not create the login: ' + (r0.error || 'unknown reason')); return; }
+    if (r0 && r0.ok) fhShowFirstPassword(r0.full_name || prefill.full_name || '', r0.phone, r0.temp_password || 'Test@123');   // v176
     await loadScopedProfiles(); const p = find();
     if (!p) { toast('The login was created but could not be found yet — press “Sync” or reopen this window.'); return; }
     const { error } = await sb.from('profiles').update({ status: 'active', role: 'rider', ...(p.region_id || !prefill.region_id ? {} : { region_id: prefill.region_id }) }).eq('id', p.id);
