@@ -1,3 +1,4 @@
+// v173 (Pack 5 step 2c): flat colours folded onto the FieldHub colour set. Glossy button gradients kept on purpose.
 /* =====================================================================
    ios-look.js  (v154)  —  iOS-style look for the whole portal
    ---------------------------------------------------------------------
@@ -37,7 +38,7 @@
 
   var css = [
     /* ---------- type ---------- */
-    A + '{--ios-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",Inter,Roboto,system-ui,sans-serif;--ios-disp:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;--ios-bg:#F2F2F7;--ios-sep:rgba(60,60,67,.14);--ios-fill:rgba(118,118,128,.12);--ios-label2:#6C6C80}',
+    A + '{--ios-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",Inter,Roboto,system-ui,sans-serif;--ios-disp:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;--ios-bg:#EEF1F8;--ios-sep:rgba(60,60,67,.14);--ios-fill:rgba(118,118,128,.12);--ios-label2:#5C6480}',
     S + ',' + M + '{font-family:var(--ios-font);letter-spacing:-.005em}',
     both(':is(h1,h2,h3,#view-title,.stat-number,.ribbon-title)') + '{font-family:var(--ios-disp);letter-spacing:-.02em}',
     both(':is(button,input,select,textarea)') + '{font-family:var(--ios-font)}',
@@ -62,7 +63,7 @@
     S + '.empty-state{color:var(--ios-label2)}',
 
     /* ---------- tables ---------- */
-    S + 'th{color:#8E8E93!important;font-weight:600;letter-spacing:.02em;border-bottom:.5px solid var(--ios-sep)!important}',
+    S + 'th{color:#5C6480!important;font-weight:600;letter-spacing:.02em;border-bottom:.5px solid var(--ios-sep)!important}',
     S + 'td{border-bottom:.5px solid var(--ios-sep)!important}',
     S + 'tbody tr:last-child td{border-bottom:0!important}',
     S + 'tbody tr{transition:background .12s ease}',
@@ -80,10 +81,10 @@
 
     /* ---------- segmented controls & tabs ---------- */
     S + '.fhi-tog{background:var(--ios-fill)!important;border-radius:9px!important;padding:2px!important}',
-    S + '.fhi-tog button{border-radius:7px!important;color:#1c1c1e!important;padding:5px 14px!important}',
-    S + '.fhi-tog button.on{background:#fff!important;color:#1c1c1e!important;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.04)}',
+    S + '.fhi-tog button{border-radius:7px!important;color:#151C3F!important;padding:5px 14px!important}',
+    S + '.fhi-tog button.on{background:#fff!important;color:#151C3F!important;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.04)}',
     S + '.tabs{display:inline-flex!important;flex-wrap:wrap;gap:2px!important;background:var(--ios-fill);border:0!important;border-radius:10px;padding:3px;max-width:100%}',
-    S + '.tab{border:0!important;border-radius:8px!important;padding:7px 14px!important;color:#3c3c43!important}',
+    S + '.tab{border:0!important;border-radius:8px!important;padding:7px 14px!important;color:#151C3F!important}',
     S + '.tab.active{background:#fff!important;color:#1E2A6E!important;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}',
 
     /* ---------- pop-ups as iOS sheets ---------- */
@@ -122,22 +123,22 @@
     S + '.ribbon-link:active{transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(0,0,0,.35)!important}',
 
     /* ============================ DARK MODE ============================ */
-    'html.fh-dark.fh-ios body.fh-app{--ios-sep:rgba(84,84,120,.45);--ios-fill:rgba(118,118,160,.22);--ios-label2:#9aa3c7}',
-    'html.fh-dark.fh-ios body.fh-app #app-shell .main-area{background:#0b0f2a!important}',
+    'html.fh-dark.fh-ios body.fh-app{--ios-sep:rgba(84,84,120,.45);--ios-fill:rgba(118,118,160,.22);--ios-label2:#AAB3D6}',
+    'html.fh-dark.fh-ios body.fh-app #app-shell .main-area{background:#0D1230!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell .topbar{background:rgba(16,21,56,.72)!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell .top-ribbon{background:rgba(14,19,54,.84)!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell :is(.card,.stat-card,.fhi-card){box-shadow:0 0 0 .5px rgba(140,150,220,.14),0 8px 24px -8px rgba(0,0,0,.6)!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell tbody tr:hover{background:rgba(255,255,255,.04)}',
-    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) ' + FIELD + '{background-color:rgba(118,118,160,.16)!important;border-color:rgba(140,150,220,.22)!important;color:#eef0ff;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)!important}',
-    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) ' + FIELD + ':focus{border-color:#8fa0ff!important;box-shadow:0 0 0 3.5px rgba(143,160,255,.22)!important}',
-    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:#8fa0ff}',
+    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) ' + FIELD + '{background-color:rgba(118,118,160,.16)!important;border-color:rgba(140,150,220,.22)!important;color:#E8ECFF;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)!important}',
+    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) ' + FIELD + ':focus{border-color:#8DA0FF!important;box-shadow:0 0 0 3.5px rgba(143,160,255,.22)!important}',
+    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:#8DA0FF}',
     'html.fh-dark.fh-ios body.fh-app #app-shell .fhi-tog button{color:#dfe5ff!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell .fhi-tog button.on{background:#3a4590!important;color:#fff!important}',
-    'html.fh-dark.fh-ios body.fh-app #app-shell .tab{color:#c3cae8!important}',
+    'html.fh-dark.fh-ios body.fh-app #app-shell .tab{color:#AAB3D6!important}',
     'html.fh-dark.fh-ios body.fh-app #app-shell .tab.active{background:#3a4590!important;color:#fff!important}',
     'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) ' + BTN + '{border-color:rgba(0,0,0,.45)!important;border-top-color:rgba(255,255,255,.10)!important;border-bottom-color:rgba(0,0,0,.6)!important;' +
       'box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 1px rgba(0,0,0,.4),0 4px 10px -3px rgba(0,0,0,.6)!important}',
-    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) :is(.btn.outline,.btn-secondary):not([style*="background"]){background-color:#2a3478!important;color:#eef0ff!important;text-shadow:0 -1px 0 rgba(0,0,0,.4);' +
+    'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) :is(.btn.outline,.btn-secondary):not([style*="background"]){background-color:#2a3478!important;color:#E8ECFF!important;text-shadow:0 -1px 0 rgba(0,0,0,.4);' +
       'background-image:linear-gradient(180deg,#3a4590 0%,#2f3a80 48%,#27316f 52%,#1f2860 100%)!important;border-color:rgba(0,0,0,.45)!important;border-top-color:rgba(255,255,255,.12)!important}',
     'html.fh-dark.fh-ios body.fh-app :is(#app-shell,.modal-overlay) :is(.btn.outline,.btn-secondary):not([style*="background"]):active{background-image:linear-gradient(180deg,#1b2358,#27316f)!important;box-shadow:inset 0 2px 5px rgba(0,0,0,.5)!important}',
 
