@@ -36,7 +36,7 @@ let _fhXlsxP = null;
 function ensureXLSX(){
   if (window.XLSX) return Promise.resolve();
   if (_fhXlsxP) return _fhXlsxP;
-  const SRC = ['xlsx.full.min.js?v=0203', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'https://cdn.jsdelivr.net/npm/@e965/xlsx@0.20.3/dist/xlsx.full.min.js'];
+  const SRC = ['xlsx.full.min.js?v=0203', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'];   // v175: unofficial @e965 copy removed (own copy first, then the official SheetJS site)
   const one = (src) => new Promise((resolve, reject) => {
     const s = document.createElement('script'); s.src = src; s.async = true;
     const t = setTimeout(() => { s.remove(); reject(new Error('timeout')); }, 20000);
@@ -9021,9 +9021,16 @@ function fvAggRows(rows, kind) {
 // =====================================================================
 // PDF / EXCEL / PICTURE DOWNLOADS (Field Visits)
 // =====================================================================
+// v175: integrity checks for outside libraries: the browser refuses a file that was changed on the server.
+const FH_SRI = {
+  'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js': 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3',
+  'https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js': 'sha384-A77YsHWitrPuAj8E0AuB033EXzymUxIajnWKPzrrzqFoYYSCEpFennDUjMG2R1L3',
+  'https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js': 'sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az'
+};
+function fhSri(s, src){ if (FH_SRI[src]) { s.integrity = FH_SRI[src]; s.crossOrigin = 'anonymous'; } }
 function fhLoadScript(src){
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script'); s.src = src; s.onload = resolve;
+    const s = document.createElement('script'); fhSri(s, src); s.src = src; s.onload = resolve;
     s.onerror = () => reject(new Error('Could not load the PDF maker. Please check your internet connection.'));
     document.head.appendChild(s);
   });
@@ -10436,7 +10443,7 @@ function ftEnsurePlotly() {
   if (window.Plotly) return Promise.resolve();
   if (window.__ftPl) return window.__ftPl;
   window.__ftPl = new Promise((resolve, reject) => {
-    const s = document.createElement('script'); s.src = FT_PLOTLY; s.onload = resolve;
+    const s = document.createElement('script'); fhSri(s, FT_PLOTLY); s.src = FT_PLOTLY; s.onload = resolve;
     s.onerror = () => { window.__ftPl = null; reject(new Error('Could not load the chart library. Please check your internet connection.')); };
     document.head.appendChild(s);
   });
