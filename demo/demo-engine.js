@@ -83,6 +83,7 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
   function insertRow(name, row, opts) {
     row = Object.assign({}, DEFAULTS[name] || {}, row);
     if (row.id == null) row.id = INT_ID.has(name) ? nextInt(name) : D.uuid();
+    if (name === 'requests' && row.req_no == null) row.req_no = tbl('requests').reduce((m, r) => Math.max(m, r.req_no || 0), 0) + 1;   // v180: like migration_84
     if (!('created_at' in row) && !(opts && opts.noStamp)) row.created_at = D.nowIso();
     tbl(name).push(row); index(name, row);
     return row;
@@ -91,6 +92,8 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
   D.load = function (tables) {
     DB.t = {}; DB.ids = new Map(); DB.seq = {};
     Object.keys(tables).forEach((n) => { DB.t[n] = tables[n]; tables[n].forEach((r) => index(n, r)); });
+    // v180: sample requests get their numbers oldest first, like migration_84
+    let rn = 0; (DB.t.requests || []).filter((r) => r.req_no == null).sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))).forEach((r) => { r.req_no = ++rn; });
   };
   D.find = (name, id) => tbl(name).find((r) => r.id === id) || null;
   D.where = (name, fn) => tbl(name).filter(fn);
