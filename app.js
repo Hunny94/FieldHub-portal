@@ -514,6 +514,17 @@ html.fh-dark .rq-grid select,html.fh-dark .rq-grid input{background:#171e46;colo
 html.fh-dark .rq-count{color:#93a0d4}
 html.fh-dark .card.rq{border-color:#262f62}
 html.fh-dark .rq-title{color:#dfe5ff}
+/* v180 bulk select */
+.rq-bulk{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.92);border:1px solid #dfe3ee;box-shadow:0 6px 18px -10px rgba(30,42,110,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.rq-bulk label.all{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:13px;color:#1c2b6e;cursor:pointer;margin-right:4px}
+.rq-bulk .n{font-size:12.5px;color:#5b6483;margin-right:auto}
+.rq-bulk .acts{display:flex;gap:6px;flex-wrap:wrap}
+.rq-bulk .acts[hidden]{display:none}
+.rq-bulk input[type=checkbox],.rq-pick{width:18px;height:18px;accent-color:#1E2A6E;cursor:pointer;flex:0 0 auto}
+.rq-top .rq-pick{margin:2px 10px 0 0}
+.rq.picked{box-shadow:0 0 0 2px #1E2A6E inset!important}
+html.fh-dark .rq-bulk{background:rgba(22,28,72,.92);border-color:rgba(255,255,255,.12)}html.fh-dark .rq-bulk label.all{color:#dfe5ff}html.fh-dark .rq-bulk .n{color:#aab3d6}html.fh-dark .rq.picked{box-shadow:0 0 0 2px #8fa0ff inset!important}
+html.fh-dark .rq-no{color:#dfe5ff;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)}
 html.fh-dark .rq-sub{color:#dfe5ff}
 html.fh-dark .rq-desc{color:#dfe5ff}
 html.fh-dark .rq-more{border-color:#262f62}
@@ -3257,6 +3268,8 @@ async function openNewTaskModal(){
 // ---------------------------------------------------------
 let currentRequestsList = [];
 const RQ = { q: '', st: '', c: '', h: '', from: '', to: '' };
+// v180: every request has its own number (migration_84 adds requests.req_no) — shown as REQ-0042, searchable
+function fhReqNo(r){ return (r && r.req_no != null) ? 'REQ-' + String(r.req_no).padStart(4, '0') : ''; }
 function rqEnsureStyle(){
   if (document.getElementById('rq-style')) return;
   const st = document.createElement('style'); st.id = 'rq-style';
@@ -3275,6 +3288,7 @@ function rqEnsureStyle(){
 .card.rq[data-st=open]{border-left-color:#c0532f}.card.rq[data-st=in_progress]{border-left-color:#2a8fa8}.card.rq[data-st=resolved]{border-left-color:#2e7d4f}.card.rq[data-st=closed],.card.rq[data-st=cancelled]{border-left-color:#aab0c6}
 .rq-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rq-title{font-weight:700;color:#1c2b6e;font-size:15px}
+.rq-no{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;font:700 11.5px/1.4 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.02em;color:#1E2A6E;background:#eef1fb;border:1px solid #d9def0;vertical-align:2px;user-select:all}
 .rq-sub{font-size:12.5px;color:#5b6483;margin-top:3px;line-height:1.5}.rq-dot{margin:0 6px;color:#b6bcd2}
 .rq-desc{font-size:13.5px;color:#2b3350;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card.rq.open .rq-desc{display:none}
@@ -3318,7 +3332,7 @@ async function renderRequests(){
   const showHandler = state.profile.role !== 'rider';
   main.innerHTML = `
     <div class="rq-bar">
-      <input type="search" id="req-q" placeholder="Search name, Employee ID, item or text…" autocomplete="off" value="${escapeHtml(RQ.q)}">
+      <input type="search" id="req-q" placeholder="Search request ID (e.g. REQ-0042), name, Employee ID, item…" autocomplete="off" value="${escapeHtml(RQ.q)}">
       <div class="rq-chips" id="req-chips">${chips.map(([v, l]) => `<button type="button" data-st="${v}" class="${RQ.st === v ? 'on' : ''}">${l} <b>${cnt(v)}</b></button>`).join('')}</div>
       <div class="rq-grid">
         <label>Item / category<select id="req-cat"><option value="">All items</option>${[...cats].sort().map(c => `<option ${RQ.c === c ? 'selected' : ''} value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select></label>
@@ -3330,11 +3344,12 @@ async function renderRequests(){
       </div>
       <div class="rq-count" id="req-count"></div>
     </div>
+    ${showHandler ? `<div class="rq-bulk" id="rq-bulk"><label class="all"><input type="checkbox" id="rq-pick-all" data-tick> Select all shown</label><span class="n" id="rq-pick-n">Tick requests to change many at once</span><span class="acts" id="rq-bulk-acts" hidden></span></div>` : ''}
     <div id="req-list">${requests.map(r => `
-    <div class="card rq" data-rid="${r.id}" data-st="${r.status}" data-store="${rqStore(r) ? 1 : ''}" data-cat="${escapeHtml(r.category || '')}" data-h="${r.assigned_poc_id || 'none'}" data-day="${rqDay(r.created_at)}"
-         data-txt="${escapeHtml(((r.rider?.full_name || '') + ' ' + (r.rider?.employee_id || '') + ' ' + (r.poc?.full_name || '') + ' ' + (r.poc?.employee_id || '') + ' ' + (r.category || '') + ' ' + (r.description || '')).toLowerCase())}">
+    <div class="card rq" data-rid="${r.id}" data-st="${r.status}" data-store="${rqStore(r) ? 1 : ''}" data-cat="${escapeHtml(r.category || '')}" data-h="${r.assigned_poc_id || 'none'}" data-day="${rqDay(r.created_at)}" data-no="${r.req_no != null ? r.req_no : ''}"
+         data-txt="${escapeHtml((fhReqNo(r) + ' ' + (r.rider?.full_name || '') + ' ' + (r.rider?.employee_id || '') + ' ' + (r.poc?.full_name || '') + ' ' + (r.poc?.employee_id || '') + ' ' + (r.category || '') + ' ' + (r.description || '')).toLowerCase())}">
       <div class="rq-top">
-        <div class="rq-title">${escapeHtml(r.category)}</div>
+        ${showHandler ? `<input type="checkbox" class="rq-pick" data-pick="${r.id}" data-tick aria-label="Select this request">` : ''}<div class="rq-title" style="flex:1">${escapeHtml(r.category)}${fhReqNo(r) ? `<span class="rq-no" title="Request ID">${fhReqNo(r)}</span>` : ''}</div>
         <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${rqStore(r) ? `<span class="badge rq-store" title="${escapeHtml('Waiting for the store' + (r.store_pending_at ? ' since ' + formatDate(r.store_pending_at) : '') + (r.store_note ? ': ' + r.store_note : ''))}">⏸ Pending from Store</span>` : ''}<span class="badge ${r.status}">${r.status.replace('_',' ')}</span></span>
       </div>
       <div class="rq-sub"><b>${escapeHtml(r.rider?.full_name||'—')}</b>${r.rider?.employee_id?' · '+escapeHtml(r.rider.employee_id):''}<span class="rq-dot">•</span>${formatDateTime(r.created_at)}${showHandler ? `<span class="rq-dot">•</span>Handler: ${escapeHtml(r.poc?.full_name||'Unassigned')}` : ''}</div>
@@ -3369,7 +3384,8 @@ async function renderRequests(){
     let n = 0;
     reqCards.forEach(c => {
       const d = c.dataset;
-      const ok = (!RQ.q || d.txt.includes(RQ.q)) && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
+      const okQ = !RQ.q || (() => { const m = RQ.q.replace(/\s+/g, '').match(/^(req-?|#)?0*(\d+)$/); if (m && m[1]) return d.no === m[2]; return d.txt.includes(RQ.q) || (!!m && d.no === m[2]); })();
+      const ok = okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
       c.style.display = ok ? '' : 'none'; if (ok) n++;
     });
     document.getElementById('req-count').textContent = `Showing ${n} of ${reqCards.length} request${reqCards.length === 1 ? '' : 's'}`;
@@ -3386,6 +3402,7 @@ async function renderRequests(){
     b.textContent = open ? 'Hide ▴' : 'Details ▾';
   });
   reqFilter();
+  if (showHandler) fhRqBulkWire(main, requests);
   main.querySelectorAll('[data-delete-request]').forEach(btn => {
     btn.onclick = async () => {
       if (!confirm('Delete this request? It can be restored from Settings → Trash within 48 hours.')) return;
@@ -3447,6 +3464,90 @@ async function renderRequests(){
   { const dl = document.getElementById('req-store-dl'); if (dl) dl.onclick = () => fhRequestStoreDownload(); }
 }
 
+// v180: tick several requests and change them all at once
+function fhRqCanAct(r){ return r.assigned_poc_id === state.user.id || isAdmin() || (isStaff() && state.myRegionIds.includes(r.region_id)); }
+const FH_RQ_BULK = [
+  { k: 'in_progress', label: 'Mark In Progress', cls: '', ok: r => fhRqCanAct(r) && r.status === 'open' },
+  { k: 'store_on', label: '⏸ Pending from Store', cls: 'rq-store-btn', ok: r => fhRqCanAct(r) && ['open', 'in_progress'].includes(r.status) && !r.store_pending && !r.store_pending_at },
+  { k: 'store_again', label: '↩ Back to Pending from Store', cls: 'outline', ok: r => isSuperAdmin() && ['open', 'in_progress'].includes(r.status) && !r.store_pending && !!r.store_pending_at },
+  { k: 'store_off', label: '📦 Received from Store', cls: 'rq-store-btn', ok: r => fhRqCanAct(r) && ['open', 'in_progress'].includes(r.status) && !!r.store_pending },
+  { k: 'resolved', label: 'Mark Resolved', cls: 'success', ok: r => fhRqCanAct(r) && ['open', 'in_progress'].includes(r.status) },
+  { k: 'cancelled', label: 'Cancel', cls: 'danger', ok: r => fhRqCanAct(r) && ['open', 'in_progress'].includes(r.status) }
+];
+function fhRqBulkWire(main, requests){
+  const picked = new Set(), byId = new Map(requests.map(r => [r.id, r]));
+  const boxes = [...main.querySelectorAll('.rq-pick')], all = document.getElementById('rq-pick-all');
+  const acts = document.getElementById('rq-bulk-acts'), nEl = document.getElementById('rq-pick-n');
+  const shown = () => boxes.filter(b => b.closest('.rq').style.display !== 'none');
+  const paint = () => {
+    boxes.forEach(b => { b.checked = picked.has(b.dataset.pick); b.closest('.rq').classList.toggle('picked', b.checked); });
+    const vis = shown(), nVis = vis.filter(b => picked.has(b.dataset.pick)).length;
+    all.checked = vis.length > 0 && nVis === vis.length; all.indeterminate = nVis > 0 && nVis < vis.length;
+    const sel = [...picked].map(id => byId.get(id)).filter(Boolean);
+    nEl.textContent = sel.length ? `${sel.length} selected` : 'Tick requests to change many at once';
+    const btns = FH_RQ_BULK.map(a => ({ a, n: sel.filter(a.ok).length })).filter(x => x.n);
+    acts.innerHTML = btns.map(({ a, n }) => `<button type="button" class="btn small ${a.cls}" data-bulk="${a.k}">${a.label} (${n})</button>`).join('') + (sel.length ? `<button type="button" class="btn small outline" data-bulk="clear">Clear</button>` : '');
+    acts.hidden = !sel.length;
+    if (sel.length && !btns.length) acts.insertAdjacentHTML('afterbegin', '<span class="hint" style="align-self:center">No change is possible for the ticked requests.</span>');
+  };
+  boxes.forEach(b => b.onchange = () => { b.checked ? picked.add(b.dataset.pick) : picked.delete(b.dataset.pick); paint(); });
+  all.onchange = () => { shown().forEach(b => all.checked ? picked.add(b.dataset.pick) : picked.delete(b.dataset.pick)); paint(); };
+  // filters change what "shown" means — keep the header box honest
+  main.querySelectorAll('#req-q, #req-cat, #req-h, #req-from, #req-to, #req-chips button, #req-clear').forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : (el.tagName === 'BUTTON' ? 'click' : 'change'), () => setTimeout(paint, 0)));
+  acts.onclick = (e) => {
+    const b = e.target.closest('[data-bulk]'); if (!b) return;
+    if (b.dataset.bulk === 'clear') { picked.clear(); paint(); return; }
+    const a = FH_RQ_BULK.find(x => x.k === b.dataset.bulk); const sel = [...picked].map(id => byId.get(id)).filter(Boolean);
+    fhRqBulkModal(a, sel.filter(a.ok), sel.length);
+  };
+  paint();
+}
+function fhRqBulkModal(a, list, total){
+  if (!list.length) return;
+  const isStore = a.k.startsWith('store');
+  const wordLimit = state.systemSettings?.request_remark_word_limit ?? 25;
+  const skipped = total - list.length;
+  openModal(`<h2>${a.label} — ${list.length} request${list.length === 1 ? '' : 's'}</h2>
+    <p class="hint" style="margin-top:0">${list.slice(0, 6).map(r => `${fhReqNo(r) ? fhReqNo(r) + ' · ' : ''}${escapeHtml(r.category || '')} · ${escapeHtml(r.rider?.full_name || '')}`).join('<br>')}${list.length > 6 ? `<br>…and ${list.length - 6} more` : ''}${skipped ? `<br><b>${skipped}</b> other ticked request${skipped === 1 ? ' is' : 's are'} skipped (this change does not apply to ${skipped === 1 ? 'it' : 'them'}).` : ''}</p>
+    <form id="rq-bulk-f"><div class="form-row"><label>${a.k === 'store_on' || a.k === 'store_again' ? 'What is needed from the store? (optional)' : isStore ? 'Remark (optional)' : (a.k === 'cancelled' ? 'Reason for cancelling' : 'Remarks')}</label>
+      <textarea id="rq-bulk-note" ${isStore ? '' : 'required'} rows="2" maxlength="300" placeholder="${isStore ? '' : 'The same remark is added to every request'}"></textarea><span class="field-hint" id="rq-bulk-wc"></span></div>
+      ${a.k === 'resolved' ? '<p class="hint">To issue a tool together with a request, resolve that request on its own.</p>' : ''}
+      <div id="rq-bulk-prog" class="hint"></div>
+      <button class="btn-primary" type="submit">${a.label} (${list.length})</button></form>`);
+  const ta = document.getElementById('rq-bulk-note'), wc = document.getElementById('rq-bulk-wc');
+  if (!isStore) ta.oninput = () => { const n = countWords(ta.value); wc.textContent = `${n} words${wordLimit ? ` / ${wordLimit} max` : ''}`; wc.style.color = (wordLimit && n > wordLimit) ? 'var(--clay)' : ''; };
+  document.getElementById('rq-bulk-f').onsubmit = async (e) => {
+    e.preventDefault();
+    const note = ta.value.trim();
+    if (!isStore && !note) { toast('A remark is required'); return; }
+    if (!isStore && wordLimit && countWords(note) > wordLimit) { toast(`Please keep remarks under ${wordLimit} words`); return; }
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    const prog = document.getElementById('rq-bulk-prog'), now = new Date().toISOString();
+    let payload, msg, newStatus = null;
+    if (a.k === 'store_on' || a.k === 'store_again') { payload = { store_pending: true, store_pending_at: now, store_pending_by: state.user.id, store_note: note || null }; msg = (a.k === 'store_again' ? '↩ Back to Pending from Store (Super Admin correction)' : '⏸ Pending from Store') + (note ? ': ' + note : ''); }
+    else if (a.k === 'store_off') { payload = { store_pending: false }; msg = '📦 Received from Store' + (note ? ': ' + note : ''); }
+    else {
+      newStatus = a.k; payload = { status: a.k }; msg = note;
+      if (a.k === 'in_progress') payload.in_progress_at = now;
+      if (a.k === 'resolved') payload.resolved_at = now;
+      if (['resolved', 'cancelled'].includes(a.k)) payload.store_pending = false;
+    }
+    const ids = list.map(r => r.id); let done = [], fail = '';
+    for (let i = 0; i < ids.length; i += 80) {
+      prog.textContent = `Saving ${Math.min(i + 80, ids.length)} of ${ids.length}…`;
+      const part = ids.slice(i, i + 80);
+      const { data, error } = await sb.from('requests').update(payload).in('id', part).select('id');
+      if (error) { fail = error.message; break; }
+      const got = (data || []).map(x => x.id); done = done.concat(got);
+      if (got.length) await sb.from('request_updates').insert(got.map(id => ({ request_id: id, message: msg || '', created_by: state.user.id, new_status: newStatus })));
+    }
+    closeModal();
+    const blocked = ids.length - done.length;
+    toast(`${done.length} request${done.length === 1 ? '' : 's'} updated.` + (blocked ? ` ${blocked} could not be changed${fail ? ': ' + fail : ' (no permission)'}.` : ''));
+    renderRequests();
+  };
+}
+
 // v129: "Pending from Store" — a mark on an open / in-progress request (its status does not change), with a list to send to the store
 function fhRequestStore(requestId, on){
   const r = (currentRequestsList || []).find(x => x.id === requestId); if (!r) return;
@@ -3459,20 +3560,20 @@ function fhRequestStore(requestId, on){
       e.preventDefault(); const note = document.getElementById('rq-store-note').value.trim();
       const { error } = await sb.from('requests').update({ store_pending: true, store_pending_at: new Date().toISOString(), store_pending_by: state.user.id, store_note: note || null }).eq('id', requestId);
       if (error) { toast('Could not save: ' + runMsg(error)); return; }
-      await sb.from('request_updates').insert({ request_id: requestId, message: '⏸ Pending from Store' + (note ? ': ' + note : ''), created_by: state.user.id });
+      const again = !r.store_pending && !!r.store_pending_at;
+      await sb.from('request_updates').insert({ request_id: requestId, message: (again ? '↩ Back to Pending from Store (Super Admin correction)' : '⏸ Pending from Store') + (note ? ': ' + note : ''), created_by: state.user.id });
       closeModal(); toast('Marked as Pending from Store'); renderRequests();
     };
   } else {
-    openModal(`<h2>📦 Received from Store</h2><p class="hint" style="margin-top:0">${escapeHtml(r.category || '')} for <b>${escapeHtml(r.rider?.full_name || '')}</b>. The "Pending from Store" mark is removed${r.status === 'open' ? ' and the request moves to <b>In progress</b>' : ''}.</p>
+    openModal(`<h2>📦 Received from Store</h2><p class="hint" style="margin-top:0">${escapeHtml(r.category || '')} for <b>${escapeHtml(r.rider?.full_name || '')}</b>. The "Pending from Store" mark is removed. Then use <b>${r.status === 'open' ? 'Mark In Progress / ' : ''}Mark Resolved</b> to continue.</p>
       <form id="rq-store-f"><div class="form-row"><label>Remark (optional)</label><input id="rq-store-note" maxlength="200" placeholder="e.g. Received, will hand over tomorrow"></div><button class="btn-primary" type="submit">Received from Store</button></form>`);
     document.getElementById('rq-store-f').onsubmit = async (e) => {
       e.preventDefault(); const note = document.getElementById('rq-store-note').value.trim();
       const payload = { store_pending: false };
-      if (r.status === 'open') { payload.status = 'in_progress'; payload.in_progress_at = new Date().toISOString(); }
       const { error } = await sb.from('requests').update(payload).eq('id', requestId);
       if (error) { toast('Could not save: ' + runMsg(error)); return; }
       await sb.from('request_updates').insert({ request_id: requestId, message: '📦 Received from Store' + (note ? ': ' + note : ''), created_by: state.user.id, new_status: payload.status || null });
-      closeModal(); toast('Received from store' + (payload.status ? ' — now In progress' : '')); renderRequests();
+      closeModal(); toast('Received from store'); renderRequests();
     };
   }
 }
@@ -3481,12 +3582,12 @@ async function fhRequestStoreDownload(){
   if (!list.length) { toast('No requests are pending from the store.'); return; }
   const reg = (id) => (fhRegAll().find(x => x.id === id) || {}).name || '';
   const days = (iso) => iso ? Math.max(0, Math.floor((Date.now() - new Date(iso)) / 864e5)) : '';
-  const rows = list.map(r => ({ 'Request date': formatDate(r.created_at), 'Rider': r.rider?.full_name || '', 'Employee ID': r.rider?.employee_id || '', 'Region': reg(r.region_id), 'Item': r.category || '', 'Details': r.description || '',
+  const rows = list.map(r => ({ 'Request ID': fhReqNo(r), 'Request date': formatDate(r.created_at), 'Rider': r.rider?.full_name || '', 'Employee ID': r.rider?.employee_id || '', 'Region': reg(r.region_id), 'Item': r.category || '', 'Details': r.description || '',
     'Needed from store': r.store_note || '', 'Pending since': r.store_pending_at ? formatDate(r.store_pending_at) : '', 'Days waiting': days(r.store_pending_at), 'Handler': r.poc?.full_name || '', 'Status': (r.status || '').replace('_', ' ') }));
   try {
     await ensureXLSX();
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.json_to_sheet(rows);
-    ws['!cols'] = [12, 22, 12, 16, 16, 34, 26, 13, 12, 20, 12].map(w => ({ wch: w }));
+    ws['!cols'] = [11, 12, 22, 12, 16, 16, 34, 26, 13, 12, 20, 12].map(w => ({ wch: w }));
     // a second sheet with the totals per item, handy for the store
     const t = {}; list.forEach(r => { const k = r.category || 'Other'; t[k] = (t[k] || 0) + 1; });
     const ws2 = XLSX.utils.json_to_sheet(Object.entries(t).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ Item: k, Requests: n })));
@@ -3651,7 +3752,7 @@ async function changeRequestStatus(requestId, newStatus){
     if (wordLimit && countWords(remark) > wordLimit){ toast(`Please keep remarks under ${wordLimit} words`); return; }
 
     const payload = { status: newStatus };
-    if (reqRow && reqRow.store_pending && newStatus !== 'open') payload.store_pending = false;   // v129
+    if (reqRow && reqRow.store_pending && ['resolved', 'closed', 'cancelled'].includes(newStatus)) payload.store_pending = false;   // v129 / v180: In progress keeps the store mark
     if (newStatus === 'in_progress') payload.in_progress_at = new Date().toISOString();
     if (newStatus === 'resolved') payload.resolved_at = new Date().toISOString();
     if (newStatus === 'closed') payload.closed_at = new Date().toISOString();
@@ -3695,8 +3796,11 @@ function requestActionControls(r){
     html += `<button class="btn small" data-req-id="${r.id}" data-req-status="in_progress">Mark In Progress</button>`;
   }
   if (canAct && ['open','in_progress'].includes(r.status)){
-    html += r.store_pending ? `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="off" title="The store has given the item">📦 Received from Store</button>`
-                            : `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="on" title="Waiting for the store to arrange the item">⏸ Pending from Store</button>`;
+    // v180: once received from the store, "Pending from Store" is not offered again — only the Super Admin can put it back (to fix a mistake)
+    const storeReceived = !r.store_pending && !!r.store_pending_at;
+    if (r.store_pending) html += `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="off" title="The store has given the item">📦 Received from Store</button>`;
+    else if (!storeReceived) html += `<button class="btn small rq-store-btn" data-req-id="${r.id}" data-req-store="on" title="Waiting for the store to arrange the item">⏸ Pending from Store</button>`;
+    else if (isSuperAdmin()) html += `<button class="btn small outline" data-req-id="${r.id}" data-req-store="on" title="Super Admin: put this request back to Pending from Store (to correct a mistake)">↩ Back to Pending from Store</button>`;
     html += `<button class="btn small success" data-req-id="${r.id}" data-req-status="resolved">Mark Resolved</button>`;
   }
   if (isRider && r.status==='resolved'){
