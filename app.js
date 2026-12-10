@@ -3267,15 +3267,27 @@ async function openNewTaskModal(){
 // REQUESTS
 // ---------------------------------------------------------
 let currentRequestsList = [];
-const RQ = { q: '', st: '', c: '', h: '', from: '', to: '' };
+const RQ = { q: '', id: '', st: '', c: '', h: '', from: '', to: '' };
 // v180: every request has its own number (migration_84 adds requests.req_no) — shown as REQ-0042, searchable
-function fhReqNo(r){ return (r && r.req_no != null) ? 'REQ-' + String(r.req_no).padStart(4, '0') : ''; }
+// v183: the ID starts with a short code for the request type — Helmet → HEL-0428, Uniform → UNI-0431, Large Bags → LBA-0433.
+// The number part is unique across ALL requests (migration_84), so no two requests ever share an ID.
+const FH_RQ_STOP = new Set(['and', 'or', 'of', 'the', 'for', 'a', 'an', 'request', 'requests', 'query', 'issue', 'fault', 'new', 'problem']);
+function fhReqCode(cat){
+  const w = String(cat || '').toUpperCase().split(/[^A-Z0-9]+/).filter(x => x && !FH_RQ_STOP.has(x.toLowerCase()));
+  if (!w.length) return 'REQ';
+  if (w.length === 1) return w[0].slice(0, 3).padEnd(3, 'X');
+  if (w.length === 2) return (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X');
+  return w[0][0] + w[1][0] + w[2][0];
+}
+function fhReqNo(r){ return (r && r.req_no != null) ? fhReqCode(r.category) + '-' + String(r.req_no).padStart(4, '0') : ''; }
 function rqEnsureStyle(){
   if (document.getElementById('rq-style')) return;
   const st = document.createElement('style'); st.id = 'rq-style';
   st.textContent = `
 .rq-bar{background:#fff;border:1px solid rgba(30,42,110,.08);border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(30,42,110,.06)}
 .rq-bar input[type=search]{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:14px}
+.rq-qrow{display:flex;gap:8px}.rq-qrow .rq-idq{flex:0 0 190px;width:190px!important;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600}.rq-qrow #req-q{flex:1;min-width:0}
+@media (max-width:560px){.rq-qrow .rq-idq{flex-basis:130px;width:130px!important}}
 .rq-chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;-webkit-overflow-scrolling:touch}
 .rq-chips button{flex:0 0 auto;border:1px solid #dfe3ee;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;color:#46506e;cursor:pointer;white-space:nowrap}
 .rq-chips button b{background:#eef0f9;border-radius:999px;padding:1px 7px;margin-left:4px;font-size:11px;color:#1E2A6E}
@@ -3332,7 +3344,7 @@ async function renderRequests(){
   const showHandler = state.profile.role !== 'rider';
   main.innerHTML = `
     <div class="rq-bar">
-      <input type="search" id="req-q" placeholder="Search request ID (e.g. REQ-0042), name, Employee ID, item…" autocomplete="off" value="${escapeHtml(RQ.q)}">
+      <div class="rq-qrow"><input type="search" id="req-id" class="rq-idq" placeholder="Request ID, e.g. 428" inputmode="search" autocomplete="off" title="Finds only the request with this ID number (HEL-0428, 0428 or 428)" value="${escapeHtml(RQ.id || '')}"><input type="search" id="req-q" placeholder="Search name, Employee ID, item or text…" autocomplete="off" value="${escapeHtml(RQ.q)}"></div>
       <div class="rq-chips" id="req-chips">${chips.map(([v, l]) => `<button type="button" data-st="${v}" class="${RQ.st === v ? 'on' : ''}">${l} <b>${cnt(v)}</b></button>`).join('')}</div>
       <div class="rq-grid">
         <label>Item / category<select id="req-cat"><option value="">All items</option>${[...cats].sort().map(c => `<option ${RQ.c === c ? 'selected' : ''} value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select></label>
@@ -3379,23 +3391,26 @@ async function renderRequests(){
   const reqCards = [...main.querySelectorAll('#req-list > .rq')];
   const reqFilter = () => {
     RQ.q = document.getElementById('req-q').value.trim().toLowerCase();
+    RQ.id = document.getElementById('req-id').value.trim();
+    const idNum = (RQ.id.match(/\d+/) || [''])[0].replace(/^0+(?=\d)/, '');   // HEL-0428 / 0428 / 428 → 428 (ID box only matches the ID, never an Employee ID)
     RQ.c = document.getElementById('req-cat').value; RQ.h = (document.getElementById('req-h') || {}).value || '';
     RQ.from = document.getElementById('req-from').value; RQ.to = document.getElementById('req-to').value;
     let n = 0;
     reqCards.forEach(c => {
       const d = c.dataset;
-      const okQ = !RQ.q || (() => { const m = RQ.q.replace(/\s+/g, '').match(/^(req-?|#)?0*(\d+)$/); if (m && m[1]) return d.no === m[2]; return d.txt.includes(RQ.q) || (!!m && d.no === m[2]); })();
-      const ok = okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
+      const okId = !RQ.id || (idNum !== '' && d.no === idNum);
+      const okQ = !RQ.q || d.txt.includes(RQ.q);   // v183: the main box is plain text search again; IDs have their own box
+      const ok = okId && okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
       c.style.display = ok ? '' : 'none'; if (ok) n++;
     });
     document.getElementById('req-count').textContent = `Showing ${n} of ${reqCards.length} request${reqCards.length === 1 ? '' : 's'}`;
     document.getElementById('req-none').style.display = n ? 'none' : '';
     main.querySelectorAll('#req-chips button').forEach(b => b.classList.toggle('on', b.dataset.st === RQ.st));
   };
-  ['req-q'].forEach(i => document.getElementById(i).oninput = reqFilter);
+  ['req-q', 'req-id'].forEach(i => document.getElementById(i).oninput = reqFilter);
   ['req-cat', 'req-h', 'req-from', 'req-to'].forEach(i => { const e = document.getElementById(i); if (e) e.onchange = reqFilter; });
   main.querySelectorAll('#req-chips button').forEach(b => b.onclick = () => { RQ.st = b.dataset.st; reqFilter(); });
-  document.getElementById('req-clear').onclick = () => { RQ.q = ''; RQ.st = ''; RQ.c = ''; RQ.h = ''; RQ.from = ''; RQ.to = ''; document.getElementById('req-q').value = ''; document.getElementById('req-cat').value = ''; const h = document.getElementById('req-h'); if (h) h.value = ''; document.getElementById('req-from').value = ''; document.getElementById('req-to').value = ''; reqFilter(); };
+  document.getElementById('req-clear').onclick = () => { RQ.id = ''; document.getElementById('req-id').value = ''; RQ.q = ''; RQ.st = ''; RQ.c = ''; RQ.h = ''; RQ.from = ''; RQ.to = ''; document.getElementById('req-q').value = ''; document.getElementById('req-cat').value = ''; const h = document.getElementById('req-h'); if (h) h.value = ''; document.getElementById('req-from').value = ''; document.getElementById('req-to').value = ''; reqFilter(); };
   main.querySelectorAll('[data-rq-open]').forEach(b => b.onclick = () => {
     const card = b.closest('.rq'), more = card.querySelector('.rq-more'), open = more.hasAttribute('hidden');
     if (open) { more.removeAttribute('hidden'); card.classList.add('open'); if (!card.dataset.loaded) { card.dataset.loaded = 1; loadThread(card.dataset.rid); } } else { more.setAttribute('hidden', ''); card.classList.remove('open'); }
@@ -3493,7 +3508,7 @@ function fhRqBulkWire(main, requests){
   boxes.forEach(b => b.onchange = () => { b.checked ? picked.add(b.dataset.pick) : picked.delete(b.dataset.pick); paint(); });
   all.onchange = () => { shown().forEach(b => all.checked ? picked.add(b.dataset.pick) : picked.delete(b.dataset.pick)); paint(); };
   // filters change what "shown" means — keep the header box honest
-  main.querySelectorAll('#req-q, #req-cat, #req-h, #req-from, #req-to, #req-chips button, #req-clear').forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : (el.tagName === 'BUTTON' ? 'click' : 'change'), () => setTimeout(paint, 0)));
+  main.querySelectorAll('#req-q, #req-id, #req-cat, #req-h, #req-from, #req-to, #req-chips button, #req-clear').forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : (el.tagName === 'BUTTON' ? 'click' : 'change'), () => setTimeout(paint, 0)));
   acts.onclick = (e) => {
     const b = e.target.closest('[data-bulk]'); if (!b) return;
     if (b.dataset.bulk === 'clear') { picked.clear(); paint(); return; }
@@ -3718,26 +3733,45 @@ async function changeRequestStatus(requestId, newStatus){
   const reqRow = (typeof currentRequestsList !== 'undefined' && currentRequestsList.find(x => x.id === requestId)) || null;
   let toolTypesForReq = [];
   if (newStatus === 'resolved' && isStaff()) { try { const tt = await sb.from('tool_types').select('id,name').eq('active', true).order('name'); toolTypesForReq = tt.data || []; } catch (_) {} }
+  // v182: the tool list shows straight away; it starts blank, or on the tool that matches the request (Helmet request → Helmet)
+  const fhTok = (x) => String(x || '').toLowerCase().replace(/&/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 1).map(w => w.length > 3 ? w.replace(/(es|s)$/, '') : w);
+  const fhToolMatch = (() => {
+    if (!reqRow) return null;
+    const cat = fhTok(reqRow.category), catJ = cat.join('');
+    if (!cat.length) return null;
+    let best = null, bestScore = 0, tie = false;
+    toolTypesForReq.forEach(t => {
+      const tt = fhTok(t.name), tJ = tt.join(''); if (!tt.length) return;
+      let sc = 0;
+      if (tJ === catJ) sc = 100;                                                   // Helmet = Helmet, Rain Coat = Raincoat
+      else if (tt.every(w => cat.includes(w)) || cat.every(w => tt.includes(w))) sc = 60 + tt.length;   // Cooler Box ⊂ Sample Box / Cooler
+      else if (tJ.length >= 5 && (catJ.includes(tJ) || tJ.includes(catJ))) sc = 40;
+      if (sc > bestScore) { bestScore = sc; best = t; tie = false; } else if (sc && sc === bestScore) tie = true;
+    });
+    return tie ? null : best;   // two equally good matches (e.g. "Bags" → Large Bag / Small Bag): leave it blank
+  })();
   const toolBox = (newStatus === 'resolved' && toolTypesForReq.length && reqRow && reqRow.rider_id) ? `
-      <div class="form-row" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#f8f9fd">
-        <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="rs-tool-on" ${/tool/i.test(reqRow.category || '') ? 'checked' : ''}> A tool is being issued with this request</label>
-        <div id="rs-tool-box" style="margin-top:8px;display:${/tool/i.test(reqRow.category || '') ? 'block' : 'none'}">
-          <div class="two-col"><div class="form-row"><label>Tool</label><select id="rs-tool">${toolTypesForReq.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('')}</select></div>
-          <div class="form-row"><label>Serial no. (optional)</label><input id="rs-serial" type="text"></div></div>
-          <div class="form-row"><label>Issued on</label><input id="rs-tdate" type="date" value="${new Date().toLocaleDateString('sv-SE')}"></div>
+      <div class="form-row" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#f8f9fd">
+        <label style="font-weight:700">Tool issued with this request</label>
+        <select id="rs-tool"><option value="">— No tool issued —</option>${toolTypesForReq.map(t => `<option value="${t.id}" ${fhToolMatch && fhToolMatch.id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}</select>
+        <div id="rs-tool-box" style="margin-top:8px;display:${fhToolMatch ? 'block' : 'none'}">
+          <div class="two-col"><div class="form-row"><label>Serial no. (optional)</label><input id="rs-serial" type="text"></div>
+          <div class="form-row"><label>Issued on</label><input id="rs-tdate" type="date" value="${new Date().toLocaleDateString('sv-SE')}"></div></div>
           <p class="hint" style="margin:0">It is added to Tool Issuance now, and shows as <b>Acknowledged</b> there once the rider presses Accept &amp; Close.</p>
-        </div></div>` : '';
+        </div>
+        ${fhToolMatch ? `<p class="hint" style="margin:6px 0 0">Picked <b>${escapeHtml(fhToolMatch.name)}</b> because this is a ${escapeHtml(reqRow.category || '')} request. Choose “No tool issued” if nothing was given.</p>` : ''}
+      </div>` : '';
   openModal(`
     <h2>${newStatus === 'cancelled' ? 'Cancel this request' : 'Mark as ' + newStatus.replace('_',' ')}</h2>
     <form id="req-status-form">
-      <div class="form-row"><label>${newStatus === 'cancelled' ? 'Reason for cancelling' : 'Remarks'}</label><textarea id="rs-remark" required placeholder="${newStatus === 'cancelled' ? 'e.g. Not eligible for this tool yet — next due on …' : 'Short remark for this status change'}"></textarea>
+      ${toolBox}
+      <div class="form-row"><label>${newStatus === 'cancelled' ? 'Reason for cancelling' : 'Remarks'}${toolBox ? ' <small style="font-weight:400;opacity:.7">(optional when a tool is issued)</small>' : ''}</label><textarea id="rs-remark" ${toolBox ? '' : 'required'} placeholder="${newStatus === 'cancelled' ? 'e.g. Not eligible for this tool yet — next due on …' : 'Short remark for this status change'}"></textarea>
         <span class="field-hint" id="rs-word-count">0 words${wordLimit?` / ${wordLimit} max`:''}</span>
       </div>
-      ${toolBox}
       <button class="btn-primary" type="submit">${newStatus === 'cancelled' ? 'Cancel request' : 'Save'}</button>
     </form>
   `);
-  { const on = document.getElementById('rs-tool-on'); if (on) on.onchange = () => { document.getElementById('rs-tool-box').style.display = on.checked ? 'block' : 'none'; }; }
+  { const ts = document.getElementById('rs-tool'); if (ts) ts.onchange = () => { document.getElementById('rs-tool-box').style.display = ts.value ? 'block' : 'none'; }; }
   const remarkEl = document.getElementById('rs-remark');
   const counterEl = document.getElementById('rs-word-count');
   remarkEl.oninput = () => {
@@ -3747,7 +3781,10 @@ async function changeRequestStatus(requestId, newStatus){
   };
   document.getElementById('req-status-form').onsubmit = async (e) => {
     e.preventDefault();
-    const remark = remarkEl.value.trim();
+    const toolSel = document.getElementById('rs-tool');
+    const toolOn = !!(toolSel && toolSel.value);
+    let remark = remarkEl.value.trim();
+    if (!remark && toolOn) remark = 'Resolved — ' + toolSel.options[toolSel.selectedIndex].text + ' issued';
     if (!remark){ toast('A remark is required'); return; }
     if (wordLimit && countWords(remark) > wordLimit){ toast(`Please keep remarks under ${wordLimit} words`); return; }
 
@@ -3757,7 +3794,6 @@ async function changeRequestStatus(requestId, newStatus){
     if (newStatus === 'resolved') payload.resolved_at = new Date().toISOString();
     if (newStatus === 'closed') payload.closed_at = new Date().toISOString();
 
-    const toolOn = document.getElementById('rs-tool-on') && document.getElementById('rs-tool-on').checked;
     const { error } = await sb.from('requests').update(payload).eq('id', requestId);
     if (error){ toast('Could not update: ' + error.message + (newStatus === 'cancelled' ? ' — please run migration_44.sql in Supabase.' : '')); return; }
     let toolMsg = '';
