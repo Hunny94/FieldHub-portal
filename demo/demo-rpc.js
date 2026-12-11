@@ -211,7 +211,12 @@
     fuel_import_rows: (a) => { if (a.p_replace && (a.p_months || []).length) R.fuel_delete_months({ p_months: a.p_months }); D.ins('fuel_records', (a.p_rows || []).map((r) => Object.assign({}, r))); return (a.p_rows || []).length; },
     // ---------------- 2-step code for fuel pages: switched off in the demo
     fh_totp_status: () => ({ required: false, has: false, unlocked: true }),
-    fh_totp_remove: () => null, fh_fuel_2fa_set: () => null, fh_2fa_list: () => [], fh_2fa_reset: () => null,
+    fh_totp_remove: () => null, fh_fuel_2fa_set: () => null, fh_2fa_list: () => [], fh_2fa_reset: (a) => { T('fh_2fa_demo').filter((x) => x.user_id === a.p_user).forEach((x) => D.upd('fh_2fa_demo', [x], { has: false, given: false })); return 1; },
+    // v187: authenticator per person (demo: no real codes; any 6 digits confirm)
+    fh_2fa_users: () => T('profiles').filter((p) => p.status === 'active').map((p) => { const x = T('fh_2fa_demo').find((y) => y.user_id === p.id) || {}; return { user_id: p.id, full_name: p.full_name, employee_id: p.employee_id, role: p.role, has: !!x.has || p.role === 'super_admin', given: !!x.given, login_required: p.role === 'super_admin' ? true : !!x.login_required, since: null }; }).sort((a, b) => String(a.full_name).localeCompare(b.full_name)),
+    fh_2fa_user_set: (a) => { const x = T('fh_2fa_demo').find((y) => y.user_id === a.p_user); if (x) D.upd('fh_2fa_demo', [x], { login_required: !!a.p_login_required }); else D.ins('fh_2fa_demo', { id: a.p_user, user_id: a.p_user, login_required: !!a.p_login_required }); return !!a.p_login_required; },
+    fh_2fa_admin_issue: (a) => { const al = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let k = ''; for (let i = 0; i < 32; i++) k += al[Math.floor(Math.random() * 32)]; const x = T('fh_2fa_demo').find((y) => y.user_id === a.p_user); if (x) D.upd('fh_2fa_demo', [x], { has: false, given: true }); else D.ins('fh_2fa_demo', { id: a.p_user, user_id: a.p_user, given: true }); const p = T('profiles').find((y) => y.id === a.p_user) || {}; return { secret: k, uri: 'otpauth://totp/FieldHub:' + String(p.employee_id || 'user').replace(/[^A-Za-z0-9._-]/g, '') + '?secret=' + k + '&issuer=FieldHub&algorithm=SHA1&digits=6&period=30' }; },
+    fh_2fa_admin_confirm: (a) => { if (!/^\d{6}$/.test(String(a.p_code || ''))) return false; const x = T('fh_2fa_demo').find((y) => y.user_id === a.p_user); if (x) D.upd('fh_2fa_demo', [x], { has: true, given: false }); return true; },
     // ---------------- Fuel Reimbursement
     // v132: closing a region (same rules as migration_80, on the demo's sample data)
     fh_can_close_region: (a, c) => isSuper(c),
