@@ -31,8 +31,9 @@
   const KIND = { rider: 'Roster rider', outside: 'Staff not on roster', courier: 'Courier', pool: 'Kept by office' };
   const FAULTS = ['Battery not charging / low backup', 'Motor problem', 'Brakes', 'Tyre / puncture', 'Lights / indicators', 'Display / meter', 'Accident damage', 'Charger problem', 'Other'];
   const EXP = ['Purchase', 'Repair', 'Registration', 'Insurance', 'Accessories', 'Battery', 'Other'];
-  const LOGO = { jbr: 'eb-jbr.png', zyp: 'eb-zyp.png' };
-  const PAGES = ['eb_dash', 'eb_bikes', 'eb_faults', 'eb_bills', 'eb_savings'];
+  // v187: the two logos are inside this file (no separate picture files to upload)
+  const LOGO = { jbr: 'data:image/png;base64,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', zyp: 'data:image/png;base64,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PtjS0pJfrSsWbrjhhu9+97v+1T/3uc/94Ac/6H2zH//4x7feemv++2VlZbW1tYZh/OpXvyo4fvbs2VCfuu222x599NEnn3xy2rRpfoj72GOPlZWVVVRUPPfccxdffHH+uVddddWaNWsMw6itrf3Nb37jUxvszKhRo/785z9DwsfH9ddf/8wzz4AyXnzxRbiRj/r6+vLyck3TVq9erShyVj3xxBO9n2716tVXX311/vv5+ahBYmhxAMZY0zTGWCQSsSxLURRd11MepkyZAtUVxhildNOmTZZlxWKxO+64A5KasLp2eTAMIxKJfPrTn/ZnAGNs1qxZELhalrV58+bGxsZVq1Z961vf2rNnD1yhu7v7M5/5THNz85YtW2AYoJ7GxsYbb7zxiiuu2LRpU77tJkRedu7cuRs2bGhqavJPIYSsW7du3rx506ZNmzJlyl/+8pft27fDp1CxAUtiWRbcIpvNVlVV3XDDDVlv97aiSAO7Z8+eVatWLVy4cPLkydu2bdu9e3c8HocDhoShKQDSvzBQzrnrulBmYozFYrGZM2fqus4Y0zRt+/btkUikq6sLaAiTF9ZkSP6Ew+Grr77acRw4IJPJTJo0affu3Qgh13VHjRp14MCBRYsWPfLII7fffvvevXuhdh8Oh0+ePAlFNJAOIURRlJMnT0ajUai/+wssvIhGo62trYqi+JkJOOXAgQPnnXdedXV1U1OTqqqu68ZisZUrV7quW11dfd999zU1NYHiOeeRSOSyyy6D7JNpmo7j7Nmz55VXXmlubp4zZ868efO++tWvHjt27Ec/+lESfotm0FX+oSnAR0HUaprm2rVrH3jggXzlV1RUVFZWKori88KXmmmahw4duvvuu/OPnzVr1ic/+Ul4BxSzc+fORYsW/fSnP124cGF7e7umaYcOHfrEJz4B6gTAxRsaGv76178ahgGlNHh+OOydd96ZM2fO73//+4JTLr/88ueff54QMm/evHXr1iGEjh8/vnTpUtu2Fy5cOG7cOKj2yG+T1rSWlpZly5b1pvbJkydXr14NyfAvfvGLDz300O23304IGbwCzrKdRlVVKGMBMMZjx46tq6u74IILxowZU19fH41GOzs7X3zxxUcffXT69OlQPY9Go5///OenT5/uOE40Gg2FQlARU1WVUlpTUwN+lK7rhmEIIQzD2LVr1/e+972HH354ypQphmG89tprqVRq6dKlsVgMCF5fX798+fKjR4/u3LkzEolEo9FYLDZ69Gj4W1lZuXbtWkVR7rzzzlgsBkOtr69fuXLlvn37Dh48+Le//S0UCkF9mDF27Ngxx3EikQiYslAoBHSurq4eO3bsGA/19fWQtb3qqqsmTZoE+VpKqW3b8JhDwpBnAOj26NGj8AI8s5aWlrKysnvvvRccR8MwXnrppdWrVz/11FPHjx+fP3++qqqQ2nzvvfe2bt2KMd6+fTv4svCEnPPjx4/v3bsXIfT222+Di53NZhVF2bFjx5IlSxYvXpxKpTjnixYtWrBgwd133w2VFkVRmpubV61ahRDq6OhIJpMPPPAAWEjDMF599dVf/OIXixcv/trXvgancM4VRWlqanriiScwxtls9hvf+MbXv/71u+66K5ORP6VBKY3H442NjZTSN954AyGUTCbb2tqWL18Oo1VV9cCBA/fcc091dfUtt9ySSCSACqlUasmSJUOyP0WHH6oYhlFWVpY/YwZ/7/7inbCHwV8HIRSJRIDUfSIcDucPcpAwDKOiomJYgrIhoCAn0WeKAuD3KAD8Mm/vULNg8cwfTX8X8Rf2gVULi79/x4L4vODTPgfZZ2A8wKjORQwmuB9xnN0gz+6sAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAE+Cvh/lJwixOULzjgAAAAASUVORK5CYII=' };
+  const PAGES = ['eb_dash', 'eb_bikes', 'eb_faults', 'eb_bills', 'eb_savings'];   // charging stations (eb_stations) have their own permission
   const chip = (map, k) => { const [t, c] = map[k] || [k || '—', 'x']; return `<span class="eb-chip ${c}">${esc(t)}</span>`; };
   const SETUP = '<div class="empty-state"><p>The E-Bike Project is not set up yet.</p><p class="hint">Ask the Super Admin to run <b>migration_85.sql</b> in Supabase (SQL Editor), then reopen this page.</p></div>';
   const missing = (e) => e && /relation|does not exist|schema cache|ebike|fh_eb_/i.test(e.message || '') && !/duplicate|unique/i.test(e.message || '');
@@ -50,11 +51,27 @@
   };
   const regAll = () => (typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || [];
   const regName = (id) => (regAll().find((r) => r.id === id) || {}).name || '';
+  // v187: e-bike regions (the project's own regions, e.g. "Lahore" = Lahore Center + North + South + DHA). Needs migration_86.
+  const EBR = { list: [], ok: false };
+  const ebrById = (id) => EBR.list.find((r) => r.id === id) || null;
+  const usesOk = (r, use) => !use || r.use_for === 'all' || r.use_for === use;
+  const ebrFor = (use) => EBR.list.filter((r) => r.active !== false && usesOk(r, use)).sort((a, b) => (a.sort || 100) - (b.sort || 100) || a.name.localeCompare(b.name));
+  // the e-bike region that holds a Home Sampling region (exact "used for" first)
+  const hsToEb = (hsId, use) => { if (!hsId) return null; const c = EBR.list.filter((r) => r.active !== false && (r.hs_region_ids || []).includes(hsId)); return c.find((r) => r.use_for === use) || c.find((r) => usesOk(r, use)) || c[0] || null; };
+  const ebOf = (b) => (b && b.eb_region_id) || ((hsToEb(b && b.region_id, b && b.use_for) || {}).id) || null;
+  const ebName = (id) => (ebrById(id) || {}).name || '';
+  const placeName = (b) => ebName(ebOf(b)) || regName(b.region_id) || '';
+  // cities of an e-bike region: its own list + the sub-regions of its Home Sampling regions
+  const ebCities = (id) => { const r = ebrById(id); if (!r) return []; const subs = (E.subs || []).filter((x) => (r.hs_region_ids || []).includes(x.region_id)).map((x) => x.name); return [...new Set([...(r.cities || []), ...subs].filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
+  async function loadEbr() {
+    try { const r = await sb.from('ebike_regions').select('*').order('sort').order('name'); EBR.ok = !r.error; EBR.list = r.error ? [] : (r.data || []); } catch (_e) { EBR.ok = false; EBR.list = []; }
+    if (!E.subs) { try { const r = await sb.from('sub_regions').select('id, name, region_id'); E.subs = r.data || []; } catch (_e) { E.subs = []; } }
+  }
   const E = { d: null, t: 0, acc: null, mine: [], roster: null, people: null, f: { q: '', st: '', co: '', use: '', reg: '', city: '' }, shown: 200, ftab: 'open', btab: 'entry', bym: ymAdd(thisYm(), -1), rep: { from: ymAdd(thisYm(), -6), to: ymAdd(thisYm(), -1), by: 'month' }, sav: { from: ymAdd(thisYm(), -6), to: ymAdd(thisYm(), -1), by: 'month' } };
 
   // ---------------------------------------------------------------- who may do what (same rules as the database)
   function inScope(a, b) {
-    return (!(a.region_ids || []).length || a.region_ids.includes(b.region_id))
+    return (!(a.region_ids || []).length || a.region_ids.includes(b.region_id) || a.region_ids.includes(ebOf(b)))
       && (!(a.cities || []).length || a.cities.map(lc).includes(lc(b.city)))
       && (!(a.uses || []).length || a.uses.includes(b.use_for));
   }
@@ -67,9 +84,12 @@
   function canRead(b) {
     if (full() || role() === 'admin' || canWrite(b)) return true;
     if (E.acc && inScope(E.acc, b)) return true;
-    if (['team_lead', 'regional_poc', 'coordinator'].includes(role())) return (state.myRegionIds || []).includes(b.region_id);
+    if (['team_lead', 'regional_poc', 'coordinator'].includes(role())) { const mine = state.myRegionIds || []; if (mine.includes(b.region_id)) return true; const er = ebrById(b.eb_region_id); return !!(er && (er.hs_region_ids || []).some((x) => mine.includes(x))); }
     return false;
   }
+  // charging stations: Super Admin + Inventory Coordinator manage; Admin reads; others by permission (Settings → Access Control)
+  const stView = () => full() || role() === 'admin' || hasPermission('eb_stations_view') || hasPermission('eb_stations_edit');
+  const stEdit = () => full() || hasPermission('eb_stations_edit');
   const canAdd = () => full() || role() === 'courier_supervisor' || !!(E.acc && E.acc.can_manage);
   const anyWrite = () => canAdd();
   const useChoices = () => (full() || (E.acc && E.acc.can_manage && !(E.acc.uses || []).length) ? Object.keys(USE) : role() === 'courier_supervisor' && !(E.acc && E.acc.can_manage) ? ['courier'] : [...new Set([...(E.acc && E.acc.can_manage ? E.acc.uses : []), ...(role() === 'courier_supervisor' ? ['courier'] : [])])]);
@@ -78,6 +98,7 @@
     const r = role(); const v = [];
     if (full() || ['admin', 'courier_supervisor', 'team_lead', 'regional_poc', 'coordinator'].includes(r)) v.push(...PAGES);
     else if (E.acc) v.push(...((E.acc.pages || []).length ? PAGES.filter((p) => E.acc.pages.includes(p)) : PAGES));
+    if (stView()) v.push('eb_stations');
     if (full()) v.push('eb_access');
     if (E.mine.length) v.push('eb_my');
     return v;
@@ -139,7 +160,8 @@
     .eb-t input{height:30px;border:1px solid #dfe3ee;border-radius:7px;padding:0 7px;font:inherit;font-size:13px;width:100px;background:#fff} .eb-t input.w{width:120px} .eb-t input.chg{border-color:#4a5bc2;background:#f3f5ff}
     .eb-chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
     .eb-chip.g{background:#e0f3e6;color:#1f6b3a} .eb-chip.a{background:#fdf0d5;color:#9a6a0a} .eb-chip.r{background:#fde7e1;color:#b0391b} .eb-chip.n{background:#e8eefc;color:#2c4aa8} .eb-chip.x{background:#eef0f6;color:#6a7397}
-    .eb-sub{font-size:11.5px;color:#7a819c} .eb-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+    .eb-sub{font-size:11.5px;color:#7a819c} .eb-rt tr.eb-tot td{background:#eef1fb;font-weight:700} .eb-rt tr.eb-rc td{background:#fafbff;font-size:12.5px} .eb-tg{display:inline-block;width:12px;color:#4a5bc2}
+    html.fh-dark .eb-rt tr.eb-tot td{background:#1d2558} html.fh-dark .eb-rt tr.eb-rc td{background:#141a42} .eb-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
     .eb-tabs{display:inline-flex;flex-wrap:wrap;background:#f0f2f8;border-radius:12px;padding:3px;gap:2px;margin-bottom:12px}
     .eb-tabs button{all:unset;cursor:pointer;padding:8px 15px;border-radius:9px;font-size:13px;font-weight:600;color:#4a537a}
     .eb-tabs button.on{background:#1E2A6E;color:#fff;box-shadow:0 4px 10px -4px rgba(30,42,110,.6)} .eb-tabs b{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:rgba(0,0,0,.08);font-size:11px;text-align:center}
@@ -178,6 +200,7 @@
   async function load(force) {
     if (E.d && !force && Date.now() - E.t < 60000) return E.d;
     const all = (t) => fvFetchAll(() => sb.from(t).select('*').order('created_at').order('id'));
+    await loadEbr();
     const [co, bikesAll, issues, faults, bills, exps, set] = await Promise.all([
       sb.from('ebike_companies').select('*').order('code'), all('ebikes'), all('ebike_issues'), all('ebike_faults'), all('ebike_bills'), all('ebike_expenses'), sb.from('ebike_settings').select('*')
     ]);
@@ -232,18 +255,19 @@
     f = f || E.f;
     if (f.co && b.company_id !== f.co) return false;
     if (f.use && b.use_for !== f.use) return false;
-    if (f.reg && b.region_id !== f.reg) return false;
+    if (f.reg && b.region_id !== f.reg && ebOf(b) !== f.reg) return false;
     if (f.city && lc(b.city) !== lc(f.city)) return false;
     if (f.st && b.status !== f.st) return false;
     if (f.q) {
       const i = E.d.openIssue.get(b.id); const t = lc(f.q);
-      if (![b.reg_no, b.engine_no, b.chassis_no, b.battery_no, b.model, coOf(b).name, i && i.holder1_name, i && i.holder2_name, i && i.holder1_emp, i && i.holder2_emp, b.city, regName(b.region_id)].some((x) => lc(x).includes(t))) return false;
+      if (![b.reg_no, b.engine_no, b.chassis_no, b.battery_no, b.model, coOf(b).name, i && i.holder1_name, i && i.holder2_name, i && i.holder1_emp, i && i.holder2_emp, b.city, regName(b.region_id), placeName(b)].some((x) => lc(x).includes(t))) return false;
     }
     return true;
   }
   function filterBar(d, opt) {
     opt = opt || {};
-    const regs = [...new Set(d.bikes.map((b) => b.region_id).filter(Boolean).concat((E.roster || []).map((r) => r.region_id)))].map((id) => [id, regName(id)]).filter((x) => x[1]).sort((a, b) => a[1].localeCompare(b[1]));
+    const regs = EBR.list.length ? ebrFor(E.f.use || null).map((r) => [r.id, r.name + (r.use_for !== 'all' && !E.f.use ? ' · ' + (USE[r.use_for] || [''])[0] : '')])
+      : [...new Set(d.bikes.map((b) => b.region_id).filter(Boolean).concat((E.roster || []).map((r) => r.region_id)))].map((id) => [id, regName(id)]).filter((x) => x[1]).sort((a, b) => a[1].localeCompare(b[1]));
     const cs = cities(d);
     return `<div class="eb-bar">
       ${opt.search ? `<input type="search" id="eb-q" placeholder="Search reg no, engine, chassis, holder, employee ID…" value="${esc(E.f.q)}">` : ''}
@@ -282,6 +306,7 @@
       else if (view === 'eb_bills') pageBills();
       else if (view === 'eb_savings') await pageSavings();
       else if (view === 'eb_access') { await loadRoster(); await pageAccess(); }
+      else if (view === 'eb_stations') await pageStations();
     } catch (e) {
       console.error(e);
       main.innerHTML = missing(e) ? SETUP : `<div class="empty-state">${esc(err(e))}</div>`;
@@ -307,7 +332,13 @@
   // Rs per KM for a bike's use in a month (Fuel Trends of that month, or the nearest earlier month; or the typed rate)
   function rateFor(rates, use, ym) {
     const cfg = (E.d.set.fuel_rate || {});
-    if (cfg.mode === 'manual') { const v = +cfg[use] || +cfg.home_sampling || 0; return { rate: v, src: 'Typed rate' }; }
+    if (cfg.mode === 'manual') {
+      const mo = cfg.months || {}; const u = use || 'home_sampling';
+      const ms = Object.keys(mo).filter((m) => mo[m] && mo[m][u] != null && mo[m][u] !== '').sort();
+      const m = ms.filter((x) => x <= ym).pop();
+      if (m) return { rate: +mo[m][u], src: m === ym ? 'Typed rate · ' + ymLabel(m) : 'Typed rate of ' + ymLabel(m) };
+      const v = +cfg[u] || +cfg.home_sampling || 0; return { rate: v, src: 'Typed default rate' };
+    }
     const pickFrom = (o) => {
       const ms = Object.keys(o).filter((m) => o[m].km > 0).sort();
       if (!ms.length) return null;
@@ -315,6 +346,48 @@
       return { rate: o[m].amount / o[m].km, src: 'Fuel Trends ' + ymLabel(m) };
     };
     return pickFrom(rates[use === 'courier' ? 'courier' : 'home_sampling']) || pickFrom(rates.all) || { rate: 0, src: 'No fuel data' };
+  }
+  // v187: issuance by e-bike region — Home Sampling (riders) and Courier tables; a region row opens its Home Sampling regions
+  function regionTables(bikes, roster, withBike, showRiders, f) {
+    const d = E.d;
+    const keyOfHs = (hsId) => { const er = hsToEb(hsId, 'home_sampling'); return er ? er.id : 'hs:' + (hsId || '-'); };
+    const nameOf = (k) => (String(k).indexOf('hs:') === 0 ? (regName(k.slice(3)) || '(no region)') + ' *' : ebName(k) || '(no region)');
+    const bikeKey = (b) => ebOf(b) || 'hs:' + (b.region_id || '-');
+    const out = [];
+    const tableWrap = (title, sub, head, body, note) => `<div class="eb-card" style="margin-bottom:14px"><h3>${title}</h3>${sub ? `<p class="eb-sub" style="margin:-4px 0 8px">${sub}</p>` : ''}<div class="eb-tw free"><table class="eb-t eb-rt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${note ? `<p class="eb-sub" style="margin:8px 0 0">${note}</p>` : ''}</div>`;
+    if (f.use !== 'courier' && f.use !== 'other') {
+      const hsB = bikes.filter((b) => b.use_for === 'home_sampling');
+      const keys = new Set([...(showRiders ? roster.map((r) => keyOfHs(r.region_id)) : []), ...hsB.map(bikeKey), ...EBR.list.filter((r) => r.active !== false && usesOk(r, 'home_sampling') && (!f.reg || r.id === f.reg)).map((r) => r.id)]);
+      const rows = [...keys].map((k) => {
+        const rr = roster.filter((r) => keyOfHs(r.region_id) === k); const rb = hsB.filter((b) => bikeKey(b) === k);
+        const ri = rb.map((b) => d.openIssue.get(b.id)).filter(Boolean);
+        const cov = rr.filter((r) => withBike.has(r.id)).length, other = ri.filter((i) => i.kind === 'outside').reduce((a, i) => a + holderCount(i), 0);
+        const subs = [...new Set([...rr.map((r) => r.region_id), ...rb.map((b) => b.region_id)].filter(Boolean))].map((h) => { const sr = rr.filter((r) => r.region_id === h); const sc = sr.filter((r) => withBike.has(r.id)).length; return { n: regName(h) || '—', riders: sr.length, cov: sc, iss: rb.filter((b) => b.region_id === h && b.status === 'issued').length }; }).sort((a, b) => b.riders - a.riders);
+        return { k, n: nameOf(k), riders: rr.length, cov, other, people: cov + other, iss: rb.filter((b) => b.status === 'issued').length, stock: rb.filter((b) => b.status === 'in_stock').length, rep: rb.filter((b) => b.status === 'in_repair').length, subs };
+      }).filter((r) => r.riders || r.iss || r.stock || r.rep || ebrById(r.k)).sort((a, b) => b.riders - a.riders || b.iss - a.iss || a.n.localeCompare(b.n));
+      const T = rows.reduce((a, r) => ({ riders: a.riders + r.riders, cov: a.cov + r.cov, other: a.other + r.other, people: a.people + r.people, iss: a.iss + r.iss, stock: a.stock + r.stock, rep: a.rep + r.rep }), { riders: 0, cov: 0, other: 0, people: 0, iss: 0, stock: 0, rep: 0 });
+      const head = '<th>Region</th><th class="n">Riders on roster</th><th class="n">Riders with e-bike</th><th class="n">% issued</th><th class="n">Riders pending</th><th class="n">Other staff with e-bike</th><th class="n">People with e-bike</th><th class="n">Bikes issued</th><th class="n">In hand</th><th class="n">In repair</th>';
+      const line = (r, sub) => `<td class="n">${n0(r.riders)}</td><td class="n">${n0(r.cov)}</td><td class="n"><b class="${pct(r.cov, r.riders) >= 90 ? 'eb-good' : pct(r.cov, r.riders) >= 60 ? 'eb-warn' : r.riders ? 'eb-bad' : ''}">${r.riders ? pct(r.cov, r.riders) + '%' : '—'}</b></td><td class="n">${n0(r.riders - r.cov)}</td>${sub ? '<td></td><td></td>' : `<td class="n">${n0(r.other)}</td><td class="n">${n0(r.people)}</td>`}<td class="n">${n0(r.iss)}</td>${sub ? '<td></td><td></td>' : `<td class="n">${n0(r.stock)}</td><td class="n">${n0(r.rep)}</td>`}`;
+      const body = rows.map((r) => `<tr class="eb-rp" data-k="${esc(r.k)}" style="cursor:${r.subs.length > 1 ? 'pointer' : 'default'}"><td><b>${r.subs.length > 1 ? '<span class="eb-tg">▸</span> ' : ''}${esc(r.n)}</b>${r.subs.length > 1 ? `<div class="eb-sub">${esc(r.subs.map((x) => x.n).join(', '))}</div>` : ''}</td>${line(r)}</tr>`
+        + (r.subs.length > 1 ? r.subs.map((x) => `<tr class="eb-rc" data-p="${esc(r.k)}" hidden><td style="padding-left:28px">${esc(x.n)}</td>${line(x, true)}</tr>`).join('') : '')).join('')
+        + `<tr class="eb-tot"><td><b>Total</b></td>${line(T)}</tr>`;
+      out.push(tableWrap('Home Sampling — issuance by region', 'Riders on the roster against e-bikes issued. Click a region to see its Home Sampling regions.', head, rows.length ? body : '<tr><td colspan="10" class="hint">No data yet.</td></tr>',
+        rows.some((r) => String(r.k).indexOf('hs:') === 0) ? '* Home Sampling region not yet placed in an e-bike region — add it in E-Bike Access & Settings → E-bike regions (e.g. put Lahore Center, North, South and DHA under “Lahore”).' : ''));
+    }
+    if (f.use !== 'home_sampling' && f.use !== 'other') {
+      const cB = bikes.filter((b) => b.use_for === 'courier');
+      const keys = new Set([...cB.map(bikeKey), ...EBR.list.filter((r) => r.active !== false && usesOk(r, 'courier') && r.use_for !== 'all' && (!f.reg || r.id === f.reg)).map((r) => r.id)]);
+      const rows = [...keys].map((k) => {
+        const rb = cB.filter((b) => bikeKey(b) === k); const ri = rb.map((b) => d.openIssue.get(b.id)).filter(Boolean);
+        const people = ri.filter((i) => i.kind === 'courier').reduce((a, i) => a + holderCount(i), 0), tot = +((ebrById(k) || {}).couriers_total) || 0;
+        return { k, n: nameOf(k), tot, people, one: ri.filter((i) => i.kind === 'courier' && holderCount(i) === 1).length, two: ri.filter((i) => i.kind === 'courier' && holderCount(i) === 2).length, iss: rb.filter((b) => b.status === 'issued').length, stock: rb.filter((b) => b.status === 'in_stock').length, rep: rb.filter((b) => b.status === 'in_repair').length };
+      }).sort((a, b) => b.iss - a.iss || a.n.localeCompare(b.n));
+      const T = rows.reduce((a, r) => ({ tot: a.tot + r.tot, people: a.people + r.people, one: a.one + r.one, two: a.two + r.two, iss: a.iss + r.iss, stock: a.stock + r.stock, rep: a.rep + r.rep }), { tot: 0, people: 0, one: 0, two: 0, iss: 0, stock: 0, rep: 0 });
+      const line = (r) => `<td class="n">${r.tot ? n0(r.tot) : '—'}</td><td class="n">${n0(r.people)}</td><td class="n"><b>${r.tot ? pct(r.people, r.tot) + '%' : '—'}</b></td><td class="n">${r.tot ? n0(Math.max(0, r.tot - r.people)) : '—'}</td><td class="n">${n0(r.iss)}</td><td class="n">${n0(r.one)} / ${n0(r.two)}</td><td class="n">${n0(r.stock)}</td><td class="n">${n0(r.rep)}</td>`;
+      out.push(tableWrap('Couriers — issuance by region', 'Courier regions have their own names. Set each region’s total couriers in E-Bike Access & Settings.', '<th>Region</th><th class="n">Couriers (total)</th><th class="n">Couriers with e-bike</th><th class="n">% issued</th><th class="n">Pending</th><th class="n">Bikes issued</th><th class="n">1 / 2 couriers per bike</th><th class="n">In hand</th><th class="n">In repair</th>',
+        rows.length ? rows.map((r) => `<tr><td><b>${esc(r.n)}</b></td>${line(r)}</tr>`).join('') + `<tr class="eb-tot"><td><b>Total</b></td>${line(T)}</tr>` : '<tr><td colspan="9" class="hint">No courier bikes yet.</td></tr>'));
+    }
+    return out.join('');
   }
   async function pageDash() {
     const d = E.d; const main = document.getElementById('main-content');
@@ -327,11 +400,16 @@
     const courierPeople = iss.filter((i) => i.kind === 'courier').reduce((a, i) => a + holderCount(i), 0);
     // riders on the roster (the bike filters for region / city apply; company does not)
     const showRiders = f.use !== 'courier' && f.use !== 'other' && !(role() === 'courier_supervisor' && !E.acc);   // the Courier Supervisor sees couriers only
-    const roster = (E.roster || []).filter((r) => (!f.reg || r.region_id === f.reg) && (!f.city || lc(r.city) === lc(f.city)));
+    const rEb = (r) => (hsToEb(r.region_id, 'home_sampling') || {}).id || null;
+    const roster = (E.roster || []).filter((r) => (!f.reg || r.region_id === f.reg || rEb(r) === f.reg) && (!f.city || lc(r.city) === lc(f.city)));
     const withBike = new Set(); d.issues.forEach((i) => { if (!i.returned_date) { if (i.holder1_id) withBike.add(i.holder1_id); if (i.holder2_id) withBike.add(i.holder2_id); } });
     const covered = roster.filter((r) => withBike.has(r.id)).length;
     const ct = d.set.courier_total || {};
-    const courTotal = f.city ? (+ct[f.city] || 0) : (+ct._all || Object.keys(ct).filter((k) => k !== '_all').reduce((a, k) => a + (+ct[k] || 0), 0));
+    const courRegs = EBR.list.filter((r) => r.active !== false && usesOk(r, 'courier') && (!f.reg || r.id === f.reg));
+    const courByRegs = courRegs.reduce((a, r) => a + (+r.couriers_total || 0), 0);
+    const courTotal = courByRegs || (f.city ? (+ct[f.city] || 0) : (+ct._all || Object.keys(ct).filter((k) => k !== '_all').reduce((a, k) => a + (+ct[k] || 0), 0)));
+    const stockBy = (u) => bikes.filter((b) => b.status === 'in_stock' && b.use_for === u).length;
+    const outsidePeople = iss.filter((i) => i.kind === 'outside').reduce((a, i) => a + holderCount(i), 0);
     const openF = d.faults.filter((x) => ids.has(x.bike_id) && ['reported', 'at_ho', 'at_factory'].includes(x.status));
     // billing: latest month that has bills
     const bl = d.bills.filter((b) => ids.has(b.bike_id));
@@ -379,10 +457,13 @@
       <div class="eb-kpis">
         ${k('Total e-bikes', n0(bikes.length), `${n0(cnt('retired'))} retired`, 'hero', 'all')}
         ${k('Issued', n0(issuedN), pct(issuedN, bikes.length - cnt('retired')) + '% of usable bikes', '', 'issued')}
-        ${k('In hand (stock)', n0(cnt('in_stock')), 'ready to issue', 'good', 'in_stock')}
+        ${f.use !== 'courier' ? k('In hand — Home Sampling', n0(stockBy('home_sampling')), 'ready to issue to riders', 'good', 'in_stock') : ''}
+        ${f.use !== 'home_sampling' ? k('In hand — Courier', n0(stockBy('courier')), 'ready to issue to couriers', 'good', 'in_stock') : ''}
+        ${stockBy('other') ? k('In hand — Other', n0(stockBy('other')), '', 'good', 'in_stock') : ''}
         ${k('In repair', n0(cnt('in_repair')), `${n0(openF.length)} open faults`, cnt('in_repair') ? 'warn' : '', 'in_repair')}
         ${showRiders ? k('Riders on roster', n0(roster.length), `${n0(covered)} have an e-bike (${pct(covered, roster.length)}%)`) : ''}
         ${showRiders ? k('Riders pending', n0(roster.length - covered), 'on roster, no e-bike yet', roster.length - covered ? 'warn' : 'good') : ''}
+        ${showRiders ? k('Other staff with e-bike', n0(outsidePeople), 'not on the roster') : ''}
         ${f.use !== 'home_sampling' ? k('Couriers with e-bike', n0(courierPeople), `${n0(toCour)} bikes (1 or 2 per bike)`) : ''}
         ${f.use !== 'home_sampling' ? k('Couriers pending', courTotal ? n0(Math.max(0, courTotal - courierPeople)) : '—', courTotal ? `of ${n0(courTotal)} couriers` : 'set the courier total in Settings', courTotal && courTotal > courierPeople ? 'warn' : '') : ''}
         ${k('Last bill month', lastM ? rs(last.amt) : '—', lastM ? `${ymLabel(lastM)} · ${n0(last.km)} km · Rs ${n2(last.km ? last.amt / last.km : 0)}/km` : 'no bills yet')}
@@ -397,8 +478,7 @@
         <div class="eb-card"><h3>Faults</h3>${hb(['reported', 'at_ho', 'at_factory'].map((s) => [FST[s][0], openF.filter((x) => x.status === s).length, null, s === 'reported' ? 'r' : 'a']).concat([['Repaired (all time)', d.faults.filter((x) => ids.has(x.bike_id) && x.status === 'repaired').length, null, 'g']]), Math.max(1, ...['reported', 'at_ho', 'at_factory', 'repaired'].map((s) => d.faults.filter((x) => ids.has(x.bike_id) && x.status === s).length)))}
           ${openF.length ? `<div class="eb-sub" style="margin-top:8px">Oldest open fault: ${n0(Math.max(...openF.map((x) => (Date.now() - new Date(x.reported_date).getTime()) / 864e5)))} days</div>` : ''}</div>
       </div>
-      <div class="eb-card" style="margin-bottom:14px"><h3>Region-wise</h3><div class="eb-tw free"><table class="eb-t"><thead><tr><th>Region</th>${showRiders ? '<th class="n">Riders on roster</th><th class="n">With e-bike</th><th class="n">% covered</th><th class="n">Pending</th>' : ''}<th class="n">E-bikes</th><th class="n">Issued</th><th class="n">To riders</th><th class="n">To couriers</th><th class="n">In stock</th><th class="n">In repair</th><th class="n">% of all issued</th></tr></thead>
-        <tbody>${regRows.map((r) => `<tr><td>${esc(r.n)}</td>${showRiders ? `<td class="n">${n0(r.riders)}</td><td class="n">${n0(r.cov)}</td><td class="n">${pct(r.cov, r.riders)}%</td><td class="n ${r.pend ? 'eb-warn' : ''}">${n0(r.pend)}</td>` : ''}<td class="n">${n0(r.bikes)}</td><td class="n">${n0(r.iss)}</td><td class="n">${n0(r.rid)}</td><td class="n">${n0(r.cour)}</td><td class="n">${n0(r.stock)}</td><td class="n">${n0(r.rep)}</td><td class="n">${pct(r.iss, issuedN)}%</td></tr>`).join('') || '<tr><td colspan="12" class="hint">No data yet.</td></tr>'}</tbody></table></div></div>
+      ${regionTables(bikes, roster, withBike, showRiders, f)}
       <div class="eb-card" style="margin-bottom:14px"><h3>City-wise</h3><div class="eb-tw free"><table class="eb-t"><thead><tr><th>City</th>${showRiders ? '<th class="n">Riders on roster</th><th class="n">With e-bike</th><th class="n">% covered</th>' : ''}<th class="n">E-bikes</th><th class="n">Issued</th><th class="n">To riders</th><th class="n">To couriers</th>${f.use !== 'home_sampling' ? '<th class="n">Couriers (total)</th>' : ''}<th class="n">In stock</th><th class="n">In repair</th><th class="n">% of all issued</th></tr></thead>
         <tbody>${cityRows.map((r) => `<tr><td>${esc(r.n)}</td>${showRiders ? `<td class="n">${n0(r.riders)}</td><td class="n">${n0(r.cov)}</td><td class="n">${pct(r.cov, r.riders)}%</td>` : ''}<td class="n">${n0(r.bikes)}</td><td class="n">${n0(r.iss)}</td><td class="n">${n0(r.rid)}</td><td class="n">${n0(r.cour)}</td>${f.use !== 'home_sampling' ? `<td class="n">${r.ct ? n0(r.ct) : '—'}</td>` : ''}<td class="n">${n0(r.stock)}</td><td class="n">${n0(r.rep)}</td><td class="n">${pct(r.iss, issuedN)}%</td></tr>`).join('') || '<tr><td colspan="12" class="hint">No data yet.</td></tr>'}</tbody></table></div>
         <p class="eb-sub" style="margin:8px 0 0">A rider’s city is the Sub-region / City of his roster entry. A bike’s city is the one saved on the bike.</p></div>
@@ -406,6 +486,7 @@
     wireBar(() => pageDash());
     main.querySelectorAll('.eb-k[data-go]').forEach((x) => { x.onclick = () => { E.f.st = x.dataset.go === 'all' ? '' : x.dataset.go; navigateTo('eb_bikes'); }; });
     const al = document.getElementById('eb-alllog'); if (al) al.onclick = () => openLog(null);
+    main.querySelectorAll('.eb-rp').forEach((tr) => { tr.onclick = () => { const kids = main.querySelectorAll(`.eb-rc[data-p="${CSS.escape(tr.dataset.k)}"]`); if (!kids.length) return; const open = kids[0].hidden; kids.forEach((x) => { x.hidden = !open; }); const t = tr.querySelector('.eb-tg'); if (t) t.textContent = open ? '▾' : '▸'; }; });
   }
 
   // ---------------------------------------------------------------- LOG
@@ -449,7 +530,7 @@
     let extra = '';
     if (b) {
       const iss = E.d.issues.filter((i) => i.bike_id === bikeId).slice().reverse();
-      extra = `<div class="eb-box"><h4>Who had it</h4>${iss.length ? `<table class="eb-t"><thead><tr><th>From</th><th>To</th><th>Holder</th><th>Type</th><th>Place</th></tr></thead><tbody>${iss.map((i) => `<tr><td>${fd(i.issued_date)}</td><td>${i.returned_date ? fd(i.returned_date) : '<span class="eb-good">now</span>'}</td><td class="w">${esc(holders(i))}</td><td>${esc(KIND[i.kind] || i.kind)}</td><td>${esc([regName(i.region_id), i.city].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>` : '<p class="hint" style="margin:0">Never issued.</p>'}</div>`;
+      extra = `<div class="eb-box"><h4>Who had it</h4>${iss.length ? `<table class="eb-t"><thead><tr><th>From</th><th>To</th><th>Holder</th><th>Type</th><th>Place</th></tr></thead><tbody>${iss.map((i) => `<tr><td>${fd(i.issued_date)}</td><td>${i.returned_date ? fd(i.returned_date) : '<span class="eb-good">now</span>'}</td><td class="w">${esc(holders(i))}</td><td>${esc(KIND[i.kind] || i.kind)}</td><td>${esc([ebName(i.eb_region_id) || regName(i.region_id), i.city].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>` : '<p class="hint" style="margin:0">Never issued.</p>'}</div>`;
     }
     box.innerHTML = extra + `<div class="eb-log">${(data || []).map(logRow).join('') || '<p class="hint">No changes logged yet.</p>'}</div>`;
   }
@@ -502,12 +583,56 @@
     return `<tr><td>${logo(coOf(b), 24)}</td><td><b>${esc(b.reg_no || '—')}</b></td><td class="eb-mono">E ${esc(b.engine_no || '—')}<div>C ${esc(b.chassis_no || '—')}</div></td><td>${esc(b.model || '—')}${b.color ? `<div class="eb-sub">${esc(b.color)}</div>` : ''}</td>
       <td>${chip(USE, b.use_for)}</td><td>${chip(ST, b.status)}${fl ? `<div class="eb-sub" title="${esc(fl.fault)}">⚠ ${esc((FST[fl.status] || [''])[0])}</div>` : ''}</td>
       <td class="w">${i ? `${esc(holders(i))}<div class="eb-sub">${esc(KIND[i.kind] || '')}${i.holder1_emp ? ' · ' + esc([i.holder1_emp, i.holder2_emp].filter(Boolean).join(' & ')) : ''}</div>` : '<span class="eb-sub">—</span>'}</td>
-      <td>${esc(regName(b.region_id) || '—')}<div class="eb-sub">${esc(b.city || '')}</div></td><td>${i ? fd(i.issued_date) : b.received_date ? '<span class="eb-sub">recv. </span>' + fd(b.received_date) : '—'}</td><td class="acts">${acts.join('')}</td></tr>`;
+      <td>${esc(placeName(b) || '—')}<div class="eb-sub">${esc(b.city || '')}</div></td><td>${i ? fd(i.issued_date) : b.received_date ? '<span class="eb-sub">recv. </span>' + fd(b.received_date) : '—'}</td><td class="acts">${acts.join('')}</td></tr>`;
   }
   function regionOpts(sel, any) {
     return (any ? '<option value="">—</option>' : '') + regAll().filter((r) => r.active !== false || r.id === sel).map((r) => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   }
   const cityList = () => `<datalist id="eb-cities">${cities(E.d).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
+  // v187: region + city picker. With e-bike regions (migration_86): the project's own regions and their cities, with
+  // "+ Add a new region…" (Super Admin / Inventory Coordinator) and "+ Add a new city…". Without: the old Home Sampling region box.
+  function placeHtml(px, hsSel, city) {
+    if (!EBR.ok) return `<div class="eb-two"><div class="form-row"><label>Region</label><select id="${px}-rg">${regionOpts(hsSel, true)}</select></div><div class="form-row"><label>City</label><input id="${px}-city" list="eb-cities" value="${esc(city || '')}"></div></div>`;
+    return `<div class="eb-two"><div class="form-row"><label>Region</label><select id="${px}-eb" class="fh-nopill"></select></div><div class="form-row"><label>City / sub-area</label><select id="${px}-cs" class="fh-nopill"></select></div></div>`;
+  }
+  function wirePlace(px, useFn, ebId, city) {
+    const $ = (x) => document.getElementById(x);
+    if (!EBR.ok) return { get: () => ({ region_id: $(px + '-rg').value || null, city: ($(px + '-city').value || '').trim() || null }), set: (_e, c, hs) => { if (hs) $(px + '-rg').value = hs; $(px + '-city').value = c || ''; } };
+    const rg = $(px + '-eb'), cs = $(px + '-cs'); let extra = [];
+    const fillC = (sel) => {
+      const list = [...new Set([...ebCities(rg.value), ...extra])]; if (sel && !list.includes(sel)) list.unshift(sel);
+      cs.innerHTML = '<option value="">— Choose —</option>' + list.map((c) => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ Add a new city / sub-area…</option>';
+    };
+    const fillR = (sel, c) => {
+      const list = ebrFor(useFn()); if (sel && !list.some((r) => r.id === sel) && ebrById(sel)) list.unshift(ebrById(sel));
+      rg.innerHTML = '<option value="">— Choose —</option>' + list.map((r) => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('') + (full() ? '<option value="__new">+ Add a new region…</option>' : '');
+      fillC(c);
+    };
+    rg.onchange = async () => {
+      if (rg.value !== '__new') { fillC(''); return; }
+      const name = (prompt('Name of the new region (e.g. Lahore, Karachi, Islamabad):') || '').trim();
+      if (!name) { fillR('', ''); return; }
+      const use = useFn() || 'all';
+      const { data, error } = await sb.from('ebike_regions').insert({ name, use_for: use }).select('*').single();
+      if (error) { toast(/unique|duplicate/i.test(error.message || '') ? 'This region already exists' : err(error)); fillR('', ''); return; }
+      EBR.list.push(data); toast('Region added — add its cities and Home Sampling regions later in E-Bike Access & Settings'); fillR(data.id, '');
+    };
+    cs.onchange = async () => {
+      if (cs.value !== '__new') return;
+      const name = (prompt('Name of the new city / sub-area:') || '').trim();
+      if (!name) { fillC(''); return; }
+      const r = ebrById(rg.value);
+      if (r && full()) { const cities = [...new Set([...(r.cities || []), name])]; const { error } = await sb.from('ebike_regions').update({ cities }).eq('id', r.id); if (!error) r.cities = cities; }
+      else extra.push(name);
+      fillC(name);
+    };
+    fillR(ebId, city);
+    return {
+      get: () => ({ eb_region_id: rg.value && rg.value !== '__new' ? rg.value : null, city: cs.value && cs.value !== '__new' ? cs.value : null }),
+      set: (eb, c) => fillR(eb, c),
+      refill: () => fillR(rg.value && rg.value !== '__new' ? rg.value : '', cs.value && cs.value !== '__new' ? cs.value : '')
+    };
+  }
   function editBike(b) {
     const d = E.d; const uses = b ? Object.keys(USE) : useChoices();
     openModal(`<h2 style="margin-top:0">${b ? 'Edit e-bike' : 'Add e-bike to stock'}</h2>${cityList()}
@@ -520,8 +645,7 @@
         <div class="eb-three"><div class="form-row"><label>Model</label><input id="eb-mod" value="${esc(b ? b.model : '')}"></div>
           <div class="form-row"><label>Colour</label><input id="eb-col" value="${esc(b ? b.color : '')}"></div>
           <div class="form-row"><label>Battery no</label><input id="eb-bat" value="${esc(b ? b.battery_no : '')}"></div></div>
-        <div class="eb-two"><div class="form-row"><label>Region (kept at)</label><select id="eb-rg">${regionOpts(b && b.region_id, true)}</select></div>
-          <div class="form-row"><label>City</label><input id="eb-city" list="eb-cities" value="${esc(b ? b.city : '')}"></div></div>
+        ${placeHtml('eb-pl', b && b.region_id, b ? b.city : '')}
         <div class="eb-three"><div class="form-row"><label>Received on</label><input type="date" id="eb-rd" value="${esc(b ? b.received_date || '' : today())}"></div>
           <div class="form-row"><label>Purchase cost (Rs)</label><input type="number" min="0" step="1" id="eb-pc" value="${esc(b ? b.purchase_cost ?? '' : '')}"></div>
           <div class="form-row"><label>Monthly rent (Rs)</label><input type="number" min="0" step="1" id="eb-mr" value="${esc(b ? b.monthly_rent ?? '' : '')}"></div></div>
@@ -530,10 +654,12 @@
         <button class="btn-primary" type="submit" id="eb-go">${b ? 'Save' : 'Add to stock'}</button>
       </form>`);
     const $ = (x) => document.getElementById(x);
+    const pl = wirePlace('eb-pl', () => $('eb-use').value, b ? ebOf(b) : '', b ? b.city : '');
+    $('eb-use').onchange = () => pl.refill && pl.refill();
     $('eb-ef').onsubmit = async (ev) => {
       ev.preventDefault();
       const t = (x) => ($(x).value || '').trim() || null; const nm = (x) => ($(x).value === '' ? null : +$(x).value);
-      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value, reg_no: t('eb-reg'), engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: t('eb-col'), battery_no: t('eb-bat'), region_id: $('eb-rg').value || null, city: t('eb-city'), received_date: $('eb-rd').value || null, purchase_cost: nm('eb-pc'), monthly_rent: nm('eb-mr'), remark: t('eb-rm') };
+      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value, reg_no: t('eb-reg'), engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: t('eb-col'), battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, purchase_cost: nm('eb-pc'), monthly_rent: nm('eb-mr'), remark: t('eb-rm') };
       if (b && $('eb-st')) p.status = $('eb-st').value;
       if (b && b.status === 'issued' && p.status && p.status !== 'issued' && E.d.openIssue.get(b.id)) { toast('Use “Take back” to bring an issued bike back to stock.'); return; }
       const dup = (k, label) => p[k] && E.d.bikes.some((x) => x.id !== (b && b.id) && lc(x[k]) === lc(p[k])) ? label : null;
@@ -576,7 +702,8 @@
         <div id="eb-ko">${personFields(1)}</div>
         <div id="eb-kc"><div class="form-row"><label>How many couriers share this bike?</label><div class="eb-seg"><label><input type="radio" name="eb-n" value="1" checked> 1 courier</label><label><input type="radio" name="eb-n" value="2"> 2 couriers</label></div></div><div id="eb-c2">${personFields(2)}</div></div>
         <div id="eb-kp" class="form-row"><label>Kept / managed by</label><input id="eb-mb" placeholder="e.g. Courier Supervisor, H/O store, Inventory Coordinator"></div>
-        <div class="eb-two"><div class="form-row"><label>Region</label><select id="eb-irg">${regionOpts(b.region_id, true)}</select></div><div class="form-row"><label>City</label><input id="eb-icity" list="eb-cities" value="${esc(b.city || '')}"></div></div>
+        ${placeHtml('eb-ip', b.region_id, b.city || '')}
+        <p class="hint" id="eb-iph" style="margin:-4px 0 8px">For a roster rider the region and city are filled from his roster entry.</p>
         <div class="eb-three"><div class="form-row"><label>Issue date</label><input type="date" id="eb-idt" value="${today()}" max="${today()}" required></div><div class="form-row"><label>Odometer (km)</label><input type="number" min="0" id="eb-odo"></div><div class="form-row"><label>Note</label><input id="eb-in" placeholder="e.g. with charger"></div></div>
         <button class="btn-primary" type="submit" id="eb-igo">Issue bike</button>
       </form>`);
@@ -597,7 +724,8 @@
       [...$('eb-rr').options].forEach((o, i) => { if (i) o.hidden = !!t && !lc(o.textContent).includes(t); });
       const vis = [...$('eb-rr').options].filter((o, i) => i && !o.hidden && !o.disabled); if (vis.length === 1) { $('eb-rr').value = vis[0].value; $('eb-rr').onchange(); }
     };
-    $('eb-rr').onchange = () => { const r = roster.find((x) => x.id === $('eb-rr').value); if (r) { $('eb-irg').value = r.region_id || ''; $('eb-icity').value = r.city || ''; } };
+    const pl = wirePlace('eb-ip', () => b.use_for, ebOf(b), b.city || '');
+    $('eb-rr').onchange = () => { const r = roster.find((x) => x.id === $('eb-rr').value); if (r) pl.set((hsToEb(r.region_id, b.use_for) || {}).id || '', r.city || '', r.region_id); };
     [1, 2].forEach((n) => {
       $('eb-pn' + n).onchange = () => {
         const p = people.find((x) => lc(x.name) === lc($('eb-pn' + n).value));
@@ -609,10 +737,11 @@
     $('eb-if').onsubmit = async (ev) => {
       ev.preventDefault();
       const k = kind(); const t = (x) => ($(x).value || '').trim() || null;
-      const rec = { bike_id: b.id, kind: k, region_id: $('eb-irg').value || null, city: t('eb-icity'), issued_date: $('eb-idt').value, odo_out: $('eb-odo').value === '' ? null : +$('eb-odo').value, issue_note: t('eb-in') };
+      const place = pl.get();
+      const rec = { bike_id: b.id, kind: k, region_id: place.region_id !== undefined ? place.region_id : (b.region_id || null), city: place.city, issued_date: $('eb-idt').value, odo_out: $('eb-odo').value === '' ? null : +$('eb-odo').value, issue_note: t('eb-in') };
       if (k === 'rider') {
         const r = roster.find((x) => x.id === $('eb-rr').value); if (!r) { toast('Please select the rider'); return; }
-        Object.assign(rec, { holder1_id: r.id, holder1_name: r.name, holder1_emp: r.emp || null, holder1_phone: r.phone || null });
+        Object.assign(rec, { holder1_id: r.id, holder1_name: r.name, holder1_emp: r.emp || null, holder1_phone: r.phone || null, region_id: r.region_id || null });
       } else if (k === 'pool') {
         rec.managed_by = t('eb-mb') || 'Office';
       } else {
@@ -627,9 +756,12 @@
         }
       }
       $('eb-igo').disabled = true;
+      if (EBR.ok) rec.eb_region_id = place.eb_region_id || null;
       const ins = await sb.from('ebike_issues').insert(rec).select('id');
       if (ins.error) { $('eb-igo').disabled = false; toast(err(ins.error)); return; }
-      const up = await sb.from('ebikes').update({ status: 'issued', region_id: rec.region_id || b.region_id, city: rec.city || b.city }).eq('id', b.id);
+      const bp = { status: 'issued', region_id: rec.region_id || b.region_id || null, city: rec.city || b.city };
+      if (EBR.ok) bp.eb_region_id = rec.eb_region_id || b.eb_region_id || null;
+      const up = await sb.from('ebikes').update(bp).eq('id', b.id);
       $('eb-igo').disabled = false;
       if (up.error) { toast(err(up.error)); }
       closeModal(); toast('E-bike issued to ' + (k === 'pool' ? 'the office' : [rec.holder1_name, rec.holder2_name].filter(Boolean).join(' & '))); refresh();
@@ -658,7 +790,7 @@
       const rows = list.map((b) => { const i = E.d.openIssue.get(b.id); const f = E.d.openFault.get(b.id); return {
         Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Engine no': b.engine_no || '', 'Chassis no': b.chassis_no || '', 'Battery no': b.battery_no || '', Model: b.model || '', Colour: b.color || '',
         'Used for': (USE[b.use_for] || [b.use_for])[0], Status: (ST[b.status] || [b.status])[0], 'Issued to': holders(i), 'Issue type': i ? KIND[i.kind] : '', 'Employee ID(s)': i ? [i.holder1_emp, i.holder2_emp].filter(Boolean).join(' & ') : '',
-        'Mobile(s)': i ? [i.holder1_phone, i.holder2_phone].filter(Boolean).join(' & ') : '', 'Issued on': i ? i.issued_date : '', Region: regName(b.region_id), City: b.city || '', 'Received on': b.received_date || '',
+        'Mobile(s)': i ? [i.holder1_phone, i.holder2_phone].filter(Boolean).join(' & ') : '', 'Issued on': i ? i.issued_date : '', Region: placeName(b), 'Home Sampling region': regName(b.region_id), City: b.city || '', 'Received on': b.received_date || '',
         'Purchase cost': b.purchase_cost ?? '', 'Monthly rent': b.monthly_rent ?? '', 'Open fault': f ? f.fault + ' (' + FST[f.status][0] + ')' : '', Remark: b.remark || '' }; });
       const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Company: 'No e-bikes' }]);
       ws['!cols'] = [16, 14, 16, 18, 14, 12, 10, 14, 12, 28, 18, 16, 24, 12, 16, 14, 12, 12, 12, 26, 26].map((w) => ({ wch: w }));
@@ -677,7 +809,7 @@
         const ws = XLSX.utils.aoa_to_sheet([['Company', 'Reg no', 'Engine no', 'Chassis no', 'Battery no', 'Model', 'Colour', 'Used for', 'Region', 'City', 'Received on', 'Purchase cost', 'Monthly rent', 'Remark'],
           ['JBR', 'LEA-24-1001', 'MTR00123', 'CHS00987', 'BT-5501', 'E-Swap 60V', 'Blue', 'Home Sampling', r0, 'Lahore', today(), 0, 0, ''], ['ZYP', 'LEB-24-2002', 'ZM-4455', 'ZC-7788', '', 'ZYP Cargo', 'Red', 'Courier', r0, 'Lahore', today(), 0, 0, '']]);
         ws['!cols'] = [10, 14, 14, 14, 12, 14, 10, 14, 18, 12, 12, 12, 12, 20].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'E-bikes');
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Companies'], ...d.companies.map((c) => [c.code + ' = ' + c.name]), [''], ['Region names'], ...regAll().map((g) => [g.name])]), 'Names you can use');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Companies'], ...d.companies.map((c) => [c.code + ' = ' + c.name]), [''], ['Region names'], ...(EBR.list.length ? EBR.list.map((g) => [g.name]) : regAll().map((g) => [g.name]))]), 'Names you can use');
         XLSX.writeFile(wb, 'e-bike-upload-template.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
     $('eb-file').onchange = async () => {
@@ -696,11 +828,11 @@
         if (reg && have.reg.has(lc(reg))) why.push('reg no already in list'); if (eng && have.eng.has(lc(eng))) why.push('engine no already in list'); if (chs && have.chs.has(lc(chs))) why.push('chassis no already in list');
         const useRaw = lc(g(r, 'usedfor', 'use')); const use = /cour/.test(useRaw) ? 'courier' : /oth/.test(useRaw) ? 'other' : 'home_sampling';
         if (!useChoices().includes(use)) why.push('you cannot add ' + USE[use][0] + ' bikes');
-        const rgN = g(r, 'region'); const rg = rgN ? regAll().find((x) => lc(x.name) === lc(rgN)) : null; if (rgN && !rg) why.push('region “' + rgN + '” not found');
+        const rgN = g(r, 'region'); const er = rgN && EBR.ok ? EBR.list.find((x) => lc(x.name) === lc(rgN) && usesOk(x, use)) : null; const rg = rgN && !er ? regAll().find((x) => lc(x.name) === lc(rgN)) : null; if (rgN && !rg && !er) why.push('region “' + rgN + '” not found');
         if (why.length) { bad.push(`Row ${line}: ${why.join(', ')}`); return; }
         if (reg) have.reg.add(lc(reg)); have.eng.add(lc(eng)); have.chs.add(lc(chs));
         const num = (v) => (v === '' ? null : +String(v).replace(/[, ]/g, '') || 0);
-        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: g(r, 'model') || null, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, city: g(r, 'city') || null, received_date: dt(g(r, 'receivedon', 'received', 'receiveddate')), purchase_cost: num(g(r, 'purchasecost', 'cost')), monthly_rent: num(g(r, 'monthlyrent', 'rent')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
+        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: g(r, 'model') || null, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedon', 'received', 'receiveddate')), purchase_cost: num(g(r, 'purchasecost', 'cost')), monthly_rent: num(g(r, 'monthlyrent', 'rent')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
       });
       $('eb-prev').innerHTML = `<p><span class="eb-good">${ok.length} ready to add</span>${bad.length ? ` · <span class="eb-bad">${bad.length} with problems</span>` : ''}</p>
         ${bad.length ? `<div class="eb-box" style="max-height:160px;overflow:auto;font-size:12.5px">${bad.slice(0, 200).map(esc).join('<br>')}</div>` : ''}
@@ -871,7 +1003,7 @@
       toast(`${rows.length} bills saved for ${ymLabel(ym)}`); await load(true); billEntry();
     };
     document.getElementById('eb-bdl').onclick = async () => {
-      try { await ensureXLSX(); const rows = list.map((b) => { const x = byBike.get(b.id) || {}; return { Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', With: holders(d.openIssue.get(b.id)), 'Used for': USE[b.use_for][0], Region: regName(b.region_id), City: b.city || '', 'Bill no': x.bill_no || '', Amount: +x.amount || 0, KM: +x.km || 0, 'Rs per km': x.km ? Math.round((x.amount / x.km) * 100) / 100 : '', Paid: x.paid ? 'Yes' : 'No', Note: x.note || '' }; });
+      try { await ensureXLSX(); const rows = list.map((b) => { const x = byBike.get(b.id) || {}; return { Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', With: holders(d.openIssue.get(b.id)), 'Used for': USE[b.use_for][0], Region: placeName(b), City: b.city || '', 'Bill no': x.bill_no || '', Amount: +x.amount || 0, KM: +x.km || 0, 'Rs per km': x.km ? Math.round((x.amount / x.km) * 100) / 100 : '', Paid: x.paid ? 'Yes' : 'No', Note: x.note || '' }; });
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Bills ' + ym); XLSX.writeFile(wb, 'e-bike-bills-' + ym + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
     const bu = document.getElementById('eb-bup'); if (bu) bu.onclick = () => uploadBills(ym, list);
@@ -905,7 +1037,7 @@
   function groupKey(by, b, ym) {
     if (by === 'month') return [ym, ymLabel(ym)];
     if (by === 'company') { const c = coOf(b); return [c.id || '-', c.name || '—']; }
-    if (by === 'region') return [b.region_id || '-', regName(b.region_id) || '(no region)'];
+    if (by === 'region') { const id = ebOf(b) || b.region_id || '-'; return [id, placeName(b) || '(no region)']; }
     if (by === 'city') return [lc(b.city) || '-', b.city || '(no city)'];
     if (by === 'use') return [b.use_for, (USE[b.use_for] || [b.use_for])[0]];
     return [b.id, (b.reg_no || b.chassis_no || '—') + ' · ' + (coOf(b).code || '')];
@@ -945,7 +1077,7 @@
     document.getElementById('eb-rdl').onclick = async () => {
       try { await ensureXLSX(); const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(([, x]) => ({ [GROUPS[o.by]]: x.name, 'Bikes billed': x.bikes.size, KM: x.km, Bills: x.amt, 'Rs per km': x.km ? Math.round((x.amt / x.km) * 100) / 100 : '', Paid: x.paid, Unpaid: x.amt - x.paid, Expenses: x.exp, Repairs: x.rep, 'Total cost': x.amt + x.exp + x.rep }))), 'Report');
-        const det = []; d.bills.forEach((r) => { const ym = String(r.month).slice(0, 7); const b = bikes.get(r.bike_id); if (!b || !inR(ym)) return; det.push({ Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', 'Used for': USE[b.use_for][0], Region: regName(b.region_id), City: b.city || '', 'Bill no': r.bill_no || '', Amount: +r.amount || 0, KM: +r.km || 0, Paid: r.paid ? 'Yes' : 'No' }); });
+        const det = []; d.bills.forEach((r) => { const ym = String(r.month).slice(0, 7); const b = bikes.get(r.bike_id); if (!b || !inR(ym)) return; det.push({ Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', 'Used for': USE[b.use_for][0], Region: placeName(b), City: b.city || '', 'Bill no': r.bill_no || '', Amount: +r.amount || 0, KM: +r.km || 0, Paid: r.paid ? 'Yes' : 'No' }); });
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(det.length ? det : [{ Month: 'No bills' }]), 'All bills');
         XLSX.writeFile(wb, `e-bike-billing-${o.from}-to-${o.to}.xlsx`); } catch (e) { toast(String(e.message || e)); }
     };
@@ -1005,7 +1137,7 @@
     const save = T.fuel - T.bill;
     const maxV = Math.max(1, ...rows.map((x) => Math.max(x.fuel, x.bill)));
     main.innerHTML = `
-      <div class="eb-note">For each monthly bill: <b>fuel cost</b> = KM used × fuel Rs per km. ${cfg.mode === 'manual' ? `Using the <b>typed rates</b> from Settings (Home Sampling Rs ${n2(cfg.home_sampling)}/km · Courier Rs ${n2(cfg.courier)}/km).` : 'Rs per km comes from <b>Fuel Trends</b> for the same month (Home Sampling bikes use the Home Sampling category, courier bikes the Courier category; if that month is not uploaded yet, the latest earlier month is used).'} ${full() ? 'You can switch to a typed rate in E-Bike Access & Settings.' : ''}</div>
+      <div class="eb-note">For each monthly bill: <b>fuel cost</b> = KM used × fuel Rs per km. ${cfg.mode === 'manual' ? 'Using the <b>typed rates per month</b> from E-Bike Access & Settings (see “Fuel rates used”).' : 'Rs per km comes from <b>Fuel Trends</b> for the same month (Home Sampling bikes use the Home Sampling category, courier bikes the Courier category; if that month is not uploaded yet, the latest earlier month is used).'} ${full() ? 'You can switch to a typed rate in E-Bike Access & Settings.' : ''}</div>
       ${filterBar(d)}${rangeBar(o, 'eb-s')}
       <div class="eb-kpis"><div class="eb-k hero"><small>Saving ${ymLabel(o.from)} – ${ymLabel(o.to)}</small><b>${rs(save)}</b><em>${pct(save, T.fuel)}% less than fuel</em></div>
         <div class="eb-k"><small>KM on e-bikes</small><b>${n0(T.km)}</b></div><div class="eb-k"><small>E-bike bills</small><b>${rs(T.bill)}</b><em>Rs ${n2(T.km ? T.bill / T.km : 0)} per km</em></div>
@@ -1040,29 +1172,113 @@
       ${isSuperAdmin() ? `<div class="eb-card" style="margin-bottom:14px"><h3>People with e-bike access <button class="btn small" type="button" id="eb-aadd" style="margin-left:auto">+ Give access</button></h3>
         <div class="eb-tw free"><table class="eb-t"><thead><tr><th>Person</th><th>Can manage</th><th>Pages</th><th>Regions</th><th>Cities</th><th>Riders / couriers</th><th></th></tr></thead><tbody>
         ${acc.map((a) => `<tr><td><b>${esc(pName(a.user_id))}</b><div class="eb-sub">${esc(ROLE_LABEL[pRole(a.user_id)] || '')}</div></td><td>${a.can_manage ? '<span class="eb-good">✓ Yes</span>' : 'Read only'}</td>
-          <td class="w">${(a.pages || []).length ? a.pages.map((p) => esc(NAV_LABEL[p] || p)).join(', ') : 'All pages'}</td><td class="w">${(a.region_ids || []).length ? a.region_ids.map((r) => esc(regName(r))).join(', ') : 'All'}</td>
+          <td class="w">${(a.pages || []).length ? a.pages.map((p) => esc(NAV_LABEL[p] || p)).join(', ') : 'All pages'}</td><td class="w">${(a.region_ids || []).length ? a.region_ids.map((r) => esc(ebName(r) || regName(r))).join(', ') : 'All'}</td>
           <td class="w">${(a.cities || []).length ? esc(a.cities.join(', ')) : 'All'}</td><td>${(a.uses || []).length ? a.uses.map((u) => esc(USE[u][0])).join(', ') : 'All'}</td>
           <td><button class="btn small outline" type="button" data-ae="${a.user_id}">✎</button><button class="btn small outline" type="button" data-ad="${a.user_id}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="hint">Nobody added yet.</td></tr>'}</tbody></table></div></div>` : ''}
+      ${EBR.ok ? `<div class="eb-card" style="margin-bottom:14px" id="eb-regcard"></div>` : '<div class="eb-note">Run <b>migration_86.sql</b> to add e-bike regions (e.g. “Lahore” for Lahore Center, North, South and DHA; courier regions with their own names).</div>'}
+      <div class="eb-card" style="margin-bottom:14px" id="eb-ratecard"></div>
       <div class="eb-grid">
         <div class="eb-card"><h3>Companies</h3>${d.companies.map((c) => `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${logo(c, 30)}<div style="flex:1"><b>${esc(c.name)}</b> <span class="eb-sub">${esc(c.code)}${c.contact ? ' · ' + esc(c.contact) : ''}${c.active === false ? ' · not used' : ''}</span></div><button class="btn small outline" type="button" data-ce="${c.id}">✎</button></div>`).join('')}
           <button class="btn outline small" type="button" id="eb-cadd">+ Add company</button></div>
-        <div class="eb-card"><h3>Fuel rate for “Savings”</h3><form id="eb-frf">
-          <div class="eb-seg" style="margin-bottom:10px"><label><input type="radio" name="eb-fm" value="trends" ${fr.mode !== 'manual' ? 'checked' : ''}> From Fuel Trends</label><label><input type="radio" name="eb-fm" value="manual" ${fr.mode === 'manual' ? 'checked' : ''}> Typed rate</label></div>
-          <div class="eb-three"><div class="form-row"><label>Home Sampling Rs/km</label><input type="number" step="0.01" min="0" id="eb-fh" value="${esc(fr.home_sampling ?? '')}"></div><div class="form-row"><label>Courier Rs/km</label><input type="number" step="0.01" min="0" id="eb-fc" value="${esc(fr.courier ?? '')}"></div><div class="form-row"><label>Other Rs/km</label><input type="number" step="0.01" min="0" id="eb-fo" value="${esc(fr.other ?? '')}"></div></div>
-          <button class="btn small" type="submit">Save</button></form></div>
-        <div class="eb-card"><h3>Total couriers (for “Couriers pending”)</h3><p class="eb-sub" style="margin-top:0">Couriers are not on the roster, so type how many there are. Leave a city empty if not needed.</p><form id="eb-ctf">
+        ${EBR.ok ? '' : `<div class="eb-card"><h3>Total couriers (for “Couriers pending”)</h3><p class="eb-sub" style="margin-top:0">Run migration_86 to set couriers per region. For now: type how many there are. Leave a city empty if not needed.</p><form id="eb-ctf">
           <div class="form-row"><label>All couriers (whole company)</label><input type="number" min="0" id="eb-ct-all" value="${esc(ct._all ?? '')}"></div>
           <div style="max-height:220px;overflow:auto">${cs.map((c) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1">${esc(c)}</span><input type="number" min="0" data-ct="${esc(c)}" value="${esc(ct[c] ?? '')}" style="width:90px;height:32px;border:1px solid #dfe3ee;border-radius:7px;padding:0 7px"></div>`).join('')}</div>
-          <button class="btn small" type="submit">Save</button></form></div>
+          <button class="btn small" type="submit">Save</button></form></div>`}
       </div>`;
     const setSave = async (key, value) => { const { error } = await sb.from('ebike_settings').upsert({ key, value, updated_at: new Date().toISOString() }); if (error) { toast(err(error)); return false; } toast('Saved'); fuelCache = null; await load(true); return true; };
-    document.getElementById('eb-frf').onsubmit = async (ev) => { ev.preventDefault(); const v = (id) => (document.getElementById(id).value === '' ? null : +document.getElementById(id).value); await setSave('fuel_rate', { mode: document.querySelector('input[name=eb-fm]:checked').value, home_sampling: v('eb-fh'), courier: v('eb-fc'), other: v('eb-fo') }); };
-    document.getElementById('eb-ctf').onsubmit = async (ev) => { ev.preventDefault(); const o = {}; const all = document.getElementById('eb-ct-all').value; if (all !== '') o._all = +all; document.querySelectorAll('[data-ct]').forEach((x) => { if (x.value !== '') o[x.dataset.ct] = +x.value; }); await setSave('courier_total', o); };
+    if (EBR.ok) regionCard(document.getElementById('eb-regcard'));
+    rateCard(document.getElementById('eb-ratecard'), setSave);
+    if (document.getElementById('eb-ctf')) document.getElementById('eb-ctf').onsubmit = async (ev) => { ev.preventDefault(); const o = {}; const all = document.getElementById('eb-ct-all').value; if (all !== '') o._all = +all; document.querySelectorAll('[data-ct]').forEach((x) => { if (x.value !== '') o[x.dataset.ct] = +x.value; }); await setSave('courier_total', o); };
     document.querySelectorAll('[data-ce]').forEach((x) => { x.onclick = () => coForm(d.coById.get(x.dataset.ce)); });
     document.getElementById('eb-cadd').onclick = () => coForm(null);
     const aa = document.getElementById('eb-aadd'); if (aa) aa.onclick = () => accForm(null, people, acc);
     document.querySelectorAll('[data-ae]').forEach((x) => { x.onclick = () => accForm(acc.find((a) => a.user_id === x.dataset.ae), people, acc); });
     document.querySelectorAll('[data-ad]').forEach((x) => { x.onclick = async () => { if (!confirm('Remove e-bike access for ' + pName(x.dataset.ad) + '?')) return; const { error } = await sb.from('ebike_access').delete().eq('user_id', x.dataset.ad); if (error) { toast(err(error)); return; } toast('Removed'); pageAccess(); }; });
+  }
+  // ---------------------------------------------------------------- e-bike regions (migration_86)
+  function regionCard(box) {
+    const list = EBR.list.slice().sort((a, b) => (a.use_for || '').localeCompare(b.use_for || '') || a.name.localeCompare(b.name));
+    const usedHs = new Set(list.flatMap((r) => r.hs_region_ids || []));
+    const free = regAll().filter((r) => r.active !== false && !usedHs.has(r.id));
+    box.innerHTML = `<h3>E-bike regions & cities <button class="btn small" type="button" id="eb-radd" style="margin-left:auto">+ Add region</button></h3>
+      <p class="eb-sub" style="margin:-4px 0 8px">The e-bike project uses its own regions: e.g. <b>Lahore</b> (Home Sampling) holds Lahore Center, North, South and DHA, so stock in hand and issuance are counted for Lahore as a whole. Courier regions can have their own names. Each region lists its cities / sub-areas.</p>
+      ${free.length ? `<div class="eb-note">Home Sampling regions not in any e-bike region yet: <b>${esc(free.map((r) => r.name).join(', '))}</b>. <button class="btn small" type="button" id="eb-rsug">✨ Make e-bike regions from them</button></div>` : ''}
+      <div class="eb-tw free"><table class="eb-t"><thead><tr><th>Region</th><th>For</th><th>Home Sampling regions inside</th><th>Cities / sub-areas</th><th class="n">Couriers (total)</th><th class="n">Bikes</th><th></th></tr></thead><tbody>
+      ${list.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.active === false ? ' <span class="eb-chip x">not used</span>' : ''}</td><td>${r.use_for === 'all' ? 'Riders & couriers' : esc((USE[r.use_for] || [r.use_for])[0])}</td>
+        <td class="w">${esc((r.hs_region_ids || []).map(regName).filter(Boolean).join(', ') || '—')}</td><td class="w">${esc(ebCities(r.id).join(', ') || '—')}</td><td class="n">${r.couriers_total != null ? n0(r.couriers_total) : '—'}</td>
+        <td class="n">${n0((E.d ? E.d.bikes : []).filter((b) => ebOf(b) === r.id).length)}</td><td><button class="btn small outline" type="button" data-re="${r.id}">✎</button></td></tr>`).join('') || '<tr><td colspan="7" class="hint">No e-bike regions yet.</td></tr>'}</tbody></table></div>`;
+    box.querySelector('#eb-radd').onclick = () => regForm(null);
+    box.querySelectorAll('[data-re]').forEach((x) => { x.onclick = () => regForm(ebrById(x.dataset.re)); });
+    const sg = box.querySelector('#eb-rsug'); if (sg) sg.onclick = () => suggestRegions(free);
+  }
+  // group Home Sampling regions by their shared city word ("Lahore Center", "Lahore South 1", "DHA Lahore" → Lahore)
+  async function suggestRegions(free) {
+    const GEN = new Set(['center', 'centre', 'central', 'north', 'south', 'east', 'west', 'city', 'cantt', 'dha', 'phase', 'town', 'region', 'zone', 'new', 'old', 'upper', 'lower', 'main']);
+    const words = (n) => String(n || '').split(/[^A-Za-z]+/).filter((w) => w.length > 2 && !GEN.has(w.toLowerCase()));
+    const freq = {}; regAll().forEach((r) => new Set(words(r.name).map((w) => w.toLowerCase())).forEach((w) => { freq[w] = (freq[w] || 0) + 1; }));
+    const groups = {};
+    free.forEach((r) => { const ws = words(r.name); const best = ws.sort((a, b) => (freq[b.toLowerCase()] || 0) - (freq[a.toLowerCase()] || 0))[0]; const key = best ? best[0].toUpperCase() + best.slice(1).toLowerCase() : r.name; (groups[key] = groups[key] || []).push(r); });
+    const lines = Object.entries(groups).map(([k, rs]) => `${k}: ${rs.map((r) => r.name).join(', ')}`).join('\n');
+    if (!confirm(`Make these e-bike regions (Home Sampling)?\n\n${lines}\n\nYou can rename, move or add cities afterwards.`)) return;
+    for (const [k, rs] of Object.entries(groups)) {
+      const ex = EBR.list.find((r) => lc(r.name) === lc(k) && usesOk(r, 'home_sampling'));
+      if (ex) await sb.from('ebike_regions').update({ hs_region_ids: [...new Set([...(ex.hs_region_ids || []), ...rs.map((r) => r.id)])] }).eq('id', ex.id);
+      else await sb.from('ebike_regions').insert({ name: k, use_for: 'home_sampling', hs_region_ids: rs.map((r) => r.id) });
+    }
+    toast('E-bike regions made'); await load(true); pageAccess();
+  }
+  function regForm(r) {
+    const used = new Map(); EBR.list.forEach((x) => { if (!r || x.id !== r.id) (x.hs_region_ids || []).forEach((h) => used.set(h, x.name)); });
+    const subsOf = (ids) => (E.subs || []).filter((x) => ids.includes(x.region_id)).map((x) => x.name);
+    openModal(`<h2 style="margin-top:0">${r ? 'Edit e-bike region' : 'Add e-bike region'}</h2><form id="eb-rf">
+      <div class="eb-two"><div class="form-row"><label>Name</label><input id="eb-rn" value="${esc(r ? r.name : '')}" required placeholder="e.g. Lahore"></div>
+        <div class="form-row"><label>Used for</label><select id="eb-ru"><option value="home_sampling" ${r && r.use_for === 'home_sampling' ? 'selected' : ''}>Home Sampling (riders)</option><option value="courier" ${r && r.use_for === 'courier' ? 'selected' : ''}>Courier</option><option value="all" ${!r || r.use_for === 'all' ? 'selected' : ''}>Both</option><option value="other" ${r && r.use_for === 'other' ? 'selected' : ''}>Other</option></select></div></div>
+      <div class="form-row"><label>Home Sampling regions inside it (their riders count here)</label><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;max-height:180px;overflow:auto;border:1px solid #e3e7f2;border-radius:10px;padding:8px">
+        ${regAll().filter((x) => x.active !== false || (r && (r.hs_region_ids || []).includes(x.id))).map((x) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:500"><input type="checkbox" name="eb-rh" value="${x.id}" ${r && (r.hs_region_ids || []).includes(x.id) ? 'checked' : ''} style="width:auto;height:auto"> ${esc(x.name)}${used.has(x.id) ? ` <span class="eb-sub">(in ${esc(used.get(x.id))})</span>` : ''}</label>`).join('')}</div></div>
+      <div class="form-row"><label>Cities / sub-areas — one per line (the sub-regions of the ticked Home Sampling regions are added by themselves)</label><textarea id="eb-rc" rows="4" placeholder="Lahore&#10;Raiwind">${esc((r ? r.cities || [] : []).join('\n'))}</textarea>
+        <div class="eb-sub" id="eb-rcs"></div></div>
+      <div class="eb-two"><div class="form-row"><label>Couriers working here (total)</label><input type="number" min="0" id="eb-rt" value="${esc(r && r.couriers_total != null ? r.couriers_total : '')}"></div>
+        <div class="form-row"><label>Order in lists</label><input type="number" id="eb-ro" value="${esc(r ? r.sort : 100)}"></div></div>
+      ${r ? `<div class="form-row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="eb-ra" ${r.active !== false ? 'checked' : ''} style="width:auto;height:auto"> In use</label></div>` : ''}
+      <button class="btn-primary" type="submit">Save</button></form>`);
+    const show = () => { const ids = [...document.querySelectorAll('input[name=eb-rh]:checked')].map((x) => x.value); const sb2 = subsOf(ids); document.getElementById('eb-rcs').textContent = sb2.length ? 'Also included: ' + sb2.join(', ') : ''; };
+    document.querySelectorAll('input[name=eb-rh]').forEach((x) => { x.onchange = show; }); show();
+    document.getElementById('eb-rf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const p = { name: document.getElementById('eb-rn').value.trim(), use_for: document.getElementById('eb-ru').value, hs_region_ids: [...document.querySelectorAll('input[name=eb-rh]:checked')].map((x) => x.value),
+        cities: [...new Set(document.getElementById('eb-rc').value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))], couriers_total: document.getElementById('eb-rt').value === '' ? null : +document.getElementById('eb-rt').value, sort: +document.getElementById('eb-ro').value || 100 };
+      if (r) p.active = document.getElementById('eb-ra').checked;
+      const res = r ? await sb.from('ebike_regions').update(p).eq('id', r.id) : await sb.from('ebike_regions').insert(p);
+      if (res.error) { toast(/unique|duplicate/i.test(res.error.message || '') ? 'A region with this name already exists' : err(res.error)); return; }
+      closeModal(); toast('Saved'); await load(true); pageAccess();
+    };
+  }
+  // ---------------------------------------------------------------- fuel rate for Savings: from Fuel Trends, or typed per month
+  async function rateCard(box, setSave) {
+    const fr = (E.d.set.fuel_rate || {}); const mo = fr.months || {};
+    const rates = await fuelRates();
+    const months = []; for (let i = 0; i < 12; i++) months.push(ymAdd(thisYm(), -i));
+    Object.keys(mo).forEach((m) => { if (!months.includes(m)) months.push(m); }); months.sort().reverse();
+    const tr = (use, m) => { const o = rates[use === 'courier' ? 'courier' : 'home_sampling'][m]; return o && o.km ? o.amount / o.km : null; };
+    const v = (x) => (x == null || x === '' ? '' : x);
+    box.innerHTML = `<h3>Fuel rate for “Savings” (Rs per km)</h3>
+      <form id="eb-frf"><div class="eb-seg" style="margin-bottom:10px"><label><input type="radio" name="eb-fm" value="trends" ${fr.mode !== 'manual' ? 'checked' : ''}> From Fuel Trends</label><label><input type="radio" name="eb-fm" value="manual" ${fr.mode === 'manual' ? 'checked' : ''}> Typed rate per month</label></div>
+      <p class="eb-sub" style="margin:0 0 8px">Typed rate: each month uses its own row. An empty month uses the nearest earlier month, then the default row. The Fuel Trends rate of each month is shown for comparison.</p>
+      <div class="eb-tw free" style="max-height:340px;overflow:auto"><table class="eb-t"><thead><tr><th>Month</th><th class="n">Home Sampling</th><th class="n">Courier</th><th class="n">Other</th><th class="n">Fuel Trends · HS</th><th class="n">Fuel Trends · Courier</th></tr></thead><tbody>
+        <tr><td><b>Default</b></td>${['home_sampling', 'courier', 'other'].map((u) => `<td class="n"><input type="number" step="0.01" min="0" data-d="${u}" value="${esc(v(fr[u]))}"></td>`).join('')}<td></td><td></td></tr>
+        ${months.map((m) => `<tr><td>${ymLabel(m)}</td>${['home_sampling', 'courier', 'other'].map((u) => `<td class="n"><input type="number" step="0.01" min="0" data-m="${m}" data-u="${u}" value="${esc(v((mo[m] || {})[u]))}"></td>`).join('')}<td class="n eb-sub">${tr('home_sampling', m) != null ? n2(tr('home_sampling', m)) : '—'}</td><td class="n eb-sub">${tr('courier', m) != null ? n2(tr('courier', m)) : '—'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="eb-acts" style="margin-top:10px"><button class="btn small" type="submit">Save</button><button class="btn outline small" type="button" id="eb-frcp">Fill empty months from Fuel Trends</button><button class="btn outline small" type="button" id="eb-frmo">+ Older month</button></div></form>`;
+    box.querySelector('#eb-frcp').onclick = () => { box.querySelectorAll('input[data-m]').forEach((x) => { if (x.value === '' && x.dataset.u !== 'other') { const t = tr(x.dataset.u, x.dataset.m); if (t != null) x.value = (Math.round(t * 100) / 100).toString(); } }); toast('Filled — press Save'); };
+    box.querySelector('#eb-frmo').onclick = () => { const m = prompt('Month (YYYY-MM), e.g. 2025-12'); if (!m || !/^\d{4}-\d{2}$/.test(m)) return; fr.months = Object.assign({}, mo, { [m]: (mo[m] || {}) }); E.d.set.fuel_rate = fr; rateCard(box, setSave); };
+    box.querySelector('#eb-frf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const num = (x) => (x.value === '' ? null : +x.value);
+      const out = { mode: box.querySelector('input[name=eb-fm]:checked').value, months: {} };
+      box.querySelectorAll('input[data-d]').forEach((x) => { out[x.dataset.d] = num(x); });
+      box.querySelectorAll('input[data-m]').forEach((x) => { const n = num(x); if (n == null) return; (out.months[x.dataset.m] = out.months[x.dataset.m] || {})[x.dataset.u] = n; });
+      await setSave('fuel_rate', out); rateCard(box, setSave);
+    };
   }
   function coForm(c) {
     openModal(`<h2 style="margin-top:0">${c ? 'Edit company' : 'Add company'}</h2><form id="eb-cf">
@@ -1088,7 +1304,7 @@
       <div class="form-row"><label>Person</label>${a ? `<b>${esc((people.find((p) => p.id === a.user_id) || {}).name || '')}</b><input type="hidden" id="eb-au" value="${a.user_id}">` : `<select id="eb-au" required><option value="">— Select —</option>${people.filter((p) => !has.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(p.emp || '—')}) · ${esc(ROLE_LABEL[p.role] || p.role || '')}</option>`).join('')}</select>`}</div>
       <div class="form-row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="eb-am" ${a && a.can_manage ? 'checked' : ''} style="width:auto;height:auto"> Can manage (add bikes, issue, take back, repairs, bills) inside the scope below</label></div>
       <div class="form-row"><label>Pages — none ticked = all</label>${grid(PAGES.map((p) => chk('eb-ap', p, a && (a.pages || []).includes(p), NAV_LABEL[p] || p)).join(''))}</div>
-      <div class="form-row"><label>Regions — none ticked = all</label>${grid(regAll().filter((r) => r.active !== false).map((r) => chk('eb-ar', r.id, a && (a.region_ids || []).includes(r.id), r.name)).join(''))}</div>
+      <div class="form-row"><label>Regions — none ticked = all</label>${grid((EBR.list.length ? ebrFor(null).map((r) => [r.id, r.name + (r.use_for !== 'all' ? ' · ' + (USE[r.use_for] || [''])[0] : '')]) : regAll().filter((r) => r.active !== false).map((r) => [r.id, r.name])).map(([id, n]) => chk('eb-ar', id, a && (a.region_ids || []).includes(id), n)).join(''))}</div>
       <div class="form-row"><label>Cities — none ticked = all</label>${grid(cs.map((c) => chk('eb-ac', c, a && (a.cities || []).map(lc).includes(lc(c)), c)).join('') || '<span class="eb-sub">No cities yet.</span>')}</div>
       <div class="form-row"><label>Riders / couriers — none ticked = all</label>${grid(Object.keys(USE).map((u) => chk('eb-auu', u, a && (a.uses || []).includes(u), USE[u][0])).join(''))}</div>
       <div class="form-row"><label>Note</label><input id="eb-an" value="${esc(a ? a.note || '' : '')}"></div>
@@ -1102,6 +1318,112 @@
       if (error) { toast(err(error)); return; }
       closeModal(); toast('Saved — the person sees the change after signing in again'); pageAccess();
     };
+  }
+
+  // ---------------------------------------------------------------- CHARGING STATIONS (v187)
+  const SST = { operational: ['Operational', 'g'], under_process: ['Under process (being set up)', 'n'], under_repair: ['Under repair', 'a'], not_working: ['Not working', 'r'], closed: ['Closed', 'x'] };
+  const LOCT = ['Company (JBR / ZYP) station', 'Petrol pump', 'Shop / market', 'Hospital / clinic', 'Office / building', 'Other'];
+  const S2 = { q: '', st: '', co: '', reg: '', pr: '' };
+  async function pageStations() {
+    const d = E.d; const main = document.getElementById('main-content');
+    const top = document.getElementById('topbar-actions');
+    const r = await sb.from('ebike_stations').select('*').order('name');
+    if (r.error) { main.innerHTML = missing(r.error) ? SETUP.replace('migration_85', 'migration_86') : `<div class="empty-state">${esc(err(r.error))}</div>`; return; }
+    const all = r.data || []; E.st = all;
+    top.innerHTML = stEdit() ? '<button class="btn" type="button" id="eb-sadd">+ Add charging station</button>' : '';
+    const ad = document.getElementById('eb-sadd'); if (ad) ad.onclick = () => stForm(null);
+    const where = (x) => (x.in_premises ? 'Chughtai Lab — ' + (x.premises_name || 'premises') : [x.location_type, x.location_detail].filter(Boolean).join(' — ') || 'Outside');
+    const q = lc(S2.q);
+    const list = all.filter((x) => (!S2.st || x.status === S2.st) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
+      && (!q || [x.name, x.code, x.city, x.address, x.premises_name, x.location_detail, x.contact_name, ebName(x.eb_region_id)].some((y) => lc(y).includes(q))));
+    const c = (st) => all.filter((x) => x.status === st).length;
+    const bat = all.reduce((a, x) => a + (+x.batteries_total || 0), 0), ch = all.reduce((a, x) => a + (+x.batteries_charged || 0), 0);
+    const kk = (label, v, sub, st, cls) => `<div class="eb-k ${cls || ''} ${S2.st === st && st ? 'on' : ''}" data-sst="${st}"><small>${label}</small><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+    main.innerHTML = `
+      <div class="eb-kpis">${kk('Charging stations', n0(all.length), `${all.filter((x) => x.in_premises).length} in Chughtai Lab premises`, '', 'hero')}${kk('Operational', n0(c('operational')), '', 'operational', 'good')}${kk('Under process', n0(c('under_process')), 'being set up', 'under_process')}${kk('Under repair', n0(c('under_repair')), '', 'under_repair', c('under_repair') ? 'warn' : '')}${kk('Not working / closed', n0(c('not_working') + c('closed')), '', 'not_working', c('not_working') ? 'bad' : '')}${kk('Batteries', n0(bat), ch ? `${n0(ch)} charged now` : 'total at all stations', '')}</div>
+      <div class="eb-bar"><input type="search" id="eb-sq" placeholder="Search site, code, city, address, contact…" value="${esc(S2.q)}">
+        <select id="eb-sco"><option value="">All companies</option>${d.companies.map((x) => `<option value="${x.id}" ${S2.co === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        ${EBR.list.length ? `<select id="eb-sreg"><option value="">All regions</option>${ebrFor(null).map((x) => `<option value="${x.id}" ${S2.reg === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+        <select id="eb-sst"><option value="">Any status</option>${Object.keys(SST).map((k) => `<option value="${k}" ${S2.st === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select>
+        <select id="eb-spr"><option value="">In or outside premises</option><option value="in" ${S2.pr === 'in' ? 'selected' : ''}>In Chughtai Lab premises</option><option value="out" ${S2.pr === 'out' ? 'selected' : ''}>Outside</option></select>
+        <button class="btn outline small" type="button" id="eb-sdl">⬇ Download Excel</button></div>
+      ${stEdit() ? '' : '<div class="eb-note">View only — ask the Super Admin for “E-Bike Charging Stations — Add / Edit” to make changes.</div>'}
+      <div class="eb-tw"><table class="eb-t"><thead><tr><th>Site</th><th>Company</th><th>Region · City</th><th>Where</th><th>Map</th><th class="n">Batteries</th><th class="n">Slots / chargers</th><th>Status</th><th>Contact</th><th>Last check</th><th></th></tr></thead>
+      <tbody>${list.map((x) => { const co = d.coById.get(x.company_id); return `<tr><td class="w"><b>${esc(x.name)}</b>${x.code ? `<div class="eb-sub">${esc(x.code)}</div>` : ''}${x.address ? `<div class="eb-sub">${esc(x.address)}</div>` : ''}</td>
+        <td>${co ? logo(co, 22) : '—'}</td><td>${esc(ebName(x.eb_region_id) || '—')}<div class="eb-sub">${esc(x.city || '')}</div></td>
+        <td class="w">${x.in_premises ? '<span class="eb-chip g">Chughtai Lab premises</span>' : '<span class="eb-chip a">Outside</span>'}<div class="eb-sub">${esc(x.in_premises ? (x.premises_name || '') : [x.location_type, x.location_detail].filter(Boolean).join(' — '))}</div></td>
+        <td>${x.lat != null && x.lng != null ? `<a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="btn small outline">📍 Map</a>` : '—'}</td>
+        <td class="n">${x.batteries_charged != null ? n0(x.batteries_charged) + ' / ' : ''}${x.batteries_total != null ? n0(x.batteries_total) : '—'}</td><td class="n">${x.slots != null ? n0(x.slots) : '—'} / ${x.chargers != null ? n0(x.chargers) : '—'}</td>
+        <td>${chip(SST, x.status)}</td><td>${esc(x.contact_name || '—')}<div class="eb-sub">${esc(x.contact_phone || '')}</div></td><td>${fd(x.last_check)}</td>
+        <td class="acts">${stEdit() ? `<button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button>` : `<button class="btn small outline" type="button" data-sv="${x.id}">Details</button>`}<button class="btn small outline" type="button" data-sl="${x.id}" title="History">🕘</button>${isSuperAdmin() ? `<button class="btn small outline" type="button" data-sd="${x.id}" title="Delete">✕</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="11" class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet.' + (stEdit() ? ' Use “+ Add charging station”.' : '')}</td></tr>`}</tbody></table></div>`;
+    const redo = () => pageStations();
+    const on = (id, k) => { const el = document.getElementById(id); if (el) el.onchange = () => { S2[k] = el.value; redo(); }; };
+    on('eb-sco', 'co'); on('eb-sreg', 'reg'); on('eb-sst', 'st'); on('eb-spr', 'pr');
+    const sq = document.getElementById('eb-sq'); sq.oninput = () => { S2.q = sq.value; clearTimeout(E.sqt); E.sqt = setTimeout(async () => { await redo(); const n = document.getElementById('eb-sq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
+    main.querySelectorAll('.eb-k[data-sst]').forEach((x) => { x.style.cursor = 'pointer'; x.onclick = () => { S2.st = S2.st === x.dataset.sst ? '' : x.dataset.sst; redo(); }; });
+    main.querySelectorAll('[data-se]').forEach((x) => { x.onclick = () => stForm(all.find((y) => y.id === x.dataset.se)); });
+    main.querySelectorAll('[data-sv]').forEach((x) => { x.onclick = () => stForm(all.find((y) => y.id === x.dataset.sv), true); });
+    main.querySelectorAll('[data-sl]').forEach((x) => { x.onclick = () => stLog(all.find((y) => y.id === x.dataset.sl)); });
+    main.querySelectorAll('[data-sd]').forEach((x) => { x.onclick = async () => { const st = all.find((y) => y.id === x.dataset.sd); if (!confirm(`Delete the charging station “${st.name}”? This cannot be undone (the log keeps a line).`)) return; const { error } = await sb.from('ebike_stations').delete().eq('id', st.id); if (error) { toast(err(error)); return; } toast('Deleted'); redo(); }; });
+    document.getElementById('eb-sdl').onclick = async () => {
+      try { await ensureXLSX(); const rows = list.map((x) => ({ Site: x.name, Code: x.code || '', Company: (d.coById.get(x.company_id) || {}).name || '', Region: ebName(x.eb_region_id), City: x.city || '', Address: x.address || '', Latitude: x.lat ?? '', Longitude: x.lng ?? '', 'In Chughtai Lab premises': x.in_premises ? 'Yes' : 'No', Premises: x.premises_name || '', 'Location type': x.location_type || '', 'Location detail': x.location_detail || '', Status: (SST[x.status] || [x.status])[0], 'Batteries total': x.batteries_total ?? '', 'Batteries charged': x.batteries_charged ?? '', Slots: x.slots ?? '', Chargers: x.chargers ?? '', 'Power (kW)': x.power_kw ?? '', Hours: x.hours || '', Contact: x.contact_name || '', Phone: x.contact_phone || '', Installed: x.installed_date || '', 'Last check': x.last_check || '', 'Monthly rent': x.monthly_rent ?? '', 'Electricity paid by': x.electricity_by || '', Remarks: x.remarks || '' }));
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Site: 'No stations' }]), 'Charging stations'); XLSX.writeFile(wb, 'e-bike-charging-stations-' + today() + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
+    };
+  }
+  function stForm(x, ro) {
+    const d = E.d; const v = (k) => esc(x && x[k] != null ? x[k] : '');
+    openModal(`<h2 style="margin-top:0">${ro ? 'Charging station' : x ? 'Edit charging station' : 'Add charging station'}</h2><form id="eb-stf"><fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
+      <div class="eb-three"><div class="form-row"><label>Site name</label><input id="st-n" value="${v('name')}" required placeholder="e.g. Gulberg Collection Centre"></div><div class="form-row"><label>Station / site code</label><input id="st-c" value="${v('code')}"></div>
+        <div class="form-row"><label>Company</label><select id="st-co"><option value="">—</option>${d.companies.map((c) => `<option value="${c.id}" ${x && x.company_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+      ${EBR.ok ? `<div class="eb-two"><div class="form-row"><label>Region</label><select id="st-pl-eb"></select></div><div class="form-row"><label>City / sub-area</label><select id="st-pl-cs"></select></div></div>` : `<div class="form-row"><label>City</label><input id="st-city" value="${v('city')}"></div>`}
+      <div class="form-row"><label>Address</label><input id="st-a" value="${v('address')}"></div>
+      <div class="form-row"><label>Location (coordinates)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="st-lat" type="number" step="any" placeholder="Latitude e.g. 31.5204" value="${v('lat')}" style="flex:1 1 140px"><input id="st-lng" type="number" step="any" placeholder="Longitude e.g. 74.3587" value="${v('lng')}" style="flex:1 1 140px">
+        ${ro ? '' : '<button class="btn small outline" type="button" id="st-gps">📍 Use my location</button>'}</div>
+        ${ro ? '' : '<input id="st-paste" placeholder="…or paste a Google Maps link / “31.52, 74.35” here" style="margin-top:6px">'}</div>
+      <div class="form-row"><label>Placed in Chughtai Lab premises?</label><div class="eb-seg"><label><input type="radio" name="st-in" value="1" ${!x || x.in_premises ? 'checked' : ''}> Yes</label><label><input type="radio" name="st-in" value="0" ${x && !x.in_premises ? 'checked' : ''}> No — somewhere else</label></div></div>
+      <div id="st-yes" class="form-row"><label>Which lab / collection centre</label><input id="st-pn" value="${v('premises_name')}" placeholder="e.g. Chughtai Lab, Jail Road"></div>
+      <div id="st-no" class="eb-two"><div class="form-row"><label>Type of place</label><select id="st-lt"><option value="">—</option>${LOCT.map((t) => `<option ${x && x.location_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-row"><label>Where exactly</label><input id="st-ld" value="${v('location_detail')}" placeholder="e.g. Shell pump, Main Boulevard"></div></div>
+      <div class="eb-three"><div class="form-row"><label>Status</label><select id="st-s">${Object.keys(SST).map((k) => `<option value="${k}" ${(x ? x.status : 'operational') === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select></div>
+        <div class="form-row"><label>Batteries (total)</label><input id="st-bt" type="number" min="0" value="${v('batteries_total')}"></div><div class="form-row"><label>Batteries charged now</label><input id="st-bc" type="number" min="0" value="${v('batteries_charged')}"></div></div>
+      <div class="eb-three"><div class="form-row"><label>Charging slots</label><input id="st-sl" type="number" min="0" value="${v('slots')}"></div><div class="form-row"><label>Chargers</label><input id="st-ch" type="number" min="0" value="${v('chargers')}"></div><div class="form-row"><label>Power (kW)</label><input id="st-kw" type="number" min="0" step="any" value="${v('power_kw')}"></div></div>
+      <div class="eb-three"><div class="form-row"><label>Opening hours</label><input id="st-h" value="${v('hours')}" placeholder="e.g. 24 hours / 8am–10pm"></div><div class="form-row"><label>Contact person</label><input id="st-cn" value="${v('contact_name')}"></div><div class="form-row"><label>Contact phone</label><input id="st-cp" value="${v('contact_phone')}"></div></div>
+      <div class="eb-three"><div class="form-row"><label>Installed on</label><input id="st-id" type="date" value="${v('installed_date')}"></div><div class="form-row"><label>Last checked on</label><input id="st-lc" type="date" value="${v('last_check')}"></div><div class="form-row"><label>Monthly rent (Rs)</label><input id="st-mr" type="number" min="0" value="${v('monthly_rent')}"></div></div>
+      <div class="eb-two"><div class="form-row"><label>Electricity paid by</label><select id="st-eb"><option value="">—</option>${['Chughtai Lab', 'Company (JBR / ZYP)', 'Shared', 'Site owner'].map((t) => `<option ${x && x.electricity_by === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-row"><label>Remarks</label><input id="st-r" value="${v('remarks')}"></div></div>
+      </fieldset>${ro ? '' : '<button class="btn-primary" type="submit" id="st-go">Save</button>'}</form>`);
+    const $ = (id) => document.getElementById(id);
+    const inP = () => document.querySelector('input[name=st-in]:checked').value === '1';
+    const sw = () => { $('st-yes').style.display = inP() ? '' : 'none'; $('st-no').style.display = inP() ? 'none' : ''; };
+    document.querySelectorAll('input[name=st-in]').forEach((r) => { r.onchange = sw; }); sw();
+    const pl = EBR.ok ? wirePlace('st-pl', () => null, x ? x.eb_region_id : '', x ? x.city : '') : null;
+    if (ro) return;
+    const ps = $('st-paste'); ps.oninput = () => { const m = /(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/.exec(ps.value.replace(/%2C/gi, ',')); if (m) { $('st-lat').value = (+m[1]).toFixed(6); $('st-lng').value = (+m[2]).toFixed(6); toast('Coordinates filled'); } };
+    $('st-gps').onclick = () => { if (!navigator.geolocation) { toast('Location is not available on this device'); return; } navigator.geolocation.getCurrentPosition((p) => { $('st-lat').value = p.coords.latitude.toFixed(6); $('st-lng').value = p.coords.longitude.toFixed(6); }, () => toast('Could not get the location — allow location for this site')); };
+    $('eb-stf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const t = (id) => ($(id).value || '').trim() || null, n = (id) => ($(id).value === '' ? null : +$(id).value);
+      const lat = n('st-lat'), lng = n('st-lng');
+      if ((lat != null && (lat < -90 || lat > 90)) || (lng != null && (lng < -180 || lng > 180))) { toast('Please check the coordinates'); return; }
+      const p = { name: t('st-n'), code: t('st-c'), company_id: $('st-co').value || null, address: t('st-a'), lat, lng, in_premises: inP(), premises_name: inP() ? t('st-pn') : null, location_type: inP() ? null : t('st-lt'), location_detail: inP() ? null : t('st-ld'),
+        status: $('st-s').value, batteries_total: n('st-bt'), batteries_charged: n('st-bc'), slots: n('st-sl'), chargers: n('st-ch'), power_kw: n('st-kw'), hours: t('st-h'), contact_name: t('st-cn'), contact_phone: t('st-cp'), installed_date: $('st-id').value || null, last_check: $('st-lc').value || null, monthly_rent: n('st-mr'), electricity_by: $('st-eb').value || null, remarks: t('st-r') };
+      if (pl) Object.assign(p, { eb_region_id: pl.get().eb_region_id, city: pl.get().city }); else p.city = t('st-city');
+      if (p.batteries_charged != null && p.batteries_total != null && p.batteries_charged > p.batteries_total) { toast('Charged batteries cannot be more than the total'); return; }
+      $('st-go').disabled = true;
+      const r = x ? await sb.from('ebike_stations').update(p).eq('id', x.id) : await sb.from('ebike_stations').insert(p);
+      $('st-go').disabled = false;
+      if (r.error) { toast(err(r.error)); return; }
+      closeModal(); toast('Saved'); pageStations();
+    };
+  }
+  async function stLog(x) {
+    openModal(`<h2 style="margin-top:0">History · ${esc(x.name)}</h2><div id="eb-slg">Loading…</div>`);
+    const { data, error } = await sb.from('ebike_log').select('*').is('bike_id', null).like('action', 'station_%').order('at', { ascending: false }).limit(300);
+    const box = document.getElementById('eb-slg'); if (!box) return;
+    if (error) { box.innerHTML = `<p class="hint">${esc(err(error))}</p>`; return; }
+    const mine = (data || []).filter((l) => (l.detail || {}).station === x.name || ((l.detail || {}).name && ((l.detail.name.old || l.detail.name) === x.name || l.detail.name.new === x.name)));
+    const lab = { name: 'Site', status: 'Status', batteries_total: 'Batteries', batteries_charged: 'Charged', in_premises: 'In premises', premises_name: 'Premises', location_detail: 'Where', contact_name: 'Contact', contact_phone: 'Phone', last_check: 'Last check', lat: 'Latitude', lng: 'Longitude', slots: 'Slots', chargers: 'Chargers' };
+    const val = (k, v) => (k === 'status' ? (SST[v] || [v])[0] : k === 'in_premises' ? (v ? 'Yes' : 'No') : v == null || v === '' ? '—' : String(v));
+    box.innerHTML = `<div class="eb-log">${mine.map((l) => { const dd = l.detail || {}; const ch = Object.keys(dd).filter((k) => lab[k] && dd[k] && typeof dd[k] === 'object' && 'new' in dd[k]).map((k) => `${lab[k]}: ${esc(val(k, dd[k].old))} → ${esc(val(k, dd[k].new))}`).join(' · ');
+      return `<div><small>${fdt(l.at)}<br>${esc(l.by_name || '')}</small><span>${l.action === 'station_added' ? 'Station added' : l.action === 'station_deleted' ? 'Station deleted' : (ch || 'Details changed')}</span></div>`; }).join('') || '<p class="hint">No changes logged yet.</p>'}</div>`;
   }
 
   // ---------------------------------------------------------------- MY E-BIKE
