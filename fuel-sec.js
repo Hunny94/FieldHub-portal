@@ -117,7 +117,10 @@
         <div class="f2-key" id="f2-key">${esc(keyShow)}</div>
         <div><button class="f2-btn ghost" id="f2-copy" type="button">Copy key</button> <a class="f2-btn ghost" style="display:inline-block;text-decoration:none" href="${esc(uri)}">Open in app</a></div>`;
       const st0 = await status();
-      codeBox(host, 'Set up 2-step sign-in', scope === 'login' ? 'The Super Admin account is protected. Set this up once; after that you type a code at every sign-in.' : 'Fuel pages are protected. Set this up once; after that you type a code once per sign-in.', async (code) => {
+      const intro = st0 && st0.given ? 'The Super Admin has given you a QR code. If you already scanned it, just type the 6-digit code your app shows. If not, scan the picture below.'
+        : scope === 'login' ? ((typeof isSuperAdmin === 'function' && isSuperAdmin()) ? 'The Super Admin account is protected. Set this up once; after that you type a code at every sign-in.' : 'The Super Admin has turned on a sign-in code for your account. Set this up once; after that you type a code at every sign-in.')
+          : 'Fuel pages are protected. Set this up once; after that you type a code once per sign-in.';
+      codeBox(host, 'Set up 2-step sign-in', intro, async (code) => {
         const ok = await call('fh_totp_confirm', has76(st0) ? { p_code: code, p_scope: scope || 'profile' } : { p_code: code });
         if (ok === false) return false;
         say('2-step sign-in is on ✓'); done(); return true;
@@ -159,8 +162,9 @@
       const host = o.querySelector('#f2-lhost');
       const done = () => { o.remove(); resolve(true); };
       o.querySelector('#f2-lout').onclick = async () => { try { await sb.auth.signOut(); } catch (_e) {} location.reload(); };
-      const lost = 'Lost your phone? Run the emergency line from migration_76 in Supabase → SQL Editor.';
-      if (st.has) codeBox(host, 'Super Admin sign-in', 'Type the 6-digit code from your authenticator app for <b>FieldHub</b>. It is asked at every sign-in.', async (code) => {
+      const sup = typeof isSuperAdmin === 'function' && isSuperAdmin();
+      const lost = sup ? 'Lost your phone? Run the emergency line from migration_76 in Supabase → SQL Editor.' : 'Deleted the app entry or lost your phone? Ask the Super Admin to give you a new QR code.';
+      if (st.has) codeBox(host, sup ? 'Super Admin sign-in' : 'Sign-in code', 'Type the 6-digit code from your authenticator app for <b>FieldHub</b>. It is asked at every sign-in.', async (code) => {
         const ok = await call('fh_totp_unlock', { p_code: code, p_scope: 'login' }); if (ok === false) return false; done(); return true; }, '', lost);
       else enrollInto(host, done, 'login', lost);
     });
@@ -198,7 +202,7 @@
         <h4 style="margin:0 0 6px">Super Admin</h4>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Code needed for Fuel pages: ${req ? '<span class="f2-pill f2-on">On</span>' : '<span class="f2-pill f2-off">Off</span>'}<span style="flex:1"></span><button class="f2-btn ghost" id="f2-sw" type="button" style="margin:0">${req ? 'Turn off' : 'Turn on'}</button></div>
         ${v76 ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">Code at every Super Admin sign-in: ${loginOn ? '<span class="f2-pill f2-on">On</span>' : '<span class="f2-pill f2-off">Off</span>'}<span style="flex:1"></span><button class="f2-btn ghost" id="f2-lsw" type="button" style="margin:0">${loginOn ? 'Turn off' : 'Turn on'}</button></div>` : ''}
-        <div style="margin-top:12px"><button class="f2-btn ghost" id="f2-list" type="button" style="margin:0">Show who has 2-step / reset someone</button><div id="f2-people"></div></div>` : ''}`;
+        <div style="margin-top:12px"><button class="f2-btn ghost" id="f2-list" type="button" style="margin:0">👥 Authenticator for users — turn on / off, give a new QR code, remove</button><div id="f2-people"></div></div>` : ''}`;
     main.appendChild(card);
     const host = card.querySelector('#f2-host');
     const reload = () => { card.remove(); profileCard(); };
@@ -233,19 +237,75 @@
       if (error) { say('Could not change: ' + errMsg(error)); return; }
       say(to ? 'The code is now asked at every Super Admin sign-in' : 'Code at Super Admin sign-in turned off'); reload();
     });
-    if (b('f2-list')) b('f2-list').onclick = async () => {
-      const box = card.querySelector('#f2-people'); box.innerHTML = '<p class="hint">Loading…</p>';
-      const { data, error } = await sb.rpc('fh_2fa_list');
+    if (b('f2-list')) b('f2-list').onclick = () => needCode(() => people(card.querySelector('#f2-people')));
+    async function people(box) {
+      box.innerHTML = '<p class="hint">Loading…</p>';
+      let { data, error } = await sb.rpc('fh_2fa_users');
+      let full = true;
+      if (error && /fh_2fa_users|function|schema cache/i.test(error.message || '')) {   // migration_86 not run yet: the old list
+        full = false; const r = await sb.rpc('fh_2fa_list'); error = r.error; data = (r.data || []).map((x) => Object.assign({ has: true, given: false, login_required: false }, x));
+      }
       if (error) { box.innerHTML = `<p class="hint">${esc(errMsg(error))}</p>`; return; }
-      if (!data || !data.length) { box.innerHTML = '<p class="hint">Nobody has set up 2-step sign-in yet.</p>'; return; }
-      box.innerHTML = `<table class="f2-tbl"><thead><tr><th>Name</th><th>Employee ID</th><th>Since</th><th></th></tr></thead><tbody>${data.map(r => `<tr><td>${esc(r.full_name || '—')}</td><td>${esc(r.employee_id || '—')}</td><td>${esc(String(r.since || '').slice(0, 10))}</td><td style="text-align:right">${r.user_id === state.user.id ? '<span class="hint">you</span>' : `<button class="f2-btn red" data-rs="${esc(r.user_id)}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 10px">Reset</button>`}</td></tr>`).join('')}</tbody></table>`;
-      box.querySelectorAll('[data-rs]').forEach(x => x.onclick = () => needCode(async () => {
-        if (!confirm(`Reset 2-step sign-in for ${x.dataset.nm || 'this person'}?\n\nTheir old phone code stops working; they set it up again the next time they open a Fuel page.`)) return;
-        const { error: e2 } = await sb.rpc('fh_2fa_reset', { p_user: x.dataset.rs });
-        if (e2) { say('Could not reset: ' + errMsg(e2)); return; }
-        say('Reset done'); b('f2-list').click();
-      }));
-    };
+      const RL = (typeof ROLE_LABEL !== 'undefined' && ROLE_LABEL) || {};
+      const F = { q: '', show: 'all' };
+      const draw = () => {
+        const q = F.q.toLowerCase();
+        const rows = (data || []).filter((r) => (!q || [r.full_name, r.employee_id, RL[r.role] || r.role].some((x) => String(x || '').toLowerCase().includes(q)))
+          && (F.show === 'all' || (F.show === 'has' ? r.has : F.show === 'on' ? r.login_required : F.show === 'given' ? r.given : !r.has)));
+        const cnt = { has: data.filter((r) => r.has).length, on: data.filter((r) => r.login_required).length, given: data.filter((r) => r.given).length };
+        box.innerHTML = `${full ? '' : '<p class="hint" style="color:#b9770e">Run <b>migration_86.sql</b> to switch the code on / off per person and to give new QR codes. For now you can only remove.</p>'}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px">
+            <input type="search" id="f2-q" placeholder="Search name, employee ID, role…" value="${esc(F.q)}" style="flex:1 1 200px;height:36px;border:1px solid #cfd4ea;border-radius:10px;padding:0 10px">
+            <select id="f2-show" style="height:36px"><option value="all">Everyone (${data.length})</option><option value="has" ${F.show === 'has' ? 'selected' : ''}>Authenticator set up (${cnt.has})</option><option value="none" ${F.show === 'none' ? 'selected' : ''}>Not set up</option><option value="on" ${F.show === 'on' ? 'selected' : ''}>Code at sign-in ON (${cnt.on})</option><option value="given" ${F.show === 'given' ? 'selected' : ''}>QR given, waiting (${cnt.given})</option></select></div>
+          <div style="max-height:420px;overflow:auto"><table class="f2-tbl"><thead><tr><th>Name</th><th>Role</th><th>Authenticator</th><th>Code at every sign-in</th><th></th></tr></thead><tbody>
+          ${rows.map((r) => { const me = r.user_id === state.user.id, sa = r.role === 'super_admin';
+            return `<tr><td><b>${esc(r.full_name || '—')}</b><div class="hint" style="margin:0">${esc(r.employee_id || '')}</div></td><td>${esc(RL[r.role] || r.role || '')}</td>
+            <td>${r.has ? '<span class="f2-pill f2-on">Set up</span>' : r.given ? '<span class="f2-pill" style="background:#fdf0d5;color:#9a6a0a">QR given — waiting</span>' : '<span class="f2-pill f2-off">Not set up</span>'}</td>
+            <td>${sa ? `<span class="f2-pill ${r.login_required ? 'f2-on' : 'f2-off'}">${r.login_required ? 'On' : 'Off'}</span> <span class="hint">(Super Admin switch above)</span>` : full ? `<button class="f2-btn ${r.login_required ? '' : 'ghost'}" data-tg="${esc(r.user_id)}" data-to="${r.login_required ? '0' : '1'}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 12px;font-size:12.5px">${r.login_required ? '✓ On — turn off' : 'Off — turn on'}</button>` : '—'}</td>
+            <td style="text-align:right;white-space:nowrap">${me ? '<span class="hint">you</span>' : `${full ? `<button class="f2-btn ghost" data-qr="${esc(r.user_id)}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 10px;font-size:12.5px">▦ New QR code</button> ` : ''}${r.has || r.given ? `<button class="f2-btn red" data-rs="${esc(r.user_id)}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 10px;font-size:12.5px">Remove</button>` : ''}`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="hint">Nobody matches.</td></tr>'}
+          </tbody></table></div>
+          <p class="hint" style="margin-top:8px">“Code at every sign-in” ON: the person must type the 6-digit code from their authenticator app each time they sign in (they set it up at their next sign-in if they have not yet). “New QR code”: for someone who deleted the app entry or changed phone — their old code stops working.</p>`;
+        const qi = box.querySelector('#f2-q'); qi.oninput = () => { F.q = qi.value; clearTimeout(box._t); box._t = setTimeout(() => { draw(); const n = box.querySelector('#f2-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+        box.querySelector('#f2-show').onchange = (e) => { F.show = e.target.value; draw(); };
+        const refresh = () => people(box);
+        box.querySelectorAll('[data-tg]').forEach((x) => x.onclick = async () => {
+          const to = x.dataset.to === '1';
+          if (!confirm(`${to ? 'Turn ON' : 'Turn OFF'} the sign-in code for ${x.dataset.nm || 'this person'}?\n\n${to ? 'From their next sign-in they must type the 6-digit code from their authenticator app (they set it up then if they have not yet).' : 'They will sign in with their password only. (Fuel pages still ask for the code if that switch is on.)'}`)) return;
+          const { error: e2 } = await sb.rpc('fh_2fa_user_set', { p_user: x.dataset.tg, p_login_required: to });
+          if (e2) { say('Could not change: ' + errMsg(e2)); return; }
+          say(to ? 'Sign-in code turned ON' : 'Sign-in code turned OFF'); refresh();
+        });
+        box.querySelectorAll('[data-rs]').forEach((x) => x.onclick = async () => {
+          if (!confirm(`Remove the authenticator of ${x.dataset.nm || 'this person'}?\n\nTheir old phone code stops working. They set it up again the next time a code is needed (or give them a new QR code).`)) return;
+          const { error: e2 } = await sb.rpc('fh_2fa_reset', { p_user: x.dataset.rs });
+          if (e2) { say('Could not remove: ' + errMsg(e2)); return; }
+          say('Removed'); refresh();
+        });
+        box.querySelectorAll('[data-qr]').forEach((x) => x.onclick = () => giveQr(x.dataset.qr, x.dataset.nm, refresh));
+      };
+      draw();
+    }
+    async function giveQr(uid, name, after) {
+      if (!confirm(`Give ${name || 'this person'} a NEW QR code?\n\nTheir old authenticator code (if any) stops working at once. Show the QR on this screen to the person (or share it securely) and ask them to scan it in Google Authenticator.`)) return;
+      let d; try { d = await call('fh_2fa_admin_issue', { p_user: uid }); } catch (e) { say('Could not make the QR code: ' + errMsg(e)); return; }
+      const qr = await qrImg(d.uri), keyShow = String(d.secret || '').replace(/(.{4})/g, '$1 ').trim();
+      openModal(`<h2 style="margin-top:0">New QR code — ${esc(name || '')}</h2>
+        <ol class="f2-steps"><li>On <b>${esc(name || 'the person')}</b>'s phone open <b>Google Authenticator</b> (or Microsoft Authenticator) and tap <b>+</b>.</li><li>Choose <b>Scan a QR code</b> and scan this picture — or <b>Enter a setup key</b>: name <b>FieldHub</b>, the key below, <b>Time based</b>.</li><li>Type the 6-digit code their app now shows (below), or let them type it at their next sign-in.</li></ol>
+        <div style="text-align:center">${qr ? `<div class="f2-qr"><img alt="QR code" src="${esc(qr)}"></div>` : '<p class="hint">(The QR picture could not load — use the setup key.)</p>'}<div class="f2-key">${esc(keyShow)}</div></div>
+        <form id="f2-ac" autocomplete="off" style="text-align:center;margin-top:10px"><input class="f2-code" id="f2-acode" inputmode="numeric" maxlength="6" placeholder="••••••" aria-label="Their 6-digit code"><div><button class="f2-btn" id="f2-ago" type="submit">Confirm their code</button> <button class="f2-btn ghost" type="button" id="f2-later">They will type it at sign-in</button></div></form>
+        <p class="hint" style="text-align:center">This QR code works for 7 days if not confirmed here. It is not saved anywhere else.</p>`);
+      const inp = document.getElementById('f2-acode');
+      inp.oninput = () => { inp.value = clean(inp.value); };
+      document.getElementById('f2-later').onclick = () => { closeModal(); say('QR code given — they confirm it at their next sign-in'); after && after(); };
+      document.getElementById('f2-ac').onsubmit = async (ev) => {
+        ev.preventDefault(); const c = clean(inp.value); if (c.length !== 6) { say('Type the 6-digit code from their app'); return; }
+        const btn = document.getElementById('f2-ago'); btn.disabled = true;
+        try { const ok = await call('fh_2fa_admin_confirm', { p_user: uid, p_code: c }); btn.disabled = false;
+          if (ok === false) { say('That code is not right — type the newest code from their app'); inp.value = ''; return; }
+          closeModal(); say('Authenticator set up for ' + (name || 'the person') + ' ✓'); after && after();
+        } catch (e) { btn.disabled = false; say(errMsg(e)); }
+      };
+    }
   }
   function wrapProfile() {
     if (typeof window.renderMyProfile !== 'function' || window.renderMyProfile.__f2) return;
