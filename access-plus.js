@@ -60,12 +60,34 @@
     .ac-sub{padding:2px 16px 8px;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#8a93bf;background:#fafbff;border-top:1px solid #eef0f6}
     .ac-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 16px;border-top:1px solid #eef0f6}
     .ac-row .n{flex:1 1 200px;font-size:13.5px} .ac-row .n small{display:block;font-size:11.5px;color:#7a819c}
-    .ac-seg{display:inline-flex;background:#f0f2f8;border-radius:10px;padding:3px}
-    .ac-seg button{all:unset;cursor:pointer;padding:5px 11px;border-radius:8px;font-size:12.5px;font-weight:600;color:#4a537a;white-space:nowrap}
-    .ac-seg button.on[data-l="off"]{background:#fff;color:#6a7397;box-shadow:0 1px 3px rgba(20,28,80,.15)} .ac-seg button.on[data-l="view"],.ac-seg button.on[data-l="role-view"]{background:#4a5bc2;color:#fff} .ac-seg button.on[data-l="edit"]{background:#1E2A6E;color:#fff} .ac-seg button.on[data-l="role"]{background:#e0f3e6;color:#1f6b3a}
+    .ac-seg{display:inline-flex;gap:4px;flex-wrap:wrap}
+    html body .ac-seg button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:5px 12px;border-radius:9px;font-size:12.5px;font-weight:600;color:#3a426a;white-space:nowrap;
+      background:#fff;border:1px solid #cfd6ea;box-shadow:0 1px 0 #cfd6ea,0 2px 5px -3px rgba(20,28,80,.25);transition:background .15s,border-color .15s,transform .05s}
+    html body .ac-seg button:hover{border-color:#4a5bc2;color:#1E2A6E} html body .ac-seg button:active{transform:translateY(1px)} html body .ac-seg button:focus-visible{outline:2px solid #4a5bc2;outline-offset:1px}
+    html body .ac-seg button.on::before{content:"✓";font-weight:800}
+    html body .ac-seg button.on[data-l="off"]{background:#eef0f6;color:#4a537a;border-color:#b9c0d4} html body .ac-seg button.on[data-l="view"],html body .ac-seg button.on[data-l="role-view"]{background:#4a5bc2;color:#fff;border-color:#4a5bc2;box-shadow:0 3px 8px -4px rgba(74,91,194,.8)}
+    html body .ac-seg button.on[data-l="edit"]{background:#1E2A6E;color:#fff;border-color:#1E2A6E;box-shadow:0 3px 8px -4px rgba(30,42,110,.8)} html body .ac-seg button.on[data-l="role"]{background:#e0f3e6;color:#1f6b3a;border-color:#9fd4b0}
     .ac-until{font-size:12px;color:#7a819c;display:inline-flex;gap:6px;align-items:center} .ac-until input{height:30px;border:1px solid #dfe3ee;border-radius:8px;padding:0 6px;font:inherit;font-size:12px}
     .ac-tag{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;background:#e0f3e6;color:#1f6b3a}
-    .ac-chk{display:flex;gap:10px;align-items:center;flex:1 1 260px;font-size:13.5px;font-weight:400;cursor:pointer}
+    .ac-chk{display:flex!important;gap:12px;align-items:center;flex:1 1 260px;font-size:13.5px;font-weight:400;cursor:pointer;position:relative;min-height:28px;padding:0!important}
+    html body .ac-chk input[type=checkbox]{-webkit-appearance:none!important;appearance:none!important;position:relative!important;flex:0 0 38px!important;width:38px!important;height:22px!important;min-height:0!important;margin:0!important;padding:0!important;
+      border-radius:99px!important;background:#cfd5e6!important;border:0!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.15)!important;cursor:pointer;transition:background .15s;opacity:1!important;transform:none!important;left:auto!important;top:auto!important}
+    html body .ac-chk input[type=checkbox]::before{content:none!important;display:none!important}
+    html body .ac-chk input[type=checkbox]::after{content:""!important;position:absolute!important;top:3px!important;left:3px!important;width:16px!important;height:16px!important;border-radius:50%!important;background:#fff!important;box-shadow:0 1px 3px rgba(0,0,0,.3)!important;transition:left .15s;display:block!important}
+    html body .ac-chk input[type=checkbox]:checked{background:#1E2A6E!important} html body .ac-chk input[type=checkbox]:checked::after{left:19px!important}
+    html body .ac-chk input[type=checkbox]:focus-visible{outline:2px solid #4a5bc2!important;outline-offset:2px}
+    .ac-chk .t{flex:1;min-width:0} .ac-chk .st{font-size:11px;font-weight:700;color:#8a93bf;min-width:22px} .ac-chk input:checked ~ .st{color:#1f6b3a}
+    .ac-ov{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:14px 16px}
+    .ac-ov h3{margin:0 0 2px;font-size:17px} .ac-ovg{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px}
+    .ac-oc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;border:1px solid #e3e7f2;border-radius:12px;padding:10px 12px;background:#fafbff}
+    .ac-oc:hover,.ac-oc:focus-visible{border-color:#4a5bc2;box-shadow:0 0 0 3px rgba(74,91,194,.15)} .ac-oc b{font-size:13.5px;color:#151C3F} .ac-oc small{font-size:11.5px;color:#6a7397}
+    .ac-oc .ch{display:flex;flex-wrap:wrap;gap:4px} .ac-oc .ch span{font-size:11px;background:#eef1fb;color:#1E2A6E;border-radius:99px;padding:1px 8px} .ac-oc .ch span.g{background:#E0B23B;color:#151C3F} .ac-oc .ch span.t{background:#fdf0d5;color:#9a6a0a}
+    .ac-lh{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#8a93bf;padding:8px 8px 4px}
+    html.fh-dark .ac-ov{background:#171e46;border-color:#273066} html.fh-dark .ac-oc{background:#0f1538;border-color:#273066} html.fh-dark .ac-oc b{color:#eef1ff} html.fh-dark .ac-oc .ch span{background:#1d2558;color:#c9d2ff}
+    html.fh-dark .ac-seg button{background:#0f1538!important;color:#c3cae8!important;border-color:#36408a!important;box-shadow:none!important} html.fh-dark .ac-seg button.on[data-l="edit"]{background:#E0B23B!important;color:#151C3F!important;border-color:#E0B23B!important}
+    html.fh-dark .ac-seg button.on[data-l="view"],html.fh-dark .ac-seg button.on[data-l="role-view"]{background:#4a5bc2!important;color:#fff!important;border-color:#4a5bc2!important} html.fh-dark .ac-seg button.on[data-l="off"]{background:#273066!important;color:#fff!important}
+    html.fh-dark .ac-seg button.on[data-l="role"]{background:#173d2b!important;color:#7ee2a8!important;border-color:#2b6a48!important}
+    html.fh-dark .ac-chk input[type=checkbox]{background:#36408a!important} html.fh-dark .ac-chk input[type=checkbox]:checked{background:#E0B23B!important}
     .ac-bar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border:1px solid #e3e7f2;border-radius:14px;padding:10px 14px;margin-top:6px;z-index:2}
     .ac-sum{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px} .ac-sum span{font-size:11.5px;background:#eef1fb;color:#1E2A6E;border-radius:99px;padding:2px 9px}
     .fh-ro-band{display:flex;gap:10px;align-items:center;background:#fff7e0;border:1px solid #f0d58a;color:#7a5200;border-radius:12px;padding:8px 14px;margin:0 0 12px;font-size:13px;font-weight:600}
@@ -73,7 +95,7 @@
     html.fh-dark .ac-list,html.fh-dark .ac-head,html.fh-dark .ac-sec{background:#171e46;border-color:#273066} html.fh-dark .ac-p:hover{background:#1d2558} html.fh-dark .ac-p i{background:#273066;color:#c9d2ff}
     html.fh-dark .ac-p.on{background:#E0B23B;color:#151C3F} html.fh-dark .ac-p.on small{color:#3a2f0c}
     html.fh-dark .ac-gu,html.fh-dark .ac-sub{background:#0f1538;color:#c3cae8} html.fh-dark .ac-row,html.fh-dark .ac-sub{border-color:#273066} html.fh-dark .ac-sec>summary{color:#c9d2ff}
-    html.fh-dark .ac-seg{background:#0f1538} html.fh-dark .ac-seg button{color:#c3cae8} html.fh-dark .ac-seg button.on[data-l="edit"]{background:#E0B23B;color:#151C3F}
+
     html.fh-dark .ac-bar{background:rgba(23,30,70,.92);border-color:#273066} html.fh-dark .ac-sum span{background:#1d2558;color:#c9d2ff}
     html.fh-dark .ac-list input[type=search],html.fh-dark .ac-until input{background:#0f1538;border-color:#273066;color:#e8ecff}
     html.fh-dark .fh-ro-band{background:#3a2f0c;border-color:#7a5f1c;color:#ffd77a}`;
@@ -98,18 +120,49 @@
         <div class="ac-ed" id="ac-ed"><div class="ac-head"><div><h3>Choose a person</h3><div class="hint" style="margin:2px 0 0">Pick someone on the left to see and change their access.</div></div></div></div></div>`;
     const ppl = body.querySelector('#ac-ppl');
     const isGen = (id) => (by.get(id) || []).some((g) => g.permission_key === 'viewer_only');
+    // the extra access of one person, as short names (pages / settings / actions)
+    const actName = (k) => { const a = (typeof GRANTABLE_PERMISSIONS !== 'undefined' ? GRANTABLE_PERMISSIONS : []).find((x) => x[0] === k); return a ? a[1] : null; };
+    const setName = (k) => { const a = (typeof SETTINGS_TAB_LABELS !== 'undefined' ? SETTINGS_TAB_LABELS : []).find((x) => x[0] === k); return a ? a[1] : k; };
+    const items = (id) => {
+      const ks = new Set((by.get(id) || []).map((g) => g.permission_key)); const out = [];
+      ks.forEach((k) => {
+        let m;
+        if ((m = /^page:(.+)$/.exec(k))) out.push((ks.has('page_ro:' + m[1]) ? '👁 ' : '✎ ') + (NAV_LABEL[m[1]] || m[1]));
+        else if ((m = /^page_ro:(.+)$/.exec(k))) { if (!ks.has('page:' + m[1])) out.push('👁 ' + (NAV_LABEL[m[1]] || m[1]) + ' (view only)'); }
+        else if ((m = /^settings:(.+)$/.exec(k))) out.push((ks.has('settings_ro:' + m[1]) ? '👁 ' : '✎ ') + 'Settings: ' + setName(m[1]));
+        else if (/^settings_ro:/.test(k) || k === 'viewer_only') { /* shown with its pair / as a tag */ }
+        else if (k === 'ft_upload') out.push('✎ Fuel Trends'); else if (k === 'ft_trend') { if (!ks.has('ft_upload')) out.push('👁 Fuel Trends'); }
+        else if (k === 'eb_stations_edit') out.push('✎ Charging Stations'); else if (k === 'eb_stations_view') { if (!ks.has('eb_stations_edit')) out.push('👁 Charging Stations'); }
+        else out.push('⚡ ' + String(actName(k) || k).split(' — ')[0] + (actName(k) && / — /.test(actName(k)) ? ' — ' + actName(k).split(' — ')[1] : ''));
+      });
+      return out.sort();
+    };
+    const soonest = (id) => (by.get(id) || []).map((g) => g.expires_at).filter(Boolean).sort()[0];
+    const hasExtra = (id) => (by.get(id) || []).length > 0;
     let cur = null;
+    const overview = () => {
+      const ed = body.querySelector('#ac-ed'); const xs = people.filter((p) => hasExtra(p.id));
+      ed.innerHTML = `<div class="ac-ov"><h3>People with extra access (${xs.length})</h3><div class="hint" style="margin:0">Click a person to see or change. Pick anyone on the left to give new access.</div>
+        ${xs.length ? `<div class="ac-ovg">${xs.map((p) => { const it = items(p.id); const s0 = soonest(p.id);
+          return `<button type="button" class="ac-oc" data-id="${p.id}"><div><b>${esc(p.full_name)}</b><br><small>${esc(ROLE_LABEL[p.role] || p.role)}${p.employee_id ? ' · ' + esc(p.employee_id) : ''}</small></div>
+            <div class="ch">${isGen(p.id) ? '<span class="g">General user</span>' : ''}${it.slice(0, 6).map((x) => `<span>${esc(x)}</span>`).join('')}${it.length > 6 ? `<span>+${it.length - 6} more</span>` : ''}${s0 ? `<span class="t">⏳ ends ${esc(showD(s0))}</span>` : ''}</div></button>`; }).join('')}</div>`
+          : '<p class="hint" style="margin-top:12px">Nobody has extra access yet.</p>'}</div>`;
+      ed.querySelectorAll('.ac-oc').forEach((b) => { b.onclick = () => { cur = b.dataset.id; drawList(); edit(b.dataset.id); }; });
+    };
     const drawList = () => {
       const q = lc(F.q);
       const list = people.filter((p) => (!q || lc(p.full_name).includes(q) || lc(p.employee_id).includes(q)) && (!F.role || (F.role === '__gen' ? isGen(p.id) : p.role === F.role)) && (!F.only || (by.get(p.id) || []).length));
-      ppl.innerHTML = list.slice(0, 400).map((p) => { const n = (by.get(p.id) || []).filter((g) => g.permission_key !== 'viewer_only' && !/_ro:/.test(g.permission_key)).length;
-        return `<button type="button" class="ac-p ${cur === p.id ? 'on' : ''}" data-id="${p.id}"><i>${esc((p.full_name || '?').split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase())}</i><span><b>${esc(p.full_name)}</b><small>${isGen(p.id) ? 'General user' : esc(ROLE_LABEL[p.role] || p.role)}${p.employee_id ? ' · ' + esc(p.employee_id) : ''}</small></span>${n ? `<em>${n}</em>` : ''}</button>`; }).join('') || '<p class="hint" style="padding:8px">Nobody matches.</p>';
+      const btn = (p) => { const n = items(p.id).length;
+        return `<button type="button" class="ac-p ${cur === p.id ? 'on' : ''}" data-id="${p.id}"><i>${esc((p.full_name || '?').split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase())}</i><span><b>${esc(p.full_name)}</b><small>${isGen(p.id) ? 'General user' : esc(ROLE_LABEL[p.role] || p.role)}${p.employee_id ? ' · ' + esc(p.employee_id) : ''}</small></span>${n ? `<em title="${n} extra">${n}</em>` : isGen(p.id) ? '<em>GU</em>' : ''}</button>`; };
+      const xs = list.filter((p) => hasExtra(p.id)), rest = list.filter((p) => !hasExtra(p.id));
+      ppl.innerHTML = list.length ? (xs.length ? `<div class="ac-lh">With extra access (${xs.length})</div>${xs.map(btn).join('')}` : '') + (rest.length && !F.only ? `<div class="ac-lh">${xs.length ? 'Everyone else' : 'People'} (${rest.length})</div>${rest.slice(0, 400).map(btn).join('')}` : '')
+        : '<p class="hint" style="padding:8px">Nobody matches.</p>';
       ppl.querySelectorAll('.ac-p').forEach((b) => { b.onclick = () => { cur = b.dataset.id; drawList(); edit(b.dataset.id); }; });
     };
     body.querySelector('#ac-q').oninput = (e) => { F.q = e.target.value; drawList(); };
     body.querySelector('#ac-role').onchange = (e) => { F.role = e.target.value; drawList(); };
     body.querySelector('#ac-only').onchange = (e) => { F.only = e.target.value; drawList(); };
-    drawList();
+    drawList(); overview();
 
     async function edit(pid) {
       const p = people.find((x) => x.id === pid); if (!p) return;
@@ -147,12 +200,12 @@
       const cntOn = (list) => list.filter((r) => !['off', 'role'].includes(st.lv.get(r.id))).length;
       ed.innerHTML = `<div class="ac-head"><div><h3>${esc(p.full_name)}</h3><div class="hint" style="margin:2px 0 0">${esc(ROLE_LABEL[p.role] || p.role)}${p.employee_id ? ' · ' + esc(p.employee_id) : ''}</div></div>
           <div class="r"><select id="ac-copy" class="fh-nopill" style="height:34px;max-width:220px"><option value="">Copy access from…</option>${[...by.keys()].filter((id) => id !== pid).map((id) => people.find((x) => x.id === id)).filter(Boolean).map((x) => `<option value="${x.id}">${esc(x.full_name)}</option>`).join('')}</select>
-            <button type="button" class="btn small outline" id="ac-none">Remove all extra access</button></div></div>
+            <button type="button" class="btn small outline" id="ac-none">Remove all extra access</button><button type="button" class="btn small outline" id="ac-ovb" title="List of everyone with extra access">☰ All with extra access</button></div></div>
         <label class="ac-gu"><input type="checkbox" id="ac-gen" ${st.gen ? 'checked' : ''} style="width:auto;height:auto;margin-top:3px"><span><b>General user</b> — hide all the normal menus of their role; they see only the pages given here. (For a boss or an outside person who only needs a few pages. A General user has no region.)</span></label>
         <div class="ac-sum" id="ac-sum"></div>
         ${sec('Pages', subs.map((g) => `<div class="ac-sub">${esc(g)}</div>${pageRows.filter((r) => r.sub === g).map(segRow).join('')}`).join(''), true, `${cntOn(pageRows)} given`)}
         ${sec('Settings tabs', setRows.map(segRow).join(''), cntOn(setRows) > 0, `${cntOn(setRows)} given`)}
-        ${sec('Actions', `<div class="ac-row"><input type="search" id="ac-aq" placeholder="Search actions…" style="flex:1;height:34px;border:1px solid #dfe3ee;border-radius:9px;padding:0 10px"></div>` + Object.keys(aGroups).map((g) => `<div class="ac-sub">${esc(g)}</div>${aGroups[g].map(([k, l]) => `<div class="ac-row" data-act="${esc(k)}"><label class="ac-chk"><input type="checkbox" data-ak="${esc(k)}" ${st.act.get(k) ? 'checked' : ''} style="width:auto;height:auto"> ${esc(l)}</label>${untilBox('a:' + k, st.act.get(k))}</div>`).join('')}`).join(''), [...st.act.values()].some(Boolean), `${[...st.act.values()].filter(Boolean).length} on`)}
+        ${sec('Actions', `<div class="ac-row"><input type="search" id="ac-aq" placeholder="Search actions…" style="flex:1;height:34px;border:1px solid #dfe3ee;border-radius:9px;padding:0 10px"></div>` + Object.keys(aGroups).map((g) => `<div class="ac-sub">${esc(g)}</div>${aGroups[g].map(([k, l]) => `<div class="ac-row" data-act="${esc(k)}"><label class="ac-chk"><input type="checkbox" role="switch" data-tick="1" data-ak="${esc(k)}" ${st.act.get(k) ? 'checked' : ''}><span class="st">${st.act.get(k) ? 'ON' : 'OFF'}</span><span class="t">${esc(l)}</span></label>${untilBox('a:' + k, st.act.get(k))}</div>`).join('')}`).join(''), [...st.act.values()].some(Boolean), `${[...st.act.values()].filter(Boolean).length} on`)}
         ${extras.length ? `<p class="hint">Also kept (given elsewhere): ${extras.map((k) => esc(k)).join(', ')}</p>` : ''}
         <div class="ac-bar"><button class="btn-primary" id="ac-save" type="button" style="width:auto;padding:9px 22px;margin:0">Save access</button><span class="hint" id="ac-st" style="margin:0"></span></div>`;
       const summary = () => {
@@ -164,10 +217,11 @@
       ed.querySelectorAll('.ac-row[data-row]').forEach((row) => row.querySelectorAll('.ac-seg button').forEach((b) => { b.onclick = () => {
         st.lv.set(row.dataset.row, b.dataset.l); row.querySelectorAll('.ac-seg button').forEach((x) => x.classList.toggle('on', x === b));
         const u = row.querySelector('[data-u]'); if (u) u.style.display = ['off', 'role'].includes(b.dataset.l) ? 'none' : ''; summary(); }; }));
-      ed.querySelectorAll('[data-ak]').forEach((c) => { c.onchange = () => { st.act.set(c.dataset.ak, c.checked); const u = ed.querySelector(`[data-u="a:${CSS.escape(c.dataset.ak)}"]`); if (u) u.style.display = c.checked ? '' : 'none'; summary(); }; });
+      ed.querySelectorAll('[data-ak]').forEach((c) => { c.onchange = () => { st.act.set(c.dataset.ak, c.checked); const sx = c.parentNode.querySelector('.st'); if (sx) sx.textContent = c.checked ? 'ON' : 'OFF'; const u = ed.querySelector(`[data-u="a:${CSS.escape(c.dataset.ak)}"]`); if (u) u.style.display = c.checked ? '' : 'none'; summary(); }; });
       ed.querySelectorAll('[data-ud]').forEach((i) => { i.onchange = () => st.until.set(i.dataset.ud, i.value); });
       ed.querySelector('#ac-gen').onchange = (e) => { st.gen = e.target.checked; summary(); };
       ed.querySelector('#ac-aq').oninput = (e) => { const q = lc(e.target.value); ed.querySelectorAll('.ac-row[data-act]').forEach((r) => { r.style.display = !q || lc(r.textContent).includes(q) ? '' : 'none'; }); };
+      ed.querySelector('#ac-ovb').onclick = () => { cur = null; drawList(); overview(); };
       ed.querySelector('#ac-none').onclick = () => { rows.forEach((r) => st.lv.set(r.id, r.inRole ? 'role' : 'off')); st.act.forEach((_, k) => st.act.set(k, false)); st.gen = false; redraw(); };
       ed.querySelector('#ac-copy').onchange = async (e) => {
         const from = e.target.value; if (!from) return;
@@ -180,7 +234,7 @@
       const redraw = () => paint();
       const paint = () => {
         ed.querySelectorAll('.ac-row[data-row]').forEach((row) => { const l = st.lv.get(row.dataset.row); row.querySelectorAll('.ac-seg button').forEach((x) => x.classList.toggle('on', x.dataset.l === l)); const u = row.querySelector('[data-u]'); if (u) u.style.display = ['off', 'role'].includes(l) ? 'none' : ''; });
-        ed.querySelectorAll('[data-ak]').forEach((c) => { c.checked = !!st.act.get(c.dataset.ak); const u = ed.querySelector(`[data-u="a:${CSS.escape(c.dataset.ak)}"]`); if (u) u.style.display = c.checked ? '' : 'none'; });
+        ed.querySelectorAll('[data-ak]').forEach((c) => { c.checked = !!st.act.get(c.dataset.ak); const sx = c.parentNode.querySelector('.st'); if (sx) sx.textContent = c.checked ? 'ON' : 'OFF'; const u = ed.querySelector(`[data-u="a:${CSS.escape(c.dataset.ak)}"]`); if (u) u.style.display = c.checked ? '' : 'none'; });
         ed.querySelector('#ac-gen').checked = st.gen; summary();
       };
       ed.querySelector('#ac-save').onclick = async () => {
