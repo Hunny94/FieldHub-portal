@@ -28,6 +28,14 @@
   @media(max-width:980px){.fhi-row{grid-template-columns:minmax(0,1fr)}}
   .fhi-card{background:#fff;border:1px solid #e8ebf4;border-radius:16px;padding:17px 19px;box-shadow:0 1px 2px rgba(20,28,80,.05),0 8px 22px -12px rgba(20,28,80,.20);min-width:0}
   .fhi-h{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap} .fhi-h h3{margin:0;font-size:17px;color:#151C3F} .fhi-h p{margin:2px 0 0;color:#6a7397;font-size:12.5px}
+  .fhi-fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;background:rgba(255,255,255,.65);border:1px solid #e8ebf4;border-radius:14px}
+  .fhi-fbar .l{font-size:12px;font-weight:700;color:#6a7397;text-transform:uppercase;letter-spacing:.6px;margin-right:2px}
+  .fhi-fbar .fhi-tog{margin-left:0} .fhi-fbar .fhi-tog button{padding:5px 10px;font-size:12.5px}
+  .fhi-rng{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#6a7397} .fhi-rng input{height:32px;border:1px solid #dfe3ee;border-radius:9px;padding:0 8px;font:inherit;font-size:12.5px;background:#fff;color:#151C3F}
+  .fhi-lnk{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:#1E2A6E;padding:5px 10px;border-radius:99px;background:#EEF1FA;border:1px solid rgba(30,42,110,.16)} .fhi-lnk:hover{background:#E2E7F7}
+  .fhi-fbar .fb-set{margin-left:auto}
+  .fhi-rows{max-height:330px;overflow:auto;padding-right:4px}
+  html.fh-dark .fhi-fbar{background:#141a42;border-color:#273066} html.fh-dark .fhi-rng input{background:#0f1538;border-color:#273066;color:#e8ecff} html.fh-dark .fhi-lnk{background:#222A5E;color:#E8ECFF;border-color:rgba(255,255,255,.16)}
   .fhi-tog{margin-left:auto;display:inline-flex;background:#f0f2f8;border-radius:10px;padding:3px} .fhi-tog button{all:unset;padding:6px 13px;border-radius:8px;font-size:13px;font-weight:600;color:#4a537a;cursor:pointer} .fhi-tog button.on{background:#151C3F;color:#fff}
   .fhi-leg{display:flex;flex-wrap:wrap;gap:5px 14px;margin:10px 0 2px;font-size:12.5px;color:#33395c} .fhi-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
   .fhi-svg{width:100%;height:auto;display:block} .fhi-svg .g{stroke:#eef0f6} .fhi-svg .a{fill:#8a93b0;font-size:11px} .fhi-svg .t{fill:#151C3F;font-size:12px;font-weight:700}
@@ -123,6 +131,63 @@
   const HKEY = 'fh_ins_hide';
   const hidden = (k) => { try { return (JSON.parse(localStorage.getItem(HKEY) || '[]')).includes(k); } catch (_e) { return false; } };
   const setHidden = (k, on) => { try { let a = JSON.parse(localStorage.getItem(HKEY) || '[]'); a = a.filter((x) => x !== k); if (on) a.push(k); localStorage.setItem(HKEY, JSON.stringify(a)); } catch (_e) {} };
+  // v187: the Super Admin's settings (days shown, On target / Watch %) and this person's filters for this sign-in
+  const S = { days: 14, ok: 80, watch: 60 };
+  let sLoad = null;
+  const loadS = () => sLoad || (sLoad = (async () => {
+    try { const r = await sb.from('system_settings').select('insight_settings').eq('id', 1).maybeSingle(); const v = r.data && r.data.insight_settings; if (v && typeof v === 'object') { Object.assign(S, v); return; } } catch (_e) { /* column not there yet */ }
+    try { const l = JSON.parse(localStorage.getItem('fh_ins_set') || 'null'); if (l) Object.assign(S, l); } catch (_e) { /* */ }
+  })());
+  const F = { days: 0, from: '', to: '', reg: '' };
+  const periodDays = () => {
+    if (F.from && F.to && F.from <= F.to) { const out = []; let d = new Date(F.from + 'T12:00:00'); const end = new Date(F.to + 'T12:00:00'); while (d <= end && out.length < 400) { out.push(pk(d)); d = new Date(d.getTime() + 864e5); } return out; }
+    return lastDays(F.days || S.days || 14);
+  };
+  const periodText = (days) => (F.from && F.to ? `${new Date(days[0] + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} – ${new Date(days[days.length - 1] + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : `the last ${days.length} days`);
+  const regionsInScope = (R) => {
+    const all = ((typeof fhRegAll === 'function' ? fhRegAll() : state.regions) || []).filter((r) => r.active !== false);
+    if (['super_admin', 'admin'].includes(role())) return all.map((r) => r.id);
+    const ids = new Set([...(state.myRegionIds || []), ...R.map((r) => r.region_id).filter(Boolean)]);
+    return [...ids];
+  };
+  // the filter line above the chart and the regions card
+  const filterBar = (R) => {
+    const regs = regionsInScope(R).map((id) => [id, regionName(id)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const d = F.days || S.days || 14;
+    return `<div class="fhi-fbar"><span class="l">Period</span><div class="fhi-tog fb-d">${[7, 14, 30, 60, 90].map((n) => `<button type="button" data-n="${n}" class="${!F.from && d === n ? 'on' : ''}">${n} days</button>`).join('')}</div>
+      <span class="fhi-rng"><input type="date" class="fb-from" value="${esc(F.from)}" max="${today()}" aria-label="From"><span>to</span><input type="date" class="fb-to" value="${esc(F.to)}" max="${today()}" aria-label="To"></span>
+      <select class="fb-reg" aria-label="Region"><option value="">All regions</option>${regs.map(([id, n]) => `<option value="${id}" ${F.reg === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      ${F.days || F.from || F.reg ? '<button type="button" class="fhi-lnk fb-clr">✕ Reset</button>' : ''}
+      ${role() === 'super_admin' ? '<button type="button" class="fhi-lnk fb-set" title="Days shown and On target / Watch percentages, for everyone">⚙ Targets & days</button>' : ''}</div>`;
+  };
+  const wireBar = (w) => {
+    const again = () => { if (window.fhInsights) window.fhInsights.refresh(); };
+    w.querySelectorAll('.fb-d button').forEach((b) => { b.onclick = () => { F.days = +b.dataset.n; F.from = F.to = ''; again(); }; });
+    const fr = w.querySelector('.fb-from'), to = w.querySelector('.fb-to');
+    const rng = () => { if (fr.value && to.value) { if (fr.value > to.value) { toast('“From” must be before “to”'); return; } F.from = fr.value; F.to = to.value; again(); } };
+    if (fr) fr.onchange = rng; if (to) to.onchange = rng;
+    const rg = w.querySelector('.fb-reg'); if (rg) rg.onchange = () => { F.reg = rg.value; again(); };
+    const cl = w.querySelector('.fb-clr'); if (cl) cl.onclick = () => { F.days = 0; F.from = F.to = F.reg = ''; again(); };
+    const st = w.querySelector('.fb-set'); if (st) st.onclick = editTargets;
+  };
+  function editTargets() {
+    openModal(`<h2 style="margin-top:0">Summary targets & days</h2><p class="hint" style="margin-top:0">Used on the Dashboard and Requests summaries, for everyone.</p>
+      <form id="fhi-tf"><div class="form-row"><label>Days shown by default</label><input type="number" id="fhi-td" min="3" max="180" value="${S.days}" required></div>
+      <div class="form-row"><label>“On target” when this % or more are closed</label><input type="number" id="fhi-to" min="1" max="100" value="${S.ok}" required></div>
+      <div class="form-row"><label>“Watch” from this % (below it = “Behind”)</label><input type="number" id="fhi-tw" min="0" max="100" value="${S.watch}" required></div>
+      <button class="btn-primary" type="submit">Save</button></form>`);
+    document.getElementById('fhi-tf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = { days: Math.max(3, Math.min(180, +document.getElementById('fhi-td').value || 14)), ok: Math.max(1, Math.min(100, +document.getElementById('fhi-to').value || 80)), watch: Math.max(0, Math.min(100, +document.getElementById('fhi-tw').value || 60)) };
+      if (v.watch >= v.ok) { toast('“Watch” must be lower than “On target”'); return; }
+      const { error } = await sb.from('system_settings').update({ insight_settings: v }).eq('id', 1);
+      Object.assign(S, v); F.days = 0;
+      if (error) { try { localStorage.setItem('fh_ins_set', JSON.stringify(v)); } catch (_e) { /* */ } toast(/insight_settings|column/i.test(error.message || '') ? 'Saved on this device only — run migration_86.sql to save it for everyone' : 'Could not save: ' + error.message); }
+      else toast('Saved for everyone');
+      closeModal(); if (window.fhInsights) window.fhInsights.refresh();
+    };
+  }
+
   // wraps a section with its "Hide summary" / "Show summary" link
   function block(key, html, noHide) {
     const w = document.createElement('div'); w.className = 'fhi'; w.dataset.fhi = key;
@@ -135,23 +200,36 @@
 
   // ---------------------------------------------------------------- the sections
   const requestParts = (R, days) => {
-    const cats = [...new Set(R.map((r) => r.category || 'Other'))].sort();
-    const byDay = (m) => cats.map((c) => days.map((d) => R.filter((r) => (r.category || 'Other') === c && (m === 'o' ? pk(r.created_at) === d : (r.closed_at || r.resolved_at) && pk(r.closed_at || r.resolved_at) === d)).length));
-    const chart = chartCard('Requests by day', 'Last 14 days, each colour is a request type', [['o', 'Opened'], ['c', 'Closed']], (m) => legend(cats) + bars(days.map((d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })), byDay(m), cats));
-    const g = {}; R.filter((r) => days.includes(pk(r.created_at))).forEach((r) => { const k = r.region_id || '-'; (g[k] = g[k] || { n: 0, c: 0 }).n++; if (!isOpenReq(r)) g[k].c++; });
-    const rows = Object.entries(g).map(([id, x]) => { const p = Math.round(x.c / x.n * 100); return { name: id === '-' ? 'No region' : regionName(id), big: x.n, pct: p, line: `${p}% closed · ${x.n - x.c} still open`, chip: chip(p, 80, 60) }; }).sort((a, b) => b.big - a.big).slice(0, 8);
-    return { chart, regions: listCard('Regions', 'Requests made in the last 14 days, and how many are closed', rows, '<span class="fhi-chip ok">On target</span> 80%+ closed <span class="fhi-chip w">Watch</span> 60–79% <span class="fhi-chip b">Behind</span> under 60%') };
+    const inReg = (r) => !F.reg || r.region_id === F.reg;
+    const Rf = R.filter(inReg);
+    const cats = [...new Set(Rf.map((r) => r.category || 'Other'))].sort();
+    // up to 35 days: one bar per day; longer: one bar per week
+    const groups = days.length <= 35 ? days.map((d) => [d]) : days.reduce((a, d, i) => { if (i % 7 === 0) a.push([]); a[a.length - 1].push(d); return a; }, []);
+    const lab = (g) => { const f = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); return g.length > 1 ? f(g[0]) : f(g[0]); };
+    const byDay = (m) => cats.map((c) => groups.map((g) => Rf.filter((r) => (r.category || 'Other') === c && (m === 'o' ? g.includes(pk(r.created_at)) : (r.closed_at || r.resolved_at) && g.includes(pk(r.closed_at || r.resolved_at)))).length));
+    const per = groups.length === days.length ? 'each bar is a day' : 'each bar is a week';
+    const chart = chartCard('Requests by ' + (groups.length === days.length ? 'day' : 'week'), `${periodText(days)[0].toUpperCase() + periodText(days).slice(1)}, ${per}, each colour is a request type${F.reg ? ' · ' + regionName(F.reg) : ''}`, [['o', 'Opened'], ['c', 'Closed']], (m) => legend(cats) + bars(groups.map(lab), byDay(m), cats));
+    const g = {}; regionsInScope(R).forEach((id) => { g[id] = { n: 0, c: 0 }; });
+    R.filter((r) => days.includes(pk(r.created_at))).forEach((r) => { const k = r.region_id || '-'; (g[k] = g[k] || { n: 0, c: 0 }).n++; if (!isOpenReq(r)) g[k].c++; });
+    const rows = Object.entries(g).filter(([id]) => !F.reg || id === F.reg).map(([id, x]) => { const p = x.n ? Math.round(x.c / x.n * 100) : 0;
+      return { name: id === '-' ? 'No region' : regionName(id), big: x.n, pct: x.n ? p : 0, line: x.n ? `${p}% closed · ${x.n - x.c} still open` : 'No requests in this period', chip: x.n ? chip(p, S.ok, S.watch) : '<span class="fhi-chip">—</span>' }; })
+      .sort((a, b) => b.big - a.big || a.name.localeCompare(b.name));
+    return { chart, regions: listCard('Regions', `Requests made in ${periodText(days)}, and how many are closed`, rows, `<span class="fhi-chip ok">On target</span> ${S.ok}%+ closed <span class="fhi-chip w">Watch</span> ${S.watch}–${S.ok - 1}% <span class="fhi-chip b">Behind</span> under ${S.watch}%`) };
   };
 
   async function dashboard(main) {
     if (role() === 'rider') return null;
     const row = main.querySelector('.fh-row'); if (!row) return null;
-    const since = pk(new Date(Date.now() - 15 * 864e5));
-    const { data, error } = await sb.from('requests').select('region_id, category, status, created_at, closed_at, resolved_at, assigned_poc_id, rider_id').is('deleted_at', null).gte('created_at', since).limit(5000);
+    await loadS();
+    const days = periodDays(), since = days[0], until = days[days.length - 1];
+    const sinceIso = new Date(since + 'T00:00:00+05:00').toISOString();
+    const { data, error } = await sb.from('requests').select('region_id, category, status, created_at, closed_at, resolved_at, assigned_poc_id, rider_id').is('deleted_at', null)
+      .or(`created_at.gte.${sinceIso},closed_at.gte.${sinceIso},resolved_at.gte.${sinceIso}`).lte('created_at', new Date(until + 'T23:59:59+05:00').toISOString()).limit(10000);
     if (error) return null;
     const R = (data || []).filter((r) => role() !== 'inventory_coordinator' || r.assigned_poc_id === state.user.id || r.rider_id === state.user.id || !r.assigned_poc_id);
-    const p = requestParts(R, lastDays(14));
-    const w = block('dashboard', `<div class="fhi-row">${p.chart}${p.regions}</div>`);
+    const p = requestParts(R, days);
+    const w = block('dashboard', filterBar(R) + `<div class="fhi-row">${p.chart}${p.regions}</div>`);
+    wireBar(w);
     w._place = () => { row.parentNode.insertBefore(w, row); const old = row.firstElementChild; if (old && row.children.length > 1 && /Requests this week/i.test(old.textContent || '')) { old.style.display = 'none'; row.style.gridTemplateColumns = '1fr'; } };
     return w;
   }
@@ -167,14 +245,16 @@
     const ttc = (ds) => { const a = R.filter((r) => clAt(r) && ds.includes(pk(clAt(r)))).map((r) => (new Date(clAt(r)) - new Date(r.created_at)) / 864e5).filter((x) => x >= 0); return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : 0; };
     const dow = {}; R.forEach((r) => { const k = new Date(r.created_at).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Karachi' }); dow[k] = (dow[k] || 0) + 1; });
     const busy = Object.entries(dow).sort((a, b) => b[1] - a[1])[0];
-    const p = requestParts(R, d14);
+    await loadS();
+    const p = requestParts(R, periodDays());
     const w = block('requests', kpis([
       { label: 'Open requests', value: R.filter(isOpenReq).length, d: delta(op(wk), op(pw), false, '', 'last week') + ' new', spark: d14.map((d) => op([d])), tip: 'Open + in progress now. Below: new requests this week compared with last week.' },
       { label: 'In progress', value: R.filter((r) => r.status === 'in_progress').length, d: (() => { const k = R.filter((r) => r.store_pending && isOpenReq(r)).length; return k ? `Being worked on now · <b>${k}</b> pending from store` : 'Being worked on now'; })() },
       { label: 'Closed this week', value: cl(wk), d: delta(cl(wk), cl(pw), true, '', 'last week'), spark: d14.map((d) => cl([d])) },
       { label: 'Average time to close', value: ttc(wk) + ' days', d: delta(ttc(wk), ttc(pw), false, ' d', 'last week'), tip: 'From the request being made to it being closed or resolved, for requests closed this week.' },
       { label: 'Busiest day', value: busy ? busy[0] : '—', d: busy ? busy[1] + ' requests in total on this weekday' : '' }
-    ]) + `<div class="fhi-row">${p.chart}${p.regions}</div>`);
+    ]) + filterBar(R) + `<div class="fhi-row">${p.chart}${p.regions}</div>`);
+    wireBar(w);
     w._place = () => main.insertBefore(w, main.querySelector('.rq-bar'));
     return w;
   }
