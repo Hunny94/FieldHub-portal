@@ -93,6 +93,19 @@
       if (q.status !== 'pending') throw new Error('This request was already ' + q.status + '.');
       const base = { decided_by: c.uid, decided_by_name: c.me.full_name, decided_at: now(), decision_note: a.p_note || null };
       if (!a.p_approve) { if (!a.p_note) throw new Error('Please write why it is rejected.'); D.upd('roster_change_requests', [q], Object.assign(base, { status: 'rejected' })); return 'rejected'; }
+      if ((q.kind || 'change') === 'ojt_add') {
+        const pr = q.person || {}; const mob = (x) => String(x || '').replace(/\D/g, '').slice(-10);
+        if (T('roster_ojt').some((t) => t.status === 'in_training' && mob(t.mobile) === mob(pr.mobile))) throw new Error('This mobile number is already on On Job Training.');
+        const t = D.ins('roster_ojt', { full_name: pr.full_name, mobile: pr.mobile, employee_id: pr.employee_id || null, region_id: q.region_id, sub_region_id: pr.sub_region_id || null, designation_id: pr.designation_id || null, joining_date: pr.joining_date || now().slice(0, 10), expected_end: pr.expected_end || null, trainer_name: pr.trainer_name || null, notes: [pr.notes, 'Asked by ' + (q.requested_by_name || 'Area Incharge')].filter(Boolean).join(' · '), status: 'in_training', moved_rider_id: null, moved_at: null, created_by: q.requested_by, created_at: now(), updated_at: now() })[0];
+        D.upd('roster_change_requests', [q], Object.assign(base, { status: 'applied', applied_at: now(), ojt_id: t && t.id }));
+        return 'applied';
+      }
+      if (q.kind === 'ojt_move') {
+        const t = D.find('roster_ojt', q.ojt_id);
+        if (!t || t.status !== 'moved') throw new Error('Move the trainee to the roster first (On Job Training → Move to Roster), then approve.');
+        D.upd('roster_change_requests', [q], Object.assign(base, { status: 'applied', applied_at: now() }));
+        return 'applied';
+      }
       const dt = (a.p_mode || q.when_mode) === 'date' ? (a.p_date || q.effective_date) : null;
       const today = now().slice(0, 10);
       D.upd('roster_change_requests', [q], Object.assign(base, { when_mode: dt ? 'date' : 'now', effective_date: dt }));
