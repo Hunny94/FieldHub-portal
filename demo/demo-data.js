@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 2;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 3;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -458,6 +458,23 @@ window.FHDEMO_SEED = function (todayIso) {
     lg(bikes[44], 'issued', { kind: 'outside', holder1_name: 'Hamza Yousaf' }, P.inv, 8);
     lg(bikes[31], 'fault_at_factory', { status: { old: 'reported', new: 'at_factory' } }, P.inv, 13);
     lg(bikes[42], 'bike_added', { use_for: 'courier', city: bikes[42].city }, P.inv, 20);
+    // v187: e-bike regions (Lahore = all Lahore regions + DHA; courier regions with their own names) and charging stations
+    const lhr = regions.filter((r) => /lahore/i.test(r.name)).map((r) => r.id);
+    const er = (name, use, hs, cities, tot) => add('ebike_regions', { id: uid(), name, use_for: use, hs_region_ids: hs, cities, couriers_total: tot == null ? null : tot, active: true, sort: 100, created_at: ts(60) });
+    const eL = er('Lahore', 'home_sampling', lhr, [], null), eM = er('Multan', 'home_sampling', [RG('Multan').id], [], null), eF = er('Faisalabad', 'home_sampling', [RG('Faisalabad').id], [], null), eR = er('Raiwind', 'home_sampling', [RG('Raiwind').id], [], null);
+    const cC = er('Lahore Central Courier', 'courier', [], ['Gulberg', 'Mall Road', 'Model Town'], 14), cS = er('Lahore South Courier', 'courier', [], ['Johar Town', 'Township'], 8), cM = er('Multan Courier', 'courier', [], ['Multan Cantt'], 4);
+    const hsMap = new Map(); [[eL, lhr], [eM, [RG('Multan').id]], [eF, [RG('Faisalabad').id]], [eR, [RG('Raiwind').id]]].forEach(([e, ids]) => ids.forEach((id) => hsMap.set(id, e.id)));
+    bikes.forEach((b, i) => { if (b.use_for === 'courier') b.eb_region_id = [cC, cS, cM][i % 3].id; else b.eb_region_id = hsMap.get(b.region_id) || eL.id; });
+    T.ebike_issues.forEach((x) => { const b = bikes.find((y) => y.id === x.bike_id); if (b) x.eb_region_id = b.eb_region_id; });
+    const stn = (o) => add('ebike_stations', Object.assign({ id: uid(), code: null, company_id: coJ.id, eb_region_id: eL.id, city: 'Gulberg', address: null, lat: null, lng: null, in_premises: true, premises_name: null, location_type: null, location_detail: null, status: 'operational', batteries_total: 20, batteries_charged: 14, slots: 10, chargers: 2, power_kw: 6, hours: '24 hours', contact_name: null, contact_phone: null, installed_date: day(120), last_check: day(3), monthly_rent: null, electricity_by: 'Chughtai Lab', remarks: null, created_by: P.inv.id, created_at: ts(120), updated_at: ts(3) }, o));
+    stn({ name: 'Jail Road Main Lab', code: 'JBR-LHR-01', address: 'Jail Road, Lahore', lat: 31.5402, lng: 74.3355, premises_name: 'Chughtai Lab, Jail Road', contact_name: 'Store keeper', contact_phone: '03001112233' });
+    stn({ name: 'Johar Town Collection Centre', code: 'JBR-LHR-02', city: 'Johar Town', lat: 31.4697, lng: 74.2728, premises_name: 'Johar Town collection centre', batteries_total: 12, batteries_charged: 7, slots: 6, status: 'under_repair', remarks: 'One charger burnt — company informed' });
+    stn({ name: 'Model Town Swap Point', code: 'ZYP-LHR-05', company_id: coZ.id, city: 'Model Town', lat: 31.4834, lng: 74.3256, in_premises: false, location_type: 'Petrol pump', location_detail: 'PSO pump, Model Town Link Road', batteries_total: 16, batteries_charged: 11, monthly_rent: 15000, electricity_by: 'Company (JBR / ZYP)' });
+    stn({ name: 'Multan Cantt Centre', code: 'JBR-MUL-01', eb_region_id: eM.id, city: 'Multan Cantt', lat: 30.1798, lng: 71.4527, premises_name: 'Chughtai Lab, Multan Cantt', batteries_total: 8, batteries_charged: 3, status: 'under_process', installed_date: null, remarks: 'Electric connection pending' });
+    // a General user (made-up) who may only look at the E-Bike charging stations and Fuel Trends
+    const gu = person({ full_name: 'Nadia Karim', role: 'coordinator', region_id: null, employee_id: 'GU00001' });
+    ['viewer_only', 'ft_trend', 'eb_stations_view', 'page:resources', 'page_ro:resources'].forEach((k) => add('custom_permissions', { id: uid(), profile_id: gu.id, permission_key: k, granted_by: P.super.id, expires_at: null, created_at: ts(5) }));
+
     // roster change requests from the Area Incharge (Lahore Center)
     const mine = live.filter((x) => x.e.region_id === RG('Lahore Center').id && x.p.id !== P.rider.id).slice(0, 6);
     const DAYS7 = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
