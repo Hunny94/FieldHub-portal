@@ -72,43 +72,107 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
     ${sa ? `<span class="tp-act"><button type="button" class="e" data-edit-tp="${t.id}">✎ Edit</button><button type="button" class="r" data-revert="${t.id}">↩ Revert</button></span>` : ''}</div></div>`;
 
   // home-page block (everyone sees the current top performers; the person himself gets a congratulation line)
+  // v185: "Spotlight" home block — one star shown large (photo with a gold ring and crown), the others as small
+  // round pictures to tap; it moves to the next star every few seconds (stops while the mouse is on it). Short height.
+  const SPOT_CSS = `
+  #tp-wrap.tp-spot{position:relative;overflow:hidden;padding:14px 18px!important;border:0!important;
+    background:radial-gradient(120% 140% at 0% 0%,#fff7dc 0%,#fff 46%,#f3f5ff 100%)!important;box-shadow:0 1px 0 rgba(240,194,75,.5) inset,0 10px 28px -14px rgba(160,110,0,.45)!important}
+  #tp-wrap.tp-spot::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:linear-gradient(120deg,#f0c24b,#fff1c2 30%,#d99a1e 60%,#f7d77c);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+  .tp-sh{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .tp-tr{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:linear-gradient(160deg,#ffd970,#e9a91c);box-shadow:0 4px 10px -4px rgba(200,140,0,.7)}
+  .tp-sh h3{margin:0!important;font-size:16px!important;color:#5a3d00!important;letter-spacing:.1px} .tp-sh small{display:block;font-size:12px;color:#8a6a2a}
+  .tp-nav{margin-left:auto;display:flex;align-items:center;gap:6px} .tp-nav button{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#1E2A6E;color:#fff;font-size:16px;line-height:1}
+  .tp-nav button:hover{background:#2c3c96} .tp-nav span{font-size:12px;color:#8a6a2a;min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
+  .tp-stage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:center}
+  .tp-stage.solo{grid-template-columns:1fr}
+  .tp-feat{display:flex;align-items:center;gap:16px;min-width:0;animation:tpIn .45s ease both}
+  @keyframes tpIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  .tp-ring{position:relative;flex:0 0 auto;width:100px;height:100px;border-radius:50%;padding:4px;background:conic-gradient(from var(--a,0deg),#f0c24b,#fff3c4,#d99a1e,#f7d77c,#f0c24b);animation:tpSpin 6s linear infinite}
+  @property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
+  @keyframes tpSpin{to{--a:360deg}}
+  .tp-ring img,.tp-ring .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center top;display:block;border:3px solid #fff;box-sizing:border-box;background:#eef1fb}
+  .tp-ring .ini{display:grid;place-items:center;background:linear-gradient(160deg,#2f6a95,#1E2A6E);color:#fff;font:800 30px var(--font-display,'Space Grotesk',sans-serif)}
+  .tp-crown{position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:24px;filter:drop-shadow(0 2px 3px rgba(150,100,0,.45))}
+  .tp-badge{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);background:#1E2A6E;color:#ffd970;font-size:10px;font-weight:800;letter-spacing:.6px;padding:2px 8px;border-radius:99px;white-space:nowrap;border:2px solid #fff}
+  .tp-ft{min-width:0;display:flex;flex-direction:column;gap:2px}
+  .tp-ft .n{font:800 21px var(--font-display,'Space Grotesk',sans-serif);color:#151C3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-ft .s{font-size:12.5px;color:#5c6480;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-ft .m{align-self:flex-start;margin-top:4px;font-size:12px;font-weight:700;color:#7a4f00;background:linear-gradient(90deg,#ffe8a3,#ffd36b);padding:3px 10px;border-radius:99px}
+  .tp-ft .tp-act{margin-top:6px}
+  .tp-ava{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:6px 2px;-webkit-overflow-scrolling:touch} .tp-ava::-webkit-scrollbar{display:none}
+  .tp-av2{all:unset;cursor:pointer;flex:0 0 auto;width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.72;transition:opacity .2s,transform .2s}
+  .tp-av2:first-child{margin-left:auto}.tp-av2:last-child{margin-right:auto}
+  .tp-av2:hover,.tp-av2:focus-visible{opacity:1;transform:translateY(-2px)} .tp-av2.on{opacity:1}
+  .tp-av2 i{width:50px;height:50px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:2.5px solid #e6d3a0;background:linear-gradient(160deg,#2f6a95,#1E2A6E);color:#fff;font:700 15px var(--font-display,'Space Grotesk',sans-serif);box-sizing:border-box;font-style:normal}
+  .tp-av2.on i{border-color:#e9a91c;box-shadow:0 0 0 3px rgba(240,194,75,.35)}
+  .tp-av2 i img{width:100%;height:100%;object-fit:cover;object-position:center top}
+  .tp-av2 span{font-size:11px;color:#3a426a;max-width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-me{margin:-4px 0 10px;font-weight:700;color:#8a5a00;font-size:13px}
+  .tp-bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,#f0c24b,#d99a1e);width:0}
+  .tp-bar.run{animation:tpBar var(--t,5s) linear forwards} @keyframes tpBar{to{width:100%}}
+  html.fh-dark #tp-wrap.tp-spot{background:radial-gradient(120% 140% at 0% 0%,#3a2f0c 0%,#1a2150 50%,#141a42 100%)!important;box-shadow:0 10px 28px -14px rgba(0,0,0,.7)!important}
+  html.fh-dark .tp-sh h3{color:#ffe08a!important} html.fh-dark .tp-sh small,html.fh-dark .tp-nav span{color:#d9c48a} html.fh-dark .tp-ft .n{color:#fff} html.fh-dark .tp-ft .s{color:#c3cae8}
+  html.fh-dark .tp-av2 span{color:#c3cae8} html.fh-dark .tp-me{color:#ffd36b} html.fh-dark .tp-nav button{background:#E0B23B;color:#151C3F}
+  @media (max-width:700px){.tp-stage{grid-template-columns:1fr;gap:8px}.tp-ring{width:84px;height:84px}.tp-ft .n{font-size:18px}#tp-wrap.tp-spot{padding:12px 14px!important}}
+  @media (prefers-reduced-motion:reduce){.tp-ring{animation:none}.tp-feat{animation:none}.tp-bar.run{animation:none}}`;
   window.fhTopHomeHtml = async function () {
     try {
       const today = new Date().toISOString().slice(0, 10);
       const { data } = await sb.from('top_performers').select('*').gte('expires_on', today).order('perf_month', { ascending: false }).order('created_at', { ascending: false }).limit(40);
       if (!data || !data.length) return '';
-      const me = state.user && state.user.id, mine = data.find((t) => t.rider_id === me), sa = isSuperAdmin(), many = data.length > 1;
-      setTimeout(wireStrip, 0);
-      return `<div class="card" style="padding:12px 14px" id="tp-wrap"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0;flex:1">⭐ Our top performers</h3>${many ? `<span id="tp-count" class="hint" style="font-size:12px;white-space:nowrap"></span>` : ''}</div>
-        ${mine ? `<p style="margin:4px 0 0;font-weight:600;color:#8a5a00;font-size:13px">🎉 Congratulations ${esc((mine.rider_name || '').split(' ')[0])}! You were a top performer in ${esc(monthLabel(mine.perf_month))}.</p>` : ''}
-        <div style="position:relative;margin-top:8px">
-          <div id="tp-strip" style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch">${data.map((t) => `<div data-tp="${t.id}" style="scroll-snap-align:start;flex:0 0 auto">${card(t, t.rider_id === me, sa)}</div>`).join('')}</div>
-          ${many ? `<button type="button" id="tp-prev" aria-label="Previous" style="position:absolute;left:-4px;top:42%;width:30px;height:30px;border-radius:50%;border:0;background:rgba(30,42,110,.85);color:#fff;font-size:16px;cursor:pointer;display:none">‹</button>
-          <button type="button" id="tp-next" aria-label="Next" style="position:absolute;right:-4px;top:42%;width:30px;height:30px;border-radius:50%;border:0;background:rgba(30,42,110,.85);color:#fff;font-size:16px;cursor:pointer">›</button>
-          <div id="tp-fade" style="position:absolute;right:0;top:0;bottom:10px;width:34px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--card,#fff));opacity:.9"></div>` : ''}
-        </div>
-        ${many ? `<div id="tp-hint" style="text-align:center;font-size:12px;opacity:.75;margin-top:-2px">👈 Swipe to see more top performers 👉</div><div id="tp-dots" style="display:flex;justify-content:center;gap:5px;margin-top:4px">${data.map((_, i) => `<i data-d="${i}" style="width:6px;height:6px;border-radius:50%;background:rgba(150,160,210,.5);display:inline-block"></i>`).join('')}</div>` : ''}</div>`;
+      if (!document.getElementById('tp-spot-css')) { const st = document.createElement('style'); st.id = 'tp-spot-css'; st.textContent = SPOT_CSS; document.head.appendChild(st); }
+      const me = state.user && state.user.id, mine = data.find((t) => t.rider_id === me), many = data.length > 1;
+      // the person himself is shown first
+      const list = mine ? [mine, ...data.filter((t) => t !== mine)] : data;
+      window.__tpList = list;
+      const months = [...new Set(list.map((t) => monthLabel(t.perf_month)))];
+      setTimeout(wireSpot, 0);
+      return `<div class="card tp-spot" id="tp-wrap" aria-roledescription="carousel" aria-label="Top performers">
+        <div class="tp-sh"><span class="tp-tr" aria-hidden="true">🏆</span><div><h3>Our top performers</h3><small>${esc(months.slice(0, 2).join(' · '))} · ${list.length} ${list.length === 1 ? 'star' : 'stars'}</small></div>
+          ${many ? `<div class="tp-nav"><button type="button" id="tp-prev" aria-label="Previous">‹</button><span id="tp-count">1 / ${list.length}</span><button type="button" id="tp-next" aria-label="Next">›</button></div>` : ''}</div>
+        ${mine ? `<p class="tp-me">🎉 Congratulations ${esc((mine.rider_name || '').split(' ')[0])}! You were a top performer in ${esc(monthLabel(mine.perf_month))}.</p>` : ''}
+        <div class="tp-stage ${many ? '' : 'solo'}"><div id="tp-feat" aria-live="polite"></div>
+          ${many ? `<div class="tp-ava" id="tp-ava" role="tablist">${list.map((t, i) => `<button type="button" class="tp-av2" role="tab" data-i="${i}" title="${esc(t.rider_name)}"><i>${t.photo ? `<img src="${t.photo}" alt="">` : esc(initials(t.rider_name))}</i><span>${esc((t.rider_name || '').split(' ')[0])}</span></button>`).join('')}</div>` : ''}</div>
+        ${many ? '<i class="tp-bar" id="tp-bar"></i>' : ''}</div>`;
     } catch (_e) { return ''; }
   };
-  function wireStrip() {
-    const st = document.getElementById('tp-strip'); if (!st) return;
-    const items = [...st.children], prev = document.getElementById('tp-prev'), next = document.getElementById('tp-next'), cnt = document.getElementById('tp-count'), dots = [...document.querySelectorAll('#tp-dots i')], fade = document.getElementById('tp-fade'), hint = document.getElementById('tp-hint');
-    const upd = () => {
-      const x = st.scrollLeft, w = items[0] ? items[0].offsetWidth + 12 : 1, i = Math.min(items.length - 1, Math.round(x / w)), end = x + st.clientWidth >= st.scrollWidth - 4;
-      if (cnt) cnt.textContent = (i + 1) + ' of ' + items.length; dots.forEach((d, k) => { d.style.background = k === i ? '#f0c24b' : 'rgba(150,160,210,.5)'; d.style.transform = k === i ? 'scale(1.4)' : ''; });
-      if (prev) prev.style.display = x > 8 ? 'block' : 'none'; if (next) next.style.display = end ? 'none' : 'block'; if (fade) fade.style.display = end ? 'none' : 'block';
-      if (hint && x > 40) hint.style.opacity = '0';
+  function wireSpot() {
+    const wrap = document.getElementById('tp-wrap'), feat = document.getElementById('tp-feat'), list = window.__tpList || [];
+    if (!wrap || !feat || !list.length) return;
+    const me = state.user && state.user.id, sa = isSuperAdmin(), T = 5000;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let i = 0, timer = null, paused = false;
+    const show = (k) => {
+      i = (k + list.length) % list.length; const t = list[i];
+      feat.innerHTML = `<div class="tp-feat"><div class="tp-ring"><span class="tp-crown" aria-hidden="true">👑</span>${t.photo ? `<img src="${t.photo}" alt="">` : `<div class="ini">${esc(initials(t.rider_name))}</div>`}<span class="tp-badge">TOP ${esc(new Date(t.perf_month + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short' }).toUpperCase())}</span></div>
+        <div class="tp-ft"><span class="n" title="${esc(t.rider_name)}">${esc(t.rider_name)}${t.rider_id === me ? ' · You' : ''}</span><span class="s">${esc(t.employee_id || '')}${t.region_name ? ' · ' + esc(t.region_name) : ''}</span>
+          <span class="m">⭐ Top performer · ${esc(monthLabel(t.perf_month))}</span>
+          ${sa ? `<span class="tp-act"><button type="button" class="e" data-edit-tp="${t.id}">✎ Edit</button><button type="button" class="r" data-revert="${t.id}">↩ Revert</button></span>` : ''}</div></div>`;
+      wrap.querySelectorAll('.tp-av2').forEach((b) => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); if (on && b.parentElement) { const p = b.parentElement; if (b.offsetLeft < p.scrollLeft || b.offsetLeft + b.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: b.offsetLeft - 8, behavior: reduce ? 'auto' : 'smooth' }); } });
+      const c = document.getElementById('tp-count'); if (c) c.textContent = (i + 1) + ' / ' + list.length;
+      const bar = document.getElementById('tp-bar'); if (bar) { bar.classList.remove('run'); void bar.offsetWidth; if (!paused && !reduce) { bar.style.setProperty('--t', T + 'ms'); bar.classList.add('run'); } }
     };
-    st.addEventListener('scroll', upd, { passive: true }); window.addEventListener('resize', upd); upd();
-    if (prev) prev.onclick = () => st.scrollBy({ left: -(items[0].offsetWidth + 12), behavior: 'smooth' }); if (next) next.onclick = () => st.scrollBy({ left: items[0].offsetWidth + 12, behavior: 'smooth' });
-    // a small nudge on the first view so people notice the strip moves
-    if (items.length > 1 && !st.dataset.nudged) { st.dataset.nudged = '1'; setTimeout(() => { st.scrollTo({ left: 40, behavior: 'smooth' }); setTimeout(() => st.scrollTo({ left: 0, behavior: 'smooth' }), 500); }, 900); }
-    st.addEventListener('click', async (e) => {
+    const play = () => { clearInterval(timer); if (list.length < 2 || reduce) return; timer = setInterval(() => { if (!document.body.contains(wrap)) { clearInterval(timer); return; } if (!paused && !document.hidden) show(i + 1); }, T); };
+    show(0); play();
+    const prev = document.getElementById('tp-prev'), next = document.getElementById('tp-next');
+    if (prev) prev.onclick = () => { show(i - 1); play(); };
+    if (next) next.onclick = () => { show(i + 1); play(); };
+    wrap.querySelectorAll('.tp-av2').forEach((b) => { b.onclick = () => { show(+b.dataset.i); play(); }; });
+    const pause = (on) => { paused = on; const bar = document.getElementById('tp-bar'); if (bar) { if (on) bar.classList.remove('run'); else { bar.classList.remove('run'); void bar.offsetWidth; if (!reduce) bar.classList.add('run'); } } if (!on) play(); };
+    wrap.addEventListener('mouseenter', () => pause(true)); wrap.addEventListener('mouseleave', () => pause(false));
+    wrap.addEventListener('focusin', () => pause(true)); wrap.addEventListener('focusout', () => pause(false));
+    // swipe on phones
+    let x0 = null;
+    feat.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    feat.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { show(i + (dx < 0 ? 1 : -1)); play(); } }, { passive: true });
+    wrap.addEventListener('click', async (e) => {
       const ed = e.target.closest('[data-edit-tp]'); if (ed) { window.fhTopEdit(ed.dataset.editTp); return; }
       const b = e.target.closest('[data-revert]'); if (!b) return;
       if (!confirm('Revert this top performer? The entry and its picture are removed from every home page.')) return;
       const r = await sb.from('top_performers').delete().eq('id', b.dataset.revert);
-      toast(r.error ? 'Could not revert: ' + r.error.message : 'Top performer reverted'); if (!r.error) { const el = st.querySelector('[data-tp="' + b.dataset.revert + '"]'); if (el) el.remove(); if (!st.children.length) document.getElementById('tp-wrap').remove(); else upd(); }
+      toast(r.error ? 'Could not revert: ' + r.error.message : 'Top performer reverted');
+      if (!r.error) { if (typeof renderDashboard === 'function' && state.view === 'dashboard') renderDashboard(); else wrap.remove(); }
     });
   }
 
