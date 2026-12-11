@@ -1285,7 +1285,8 @@ async function afterLogin(user){
 
   fhWatchAccount(); fhKeepSession();
   // v116: the Super Admin types the 2-step code at every sign-in (migration_76). Nothing else loads until then.
-  if (profile.role === 'super_admin' && !(await fhLoginCodeGate())) return;
+  // v187: also anyone the Super Admin switched the sign-in code on for (the check returns at once when it is not needed)
+  if (!(await fhLoginCodeGate())) return;
   if (profile.must_change_password){
     showForcedPasswordChange();
     return;
@@ -2332,7 +2333,7 @@ const NAV_LABEL = {
   ft_trend:'Trends', ft_data:'Uploaded Data', ft_upload:'Upload Fuel File',
   fr_my:'My Fuel Readings', fr_daily:'Daily Readings', fr_monthly:'Monthly Entry', fr_review:'Month-end Review', fr_people:'Fuel People', fr_bikes:'Bike Numbers', fr_settings:'Fuel Settings',
   pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', prn_dash:'Barcode Coverage', prn_devcov:'Device Coverage', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log', rc_requests:'Roster Change Requests',
-  eb_dash:'E-Bike Dashboard', eb_bikes:'E-Bikes & Issuance', eb_faults:'E-Bike Repairs', eb_bills:'E-Bike Billing', eb_savings:'Savings', eb_access:'E-Bike Access & Settings', eb_my:'My E-Bike'
+  eb_dash:'E-Bike Dashboard', eb_bikes:'E-Bikes & Issuance', eb_faults:'E-Bike Repairs', eb_bills:'E-Bike Billing', eb_savings:'Savings', eb_stations:'Charging Stations', eb_access:'E-Bike Access & Settings', eb_my:'My E-Bike'
 };
 // Groups the sidebar into collapsible sections. 'dashboard' always stands alone at top.
 const NAV_GROUPS = [
@@ -2344,7 +2345,7 @@ const NAV_GROUPS = [
   { id: 'g_inventory',  label: 'Inventory',     items: ['expiries','tools','my_pos'] },
   { id: 'g_fuel',       label: 'Fuel Trends',   items: ['ft_trend','ft_data','ft_upload'] },
   { id: 'g_freimb',     label: 'Fuel Reimbursement', items: ['fr_my','fr_daily','fr_monthly','fr_review','fr_people','fr_bikes','fr_settings'] },
-  { id: 'g_ebike',      label: 'E-Bike Project', items: ['eb_my','eb_dash','eb_bikes','eb_faults','eb_bills','eb_savings','eb_access'] },
+  { id: 'g_ebike',      label: 'E-Bike Project', items: ['eb_my','eb_dash','eb_bikes','eb_faults','eb_bills','eb_savings','eb_stations','eb_access'] },
   { id: 'g_pos',        label: 'Portable Devices', items: ['prn_devcov','pos_dash','pos_stock','pos_repairs','prn_dash','prn_stock','prn_repairs'] },
   { id: 'g_admin',      label: 'Admin',         items: ['regions','settings','reports','activitylog'] }
 ];
@@ -2414,7 +2415,7 @@ const NAV_ICON_DEFAULT = {
   ft_trend:'svg:chart', ft_data:'svg:list', ft_upload:'svg:plus', g_fuel:'svg:fuel',
   fr_my:'svg:fuel', fr_daily:'svg:calendar', fr_monthly:'svg:clipboard', fr_review:'svg:check', fr_people:'svg:users', fr_bikes:'svg:card', fr_settings:'svg:gear', g_freimb:'svg:fuel',
   pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', prn_stock:'svg:list', prn_repairs:'svg:wrench', prn_dash:'svg:chart', prn_devcov:'svg:chart', g_pos:'svg:card', my_pos:'svg:card',
-  rc_requests:'svg:swap', eb_my:'svg:bike', eb_dash:'svg:grid', eb_bikes:'svg:bike', eb_faults:'svg:wrench', eb_bills:'svg:card', eb_savings:'svg:coins', eb_access:'svg:lock', g_ebike:'svg:bike',
+  rc_requests:'svg:swap', eb_my:'svg:bike', eb_dash:'svg:grid', eb_bikes:'svg:bike', eb_faults:'svg:wrench', eb_bills:'svg:card', eb_savings:'svg:coins', eb_stations:'svg:bolt', eb_access:'svg:lock', g_ebike:'svg:bike',
   g_knowledge:'svg:book', g_people:'svg:users', g_operations:'svg:briefcase', g_fieldvisits:'svg:clipboard', g_inventory:'svg:box', g_admin:'svg:lock'
 };
 // icon for a menu entry: the Super Admin's choice if there is one ('' = removed), otherwise the built-in default
@@ -4527,6 +4528,10 @@ async function renderTeam(){
   }
 
   const nonPending = state.profilesInScope.filter(p=>p.status!=='pending');
+  // v187: General users (Coordinator role + "General user" permission) get their own group instead of sitting under Coordinator
+  const genIds = new Set();
+  try { const { data: gu } = await sb.from('custom_permissions').select('profile_id, expires_at').eq('permission_key', 'viewer_only'); (gu || []).forEach(g => { if (!g.expires_at || new Date(g.expires_at) > new Date()) genIds.add(g.profile_id); }); } catch (_e) {}
+  const grpOf = (p) => (genIds.has(p.id) && !['admin', 'super_admin'].includes(p.role)) ? 'general_user' : p.role;
   const activeCount = nonPending.filter(p=>p.status==='active').length;
   const disabledCount = nonPending.filter(p=>p.status==='disabled').length;
   if (isSuperAdmin()){
@@ -4540,21 +4545,21 @@ async function renderTeam(){
       <input type="text" id="team-search" placeholder="Search name, Employee ID, role, mobile…" style="min-width:240px; padding:8px 10px; border:1px solid var(--line); border-radius:7px;">
     </div>`;
   const roleGroupOrder = isAdmin()
-    ? ['rider','regional_poc','team_lead','coordinator','inventory_coordinator','admin','super_admin']
-    : ['team_lead','coordinator','regional_poc','inventory_coordinator','rider','admin','super_admin'];
+    ? ['rider','regional_poc','team_lead','coordinator','inventory_coordinator','courier_supervisor','general_user','admin','super_admin']
+    : ['team_lead','coordinator','regional_poc','inventory_coordinator','courier_supervisor','general_user','rider','admin','super_admin'];
   roleGroupOrder.forEach(role => {
-    const members = nonPending.filter(p => p.role === role);
+    const members = nonPending.filter(p => grpOf(p) === role);
     if (!members.length) return;
     const groupId = 'team-grp-' + role;
     const groupActive = members.filter(p=>p.status==='active').length;
     const groupDisabled = members.filter(p=>p.status==='disabled').length;
     html += `
       <button class="nav-group-header team-group-header collapsed" data-team-group-toggle="${groupId}" style="color:var(--ink); padding:12px 4px;">
-        <span>${ROLE_LABEL[role]} (${members.length} — ${groupActive} active, ${groupDisabled} disabled)</span><span class="nav-group-arrow">▾</span>
+        <span>${role === 'general_user' ? 'General users' : ROLE_LABEL[role]} (${members.length} — ${groupActive} active, ${groupDisabled} disabled)</span><span class="nav-group-arrow">▾</span>
       </button>
       <div class="nav-group-items collapsed" id="${groupId}">
         <table><thead><tr><th>Name</th><th>Mobile</th><th>Employee ID</th><th>Region(s)</th>${isSuperAdmin()?'<th>Last active · Web</th><th>Last active · App</th>':''}<th>Status</th>${isAdmin()?'<th></th>':''}</tr></thead><tbody>
-        ${members.map(p=>`<tr data-team-row data-search="${escapeHtml((p.full_name+' '+(p.employee_id||'')+' '+ROLE_LABEL[role]+' '+designationLabel(p)+' '+(p.phone||'')).toLowerCase())}">
+        ${members.map(p=>`<tr data-team-row data-search="${escapeHtml((p.full_name+' '+(p.employee_id||'')+' '+(role === 'general_user' ? 'General user' : ROLE_LABEL[role])+' '+designationLabel(p)+' '+(p.phone||'')).toLowerCase())}">
           <td>${escapeHtml(p.full_name)}${designationTag(p)}</td>
           <td class="mono">${escapeHtml(toLocalPhone(p.phone)||'—')}</td>
           <td class="mono">${escapeHtml(p.employee_id||'—')}</td>
@@ -4793,6 +4798,10 @@ async function openApproveModal(profileId){
   const p = state.profilesInScope.find(x=>x.id===profileId);
   const isMultiRegionRole = ['regional_poc','team_lead','coordinator','inventory_coordinator'].includes(p.role);
   const { data: existingRegions } = await sb.from('profile_regions').select('region_id').eq('profile_id', profileId);
+  // v187: General users and Courier Supervisors have no region — what they see comes from their permissions
+  let isGen = false;
+  try { const { data: gp } = await sb.from('custom_permissions').select('expires_at').eq('profile_id', profileId).eq('permission_key', 'viewer_only'); isGen = (gp || []).some(g => !g.expires_at || new Date(g.expires_at) > new Date()); } catch (_e) {}
+  const noRegion = (role) => role === 'courier_supervisor' || (isGen && !['admin','super_admin'].includes(role));
   const selectedIds = new Set((existingRegions||[]).map(r=>r.region_id));
   if (!selectedIds.size && p.region_id) selectedIds.add(p.region_id);
   const canEditCredentials = isAdmin() || hasPermission('edit_credentials');
@@ -4824,6 +4833,7 @@ async function openApproveModal(profileId){
       <div class="form-row" id="ap-region-wrap">
         <label>Region(s)</label>
         <div id="ap-region-all" class="hint" style="${p.role==='super_admin'?'':'display:none;'}padding:8px 10px;border:1px solid var(--line);border-radius:8px">All regions — the Super Admin sees and manages the whole portal.</div>
+        <div id="ap-region-none" class="hint" style="display:none;padding:8px 10px;border:1px solid var(--line);border-radius:8px">No region — ${isGen ? 'a General user' : 'this role'} sees only what is given in Settings → Access Control (and, for the Courier Supervisor, the courier e-bikes and courier Fuel Trends).</div>
         <div id="ap-region-single" style="${isMultiRegionRole||p.role==='super_admin'?'display:none;':''}">
           <select id="ap-region">${singleRegionOptions}</select>
         </div>
@@ -4858,13 +4868,17 @@ async function openApproveModal(profileId){
   fillDesignationOptions(p.role);
   document.getElementById('ap-role').addEventListener('change', (e) => fillDesignationOptions(e.target.value));
 
-  document.getElementById('ap-role').onchange = (e) => {
-    const multi = ['regional_poc','team_lead','coordinator','inventory_coordinator'].includes(e.target.value);
-    const all = e.target.value === 'super_admin';
-    document.getElementById('ap-region-all').style.display = all ? 'block' : 'none';
-    document.getElementById('ap-region-single').style.display = multi || all ? 'none' : 'block';
-    document.getElementById('ap-region-multi').style.display = multi && !all ? 'block' : 'none';
+  const showRegion = (r) => {
+    const none = noRegion(r);
+    const multi = ['regional_poc','team_lead','coordinator','inventory_coordinator'].includes(r);
+    const all = r === 'super_admin';
+    document.getElementById('ap-region-none').style.display = none ? 'block' : 'none';
+    document.getElementById('ap-region-all').style.display = all && !none ? 'block' : 'none';
+    document.getElementById('ap-region-single').style.display = multi || all || none ? 'none' : 'block';
+    document.getElementById('ap-region-multi').style.display = multi && !all && !none ? 'block' : 'none';
   };
+  document.getElementById('ap-role').onchange = (e) => showRegion(e.target.value);
+  showRegion(p.role);
   document.getElementById('ap-select-all-regions').onclick = () => {
     document.querySelectorAll('.ap-region-check').forEach(cb => cb.checked = true);
   };
@@ -4881,7 +4895,7 @@ async function openApproveModal(profileId){
     const regionIdToSave = isMulti ? (checked[0] || null) : (document.getElementById('ap-region').value || null);
 
     const payload = { role, status, region_id: regionIdToSave };
-    if (role === 'super_admin') delete payload.region_id;   // v117: the Super Admin covers all regions; the stored value is left as it is
+    if (role === 'super_admin' || noRegion(role)) delete payload.region_id;   // v117: the Super Admin covers all regions; v187: no-region roles — the stored value is left as it is
     // Only touch designation_id once the designations feature exists (migration_25 run).
     if (state.designations.length) payload.designation_id = document.getElementById('ap-designation').value || null;
     if (canEditCredentials){
@@ -4903,7 +4917,8 @@ async function openApproveModal(profileId){
       return;
     }
 
-    if (isMulti){
+    if (noRegion(role)) { /* v187: no region for General users / Courier Supervisor — region links left untouched */ }
+    else if (isMulti){
       await sb.from('profile_regions').delete().eq('profile_id', profileId);
       if (checked.length){
         await sb.from('profile_regions').insert(checked.map(region_id => ({ profile_id: profileId, region_id })));
