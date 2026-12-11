@@ -11,10 +11,11 @@ window.FHDEMO_LOGINS = [
   { role: 'team_lead', label: 'Area Incharge', phone: '03000000004', name: 'Kamran Shah' },
   { role: 'coordinator', label: 'Coordinator', phone: '03000000005', name: 'Ayesha Noor' },
   { role: 'inventory_coordinator', label: 'Inventory Coordinator', phone: '03000000006', name: 'Faisal Iqbal' },
-  { role: 'rider', label: 'Rider', phone: '03000000007', name: 'Ali Hassan' }
+  { role: 'rider', label: 'Rider', phone: '03000000007', name: 'Ali Hassan' },
+  { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 1;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 2;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -395,6 +396,81 @@ window.FHDEMO_SEED = function (todayIso) {
   const views = ['dashboard', 'requests', 'roster', 'tasks', 'circulars', 'tools', 'expiry', 'fieldvisits', 'reports'];
   for (let n = 0; n < 14; n++) views.forEach((v, i) => add('usage_daily', { id: T.usage_daily ? T.usage_daily.length + 1 : 1, day: day(n), view: v, hits: ri(5, 120) - i * 4 }));
   T.profiles.forEach((p) => { if (p.status === 'active') add('user_activity', { user_id: p.id, last_active_at: ts(ri(0, 6)), last_source: chance(0.7) ? 'app' : 'web', web_last_at: ts(ri(0, 9)), app_last_at: ts(ri(0, 3)) }); });
+
+  // ---------- v185: E-Bike Project + roster change requests (added last so the older sample data stays the same)
+  {
+    const csup = person({ full_name: 'Zahid Rafiq', phone: '03000000008', role: 'courier_supervisor', region_id: RG('Lahore Center').id, employee_id: 'CL-0008' });
+    csup.recovery_email = csup.email = 'zahid.rafiq@example.com';
+    const coJ = add('ebike_companies', { id: uid(), code: 'JBR', name: 'JBR Eswap', contact: 'Sales desk 042-1234567', active: true, created_at: ts(150) });
+    const coZ = add('ebike_companies', { id: uid(), code: 'ZYP', name: 'ZYP Technologies', contact: null, active: true, created_at: ts(150) });
+    const live = T.roster_entries.filter((e) => e.status !== 'removed').map((e) => ({ e, p: T.profiles.find((x) => x.id === e.rider_id) })).filter((x) => x.p);
+    const subN = (id) => (T.sub_regions.find((x) => x.id === id) || {}).name || null;
+    const firstSub = (r) => (T.sub_regions.find((x) => x.region_id === r.id) || {}).name || r.name;
+    const bikes = [];
+    for (let i = 0; i < 46; i++) {
+      const co = i % 3 === 2 ? coZ : coJ; const courier = i >= 34;
+      const rg = courier ? RG(['Lahore Center', 'Lahore South', 'Multan'][i % 3]) : (i < 26 ? RG(live[i * 3 % live.length].e.region_id ? T.regions.find((r) => r.id === live[i * 3 % live.length].e.region_id).name : 'Lahore Center') : pick(regions));
+      bikes.push(add('ebikes', { id: uid(), company_id: co.id, model: co === coJ ? 'E-Swap 60V' : 'ZYP Cargo X', color: pick(['Blue', 'White', 'Black']), engine_no: (co === coJ ? 'JM' : 'ZM') + (240100 + i), chassis_no: (co === coJ ? 'JC' : 'ZC') + (880200 + i * 7),
+        reg_no: i >= 44 ? null : 'LE' + String.fromCharCode(65 + (i % 5)) + '-24-' + (3100 + i), battery_no: 'BT-' + (5500 + i), use_for: courier ? 'courier' : 'home_sampling', status: 'in_stock', region_id: rg.id, city: firstSub(rg),
+        received_date: day(ri(95, 160)), purchase_cost: null, monthly_rent: co === coJ ? 9500 : 8800, remark: null, created_at: ts(ri(95, 160)), updated_at: ts(3) }));
+    }
+    const issue = (b, o) => { const r = add('ebike_issues', Object.assign({ id: uid(), bike_id: b.id, kind: 'rider', holder1_id: null, holder1_name: null, holder1_emp: null, holder1_phone: null, holder2_id: null, holder2_name: null, holder2_emp: null, holder2_phone: null, managed_by: null, region_id: b.region_id, city: b.city, issued_date: day(ri(25, 90)), issue_note: null, odo_out: null, returned_date: null, return_note: null, odo_in: null, issued_by: P.inv.id, returned_by: null, created_at: ts(ri(25, 90)) }, o)); if (!r.returned_date) b.status = 'issued'; return r; };
+    // riders: the demo rider (Ali Hassan) first
+    const meIdx = live.findIndex((x) => x.p.id === P.rider.id); if (meIdx > 0) live.unshift(live.splice(meIdx, 1)[0]);
+    for (let i = 0; i < 26; i++) { const x = live[(i * 2) % live.length]; const b = bikes[i]; b.region_id = x.e.region_id; b.city = subN(x.e.sub_region_id) || b.city;
+      issue(b, { kind: 'rider', holder1_id: x.p.id, holder1_name: x.p.full_name, holder1_emp: x.p.employee_id, holder1_phone: x.e.official_mobile || null, region_id: b.region_id, city: b.city }); }
+    issue(bikes[2], { kind: 'rider', holder1_name: 'Shahid Mehmood', holder1_emp: 'CL-0990', issued_date: day(140), returned_date: day(100), return_note: 'Rider resigned', created_at: ts(140) });
+    bikes[30].status = 'in_repair'; bikes[31].status = 'in_repair'; bikes[32].status = 'retired';
+    issue(bikes[33], { kind: 'pool', managed_by: 'H/O store (spare for breakdowns)' });
+    const cour = [['Imtiaz Ali', 'CR-301'], ['Naveed Akhtar', 'CR-302'], ['Rashid Khan', 'CR-303'], ['Waqas Javed', 'CR-304'], ['Sajid Hussain', 'CR-305'], ['Tariq Mehmood', 'CR-306'], ['Junaid Iqbal', 'CR-307'], ['Asif Raza', 'CR-308'], ['Kashif Nadeem', 'CR-309'], ['Adnan Saeed', 'CR-310'], ['Umair Aslam', 'CR-311'], ['Fahad Latif', 'CR-312']];
+    let ci = 0;
+    for (let i = 34; i < 42; i++) { const two = i < 38; const a = cour[ci++]; const b2 = two ? cour[ci++] : null;
+      issue(bikes[i], { kind: 'courier', holder1_name: a[0], holder1_emp: a[1], holder1_phone: '0300' + ri(1000000, 9999999), holder2_name: b2 ? b2[0] : null, holder2_emp: b2 ? b2[1] : null, holder2_phone: b2 ? '0300' + ri(1000000, 9999999) : null }); }
+    issue(bikes[44], { kind: 'outside', holder1_name: 'Hamza Yousaf', holder1_emp: 'CL-0712', holder1_phone: '03214567890', issue_note: 'Lab staff for urgent pick-ups' });
+    issue(bikes[45], { kind: 'outside', holder1_name: 'Saad Anwar', holder1_emp: 'CL-0715', holder1_phone: '03334567812' });
+    // repairs
+    const fault = (b, o) => add('ebike_faults', Object.assign({ id: uid(), bike_id: b.id, fault: 'Battery not charging / low backup', detail: null, status: 'reported', reported_date: day(3), reported_by: P.inv.id, reported_by_name: P.inv.full_name, sent_date: null, returned_date: null, cost: null, outcome: null, back_to: null, created_at: ts(3), updated_at: ts(2) }, o));
+    fault(bikes[30], { fault: 'Motor problem', detail: 'Motor makes noise above 30 km/h', status: 'at_ho', reported_date: day(6), sent_date: day(5) });
+    fault(bikes[31], { fault: 'Accident damage', detail: 'Front fork bent', status: 'at_factory', reported_date: day(15), sent_date: day(13) });
+    fault(bikes[3], { fault: 'Brakes', detail: 'Rear brake weak', status: 'reported', reported_date: day(1), reported_by: null, reported_by_name: 'Rider (self-reported)' });
+    fault(bikes[5], { fault: 'Tyre / puncture', status: 'repaired', reported_date: day(40), sent_date: day(39), returned_date: day(37), cost: 1800, outcome: 'Tube changed', back_to: 'holder' });
+    fault(bikes[7], { fault: 'Display / meter', status: 'repaired', reported_date: day(70), sent_date: day(68), returned_date: day(60), cost: 6500, outcome: 'Display replaced under warranty part', back_to: 'stock' });
+    fault(bikes[32], { fault: 'Accident damage', detail: 'Frame cracked', status: 'irreparable', reported_date: day(50), sent_date: day(49), returned_date: day(30), cost: 0, outcome: 'Factory: frame not repairable' });
+    // monthly bills (last 6 months) for bikes that were in use
+    for (let m = 1; m <= 6; m++) {
+      bikes.forEach((b, i) => {
+        if (b.status === 'retired' || (b.status === 'in_stock' && i !== 2) || (i >= 26 && i < 34 && i !== 33)) return;
+        if (m >= 5 && i % 4 === 1) return;   // some bikes came later
+        const km = b.use_for === 'courier' ? ri(1300, 2400) : ri(650, 1450);
+        add('ebike_bills', { id: uid(), bike_id: b.id, month: ym(m) + '-01', amount: Math.round(km * (2.2 + rnd() * 0.8)), km, bill_no: (b.company_id === coJ.id ? 'JBR-' : 'ZYP-') + ym(m).replace('-', '') + '-' + (100 + i), paid: m > 1 || i % 3 !== 0, paid_date: m > 1 ? day(m * 30 - 20) : null, note: null, created_by: P.inv.id, created_at: ts(m * 30 - 25), updated_at: ts(m * 30 - 25) });
+      });
+    }
+    bikes.slice(0, 12).forEach((b) => add('ebike_expenses', { id: uid(), bike_id: b.id, company_id: b.company_id, exp_date: day(ri(90, 120)), kind: 'Registration', amount: 2500, note: 'Number plate and token', created_by: P.inv.id, created_at: ts(100) }));
+    add('ebike_expenses', { id: uid(), bike_id: null, company_id: coJ.id, exp_date: day(45), kind: 'Insurance', amount: 45000, note: 'Fleet insurance — JBR bikes', created_by: P.super.id, created_at: ts(45) });
+    add('ebike_expenses', { id: uid(), bike_id: null, company_id: null, exp_date: day(20), kind: 'Accessories', amount: 18000, note: 'Helmets and phone holders', created_by: P.inv.id, created_at: ts(20) });
+    add('ebike_settings', { key: 'courier_total', value: { _all: 26, 'Gulberg': 8, 'Johar Town': 6, 'Multan Cantt': 4 }, updated_by: P.super.id, updated_at: ts(30) });
+    add('ebike_settings', { key: 'fuel_rate', value: { mode: 'trends' }, updated_by: P.super.id, updated_at: ts(30) });
+    add('ebike_access', { user_id: P.poc.id, can_manage: false, pages: ['eb_dash', 'eb_bikes'], region_ids: [], cities: [], uses: [], note: 'Sample', updated_by: P.super.id, updated_at: ts(10) });
+    let lid = 1;
+    const lg = (b, action, detail, who, n) => add('ebike_log', { id: lid++, bike_id: b ? b.id : null, action, detail, by_user: who.id, by_name: who.full_name, at: ts(n) });
+    lg(bikes[3], 'fault_reported', { fault: 'Brakes', status: 'reported' }, P.rider, 1);
+    lg(bikes[30], 'fault_at_ho', { status: { old: 'reported', new: 'at_ho' } }, P.inv, 5);
+    lg(bikes[44], 'issued', { kind: 'outside', holder1_name: 'Hamza Yousaf' }, P.inv, 8);
+    lg(bikes[31], 'fault_at_factory', { status: { old: 'reported', new: 'at_factory' } }, P.inv, 13);
+    lg(bikes[42], 'bike_added', { use_for: 'courier', city: bikes[42].city }, P.inv, 20);
+    // roster change requests from the Area Incharge (Lahore Center)
+    const mine = live.filter((x) => x.e.region_id === RG('Lahore Center').id && x.p.id !== P.rider.id).slice(0, 6);
+    const DAYS7 = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const rq = (x, changes, reason, o) => add('roster_change_requests', Object.assign({ id: uid(), entry_id: x.e.id, rider_id: x.p.id, rider_name: x.p.full_name, employee_id: x.p.employee_id, region_id: x.e.region_id, changes, reason, when_mode: 'now', effective_date: null, status: 'pending', requested_by: P.ai.id, requested_by_name: P.ai.full_name, requested_at: ts(1), decided_by: null, decided_by_name: null, decided_at: null, decision_note: null, applied_at: null, apply_note: null }, o));
+    const dOff = (x, nd) => ({ day_off: { old: x.e.day_off, new: nd, old_label: x.e.day_off || '—', new_label: nd } });
+    if (mine.length >= 5) {
+      rq(mine[0], dOff(mine[0], DAYS7[(DAYS7.indexOf(mine[0].e.day_off) + 2) % 7]), 'Rider asked for a different day off for family reasons; swapped with a teammate.', { requested_at: ts(0, 6) });
+      rq(mine[1], { shift_id: { old: mine[1].e.shift_id, new: shifts[1].id, old_label: (shifts.find((s) => s.id === mine[1].e.shift_id) || {}).name || '—', new_label: shifts[1].name } }, 'Evening orders are growing in his area.', { when_mode: 'date', effective_date: day(-5), requested_at: ts(1, 9) });
+      rq(mine[2], { hotspot: { old: mine[2].e.hotspot, new: 'Liberty Market', old_label: mine[2].e.hotspot || '—', new_label: 'Liberty Market' } }, 'Cover for the rider on leave.', { requested_at: ts(2, 7) });
+      rq(mine[3], dOff(mine[3], 'Sunday'), 'Sunday off as per new plan.', { status: 'applied', decided_by: P.super.id, decided_by_name: P.super.full_name, decided_at: ts(6), applied_at: ts(6), requested_at: ts(7) });
+      rq(mine[4], dOff(mine[4], 'Friday'), 'Wants Friday off.', { status: 'rejected', decided_by: P.super.id, decided_by_name: P.super.full_name, decided_at: ts(9), decision_note: 'Fridays already have too many riders off in Gulberg.', requested_at: ts(10) });
+    }
+  }
 
   // clean helper fields
   T.profiles.forEach((p) => { delete p._region; delete p._sub; });
