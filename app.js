@@ -73,6 +73,7 @@ const ROLE_LABEL = {
   team_lead: 'Area Incharge',
   coordinator: 'Coordinator',
   inventory_coordinator: 'Inventory Coordinator',
+  courier_supervisor: 'Courier Supervisor',   // v185: courier e-bikes + courier Fuel Trends
   rider: 'Rider'
 };
 
@@ -1317,6 +1318,8 @@ async function afterLogin(user){
   // all reference lists load together instead of one after another
   await Promise.all([loadRegions(), loadDesignations(), loadCategories(), loadReferenceData(true)]);
   try { const pr = await sb.from('pos_machines').select('id', { count: 'exact', head: true }).eq('rider_id', state.user.id); state.hasPos = (pr.count || 0) > 0; } catch (_e) { state.hasPos = false; }
+  try { if (typeof fhEbInit === 'function') await fhEbInit(); } catch (_e) {}   // v185: e-bike access + "My E-Bike"
+  try { if (typeof fhRcInit === 'function') fhRcInit(); } catch (_e) {}         // v185: approved roster changes whose date has come
   // v101: a page restored long after the last activity (laptop slept, browser reopened) is signed out before anything shows
   if (fhIdleExpiredAtStart()) { try { localStorage.removeItem('fh_last_act_' + state.user.id); } catch (_e) {} toast('You were signed out because the website was not used for a while.'); await doLogout(); return; }
   renderNav();
@@ -2271,6 +2274,7 @@ const NAV_BY_ROLE = {
   team_lead: ['dashboard','circulars','tasks','requests','expiries','tools','warnings','roster','team','knowledgebase','resources','compliance','releasenotes','hierarchy'],
   coordinator: ['dashboard','circulars','tasks','requests','expiries','tools','warnings','roster','team','knowledgebase','resources','compliance','releasenotes','hierarchy'],
   inventory_coordinator: ['dashboard','circulars','tasks','requests','expiries','tools','roster','knowledgebase','resources','releasenotes','hierarchy'],
+  courier_supervisor: ['dashboard','circulars','knowledgebase','resources','releasenotes','hierarchy'],
   rider: ['dashboard','circulars','requests','expiries','tools','my_pos','warnings','roster','knowledgebase','resources','releasenotes','hierarchy']
 };
 // A granted custom_permission can unlock a whole nav item (e.g. Settings,
@@ -2293,19 +2297,22 @@ function ftNavViews(){
   if (!state.profile) return [];
   if (state.profile.role === 'super_admin') return ['ft_trend','ft_data','ft_upload'];
   const v = [];
+  if (state.profile.role === 'courier_supervisor') v.push('ft_trend');   // v185: Courier rows only (database rule)
   if (hasPermission('ft_trend') || hasPermission('ft_upload')) v.push('ft_trend');
   if (hasPermission('ft_upload')) v.push('ft_data','ft_upload');
   return v;
 }
 // Fuel Trends access: Super Admin, or a granted permission (Settings > Access Control)
-function ftCanView(view){ return isSuperAdmin() || (view === 'ft_trend' ? (hasPermission('ft_trend') || hasPermission('ft_upload')) : hasPermission('ft_upload')); }
+function ftCanView(view){ return isSuperAdmin() || (view === 'ft_trend' ? (hasPermission('ft_trend') || hasPermission('ft_upload') || state.profile.role === 'courier_supervisor') : hasPermission('ft_upload')); }
 function getAllowedViews(){
   const viewerOnly = !isAdmin() && state.myPermissions.has('viewer_only') && hasPermission('viewer_only');
   const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_dash','prn_stock','prn_repairs'] : []), ...(isSuperAdmin() ? ['prn_devcov'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
+  // v185: E-Bike Project (ebike.js) and Roster Change Requests (roster-req.js) add their own pages
+  [...(typeof ebNavViews === 'function' ? ebNavViews() : []), ...(typeof rcNavViews === 'function' && !viewerOnly ? rcNavViews() : [])].forEach(v => { if (!base.includes(v)) base.push(v); });
   const extra = [];
   if (!viewerOnly && state.profile.role !== 'rider' && base.includes('roster')) { extra.push('roster_ai'); if (state.profile.role !== 'coordinator' || isAdmin()) extra.push('resigned'); if (isAdmin() || state.profile.role === 'regional_poc') extra.push('roster_log'); }
   // any page can be switched on for one person (Settings > Access Control)
-  Object.keys(NAV_LABEL).forEach(v => { if (!v.startsWith('ft_') && !v.startsWith('pos_') && v !== 'my_pos' && v !== 'dashboard' && !base.includes(v) && hasPermission('page:' + v)) extra.push(v); });
+  Object.keys(NAV_LABEL).forEach(v => { if (!v.startsWith('ft_') && !v.startsWith('pos_') && !v.startsWith('eb_') && v !== 'rc_requests' && v !== 'my_pos' && v !== 'dashboard' && !base.includes(v) && hasPermission('page:' + v)) extra.push(v); });
   if (isAdmin()) return [...base, ...extra];
   if (!base.includes('settings') && [...state.myPermissions].some(k => k.startsWith('settings:') && hasPermission(k))) extra.push('settings');
   const settingsKeys = ['categories_add','categories_edit','categories_remove','manage_types','circular_categories_manage'];
@@ -2324,18 +2331,20 @@ const NAV_LABEL = {
   fv_add:'Add Visit', fv_teams:'Teams & Riders', fv_checklist:'Checklist Form', fv_targets:'Targets & KPI',
   ft_trend:'Trends', ft_data:'Uploaded Data', ft_upload:'Upload Fuel File',
   fr_my:'My Fuel Readings', fr_daily:'Daily Readings', fr_monthly:'Monthly Entry', fr_review:'Month-end Review', fr_people:'Fuel People', fr_bikes:'Bike Numbers', fr_settings:'Fuel Settings',
-  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', prn_dash:'Barcode Coverage', prn_devcov:'Device Coverage', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log'
+  pos_dash:'POS Coverage', pos_stock:'POS Machines', pos_repairs:'POS Repairs', prn_stock:'Barcode Printers', prn_repairs:'Printer Repairs', prn_dash:'Barcode Coverage', prn_devcov:'Device Coverage', my_pos:'My Devices', roster_ai:'Roster AI Plan', resigned:'Resigned Staff & Tools', roster_log:'Roster Change Log', rc_requests:'Roster Change Requests',
+  eb_dash:'E-Bike Dashboard', eb_bikes:'E-Bikes & Issuance', eb_faults:'E-Bike Repairs', eb_bills:'E-Bike Billing', eb_savings:'Savings', eb_access:'E-Bike Access & Settings', eb_my:'My E-Bike'
 };
 // Groups the sidebar into collapsible sections. 'dashboard' always stands alone at top.
 const NAV_GROUPS = [
   { id: 'g_dash',       label: null,            items: ['dashboard'] },
   { id: 'g_knowledge',  label: 'Knowledgebase', items: ['knowledgebase','resources','releasenotes'] },
-  { id: 'g_people',     label: 'People',        items: ['team','roster','roster_ai','resigned','roster_log','hierarchy'] },
+  { id: 'g_people',     label: 'People',        items: ['team','roster','rc_requests','roster_ai','resigned','roster_log','hierarchy'] },
   { id: 'g_operations', label: 'Operations',    items: ['circulars','tasks','requests','warnings','compliance'] },
   { id: 'g_fieldvisits',label: 'Field Visits',  items: ['fv_add','fv_exec','fv_report','fv_riders','fv_issues','fv_visits','fv_teams','fv_checklist','fv_targets'] },
   { id: 'g_inventory',  label: 'Inventory',     items: ['expiries','tools','my_pos'] },
   { id: 'g_fuel',       label: 'Fuel Trends',   items: ['ft_trend','ft_data','ft_upload'] },
   { id: 'g_freimb',     label: 'Fuel Reimbursement', items: ['fr_my','fr_daily','fr_monthly','fr_review','fr_people','fr_bikes','fr_settings'] },
+  { id: 'g_ebike',      label: 'E-Bike Project', items: ['eb_my','eb_dash','eb_bikes','eb_faults','eb_bills','eb_savings','eb_access'] },
   { id: 'g_pos',        label: 'Portable Devices', items: ['prn_devcov','pos_dash','pos_stock','pos_repairs','prn_dash','prn_stock','prn_repairs'] },
   { id: 'g_admin',      label: 'Admin',         items: ['regions','settings','reports','activitylog'] }
 ];
@@ -2391,7 +2400,10 @@ const NAV_ICON_LIB = {
   bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',
   fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h12"/><path d="M6 8h6"/><path d="M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
   card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
-  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>'
+  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>',
+  bike:'<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 9h6l3.5 8M9 9 7.5 5.5H5M15 9l-2.5 8H9M14 5h3l-2 4"/>',
+  swap:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  coins:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>'
 };
 const NAV_ICON_DEFAULT = {
   dashboard:'svg:grid', circulars:'svg:megaphone', tasks:'svg:check', requests:'svg:inbox', warnings:'svg:alert', compliance:'svg:shield',
@@ -2402,6 +2414,7 @@ const NAV_ICON_DEFAULT = {
   ft_trend:'svg:chart', ft_data:'svg:list', ft_upload:'svg:plus', g_fuel:'svg:fuel',
   fr_my:'svg:fuel', fr_daily:'svg:calendar', fr_monthly:'svg:clipboard', fr_review:'svg:check', fr_people:'svg:users', fr_bikes:'svg:card', fr_settings:'svg:gear', g_freimb:'svg:fuel',
   pos_dash:'svg:chart', pos_stock:'svg:list', pos_repairs:'svg:wrench', prn_stock:'svg:list', prn_repairs:'svg:wrench', prn_dash:'svg:chart', prn_devcov:'svg:chart', g_pos:'svg:card', my_pos:'svg:card',
+  rc_requests:'svg:swap', eb_my:'svg:bike', eb_dash:'svg:grid', eb_bikes:'svg:bike', eb_faults:'svg:wrench', eb_bills:'svg:card', eb_savings:'svg:coins', eb_access:'svg:lock', g_ebike:'svg:bike',
   g_knowledge:'svg:book', g_people:'svg:users', g_operations:'svg:briefcase', g_fieldvisits:'svg:clipboard', g_inventory:'svg:box', g_admin:'svg:lock'
 };
 // icon for a menu entry: the Super Admin's choice if there is one ('' = removed), otherwise the built-in default
@@ -2538,6 +2551,8 @@ async function navigateTo(view){
     else if (view==='roster_ai') { if (typeof renderRosterAI === 'function') await renderRosterAI(); }
     else if (view==='resigned') { if (typeof renderResignedStaff === 'function') await renderResignedStaff(); }
     else if (view==='roster_log') { if (typeof renderRosterLog === 'function') await renderRosterLog(); }
+    else if (view==='rc_requests') { if (typeof renderRosterReq === 'function') await renderRosterReq(); else main.innerHTML = '<div class="empty-state">Please upload roster-req.js to GitHub.</div>'; }
+    else if (view.startsWith('eb_')) { if (typeof renderEbike === 'function') await renderEbike(view); else main.innerHTML = '<div class="empty-state">Please upload ebike.js to GitHub to use the E-Bike Project.</div>'; }
     else if (view==='myprofile') await renderMyProfile();
   }catch(err){
     console.error(err);
@@ -4404,7 +4419,7 @@ function openEditExpiryModal(group){
 // Uses a separate throw-away connection so the Super Admin stays signed in.
 function openGeneralUserModal(){
   const pageBox = (k, l) => `<label style="display:flex;gap:8px;align-items:center;margin:3px 0"><input type="checkbox" data-gk="${k}"> ${escapeHtml(l)}</label>`;
-  const others = Object.keys(NAV_LABEL).filter(v => !v.startsWith('ft_') && !v.startsWith('fv_') && v !== 'dashboard' && v !== 'releasenotes').map(v => pageBox('page:' + v, NAV_LABEL[v])).join('');
+  const others = Object.keys(NAV_LABEL).filter(v => !v.startsWith('ft_') && !v.startsWith('fv_') && !v.startsWith('eb_') && v !== 'rc_requests' && v !== 'dashboard' && v !== 'releasenotes').map(v => pageBox('page:' + v, NAV_LABEL[v])).join('');
   openModal(`<h2>Create general user</h2>
     <p class="hint">For someone who only needs to see a few pages. They see only what you tick below. You can change it any time in Settings → Access Control.</p>
     <form id="gu-form">
@@ -7157,7 +7172,7 @@ const GRANTABLE_PERMISSIONS = [
 ];
 const SETTINGS_TAB_LABELS = [['categories','Request Categories'],['circularcategories','Circular Categories'],['requestrouting','Request Auto-Routing'],['warningtypes','Warning Types'],['expirytypes','Expiry Item Types'],['tooltypes','Tool Types'],['compliancetypes','Compliance Items'],['shifttypes','Shift Types'],['designations','Designations'],['subregions','Sub-Regions / Cities'],['hotspots','Hotspots'],['notice','Home Notice'],['branding','Login Page Branding'],['menuicons','Menu Icons'],['homebanner','Home Banner'],['popups','Popup Announcements'],['storage','Storage Usage'],['trash','Trash'],['maintenance','Maintenance & Word Limits'],['fv_centers','Field Visit Centers'],['appupdate','App Updates'],['shortcuts','Keyboard Shortcuts']];
 function permSections(){
-  const pages = Object.keys(NAV_LABEL).filter(v => !v.startsWith('ft_') && v !== 'dashboard').map(v => ['page:' + v, NAV_LABEL[v]]);
+  const pages = Object.keys(NAV_LABEL).filter(v => !v.startsWith('ft_') && !v.startsWith('eb_') && v !== 'rc_requests' && v !== 'dashboard').map(v => ['page:' + v, NAV_LABEL[v]]);
   return [
     ['Pages (show in the menu)', pages],
     ['Fuel Trends', [['ft_trend','Fuel Trends — view Trends'],['ft_upload','Fuel Trends — upload, edit saved data, limits & Rs/KM']]],
@@ -10576,7 +10591,8 @@ function ftDerive(r) {
 }
 async function ftLoadAll(force) {
   if (FT.rows && !force) return FT.rows;
-  const rows = await fvFetchAll(() => sb.from('fuel_records').select('id,month,employee_id,rider_name,lead_name,region_name,city,location,category,approved_liters,amount,km,visits').order('month').order('id'));
+  let rows = await fvFetchAll(() => sb.from('fuel_records').select('id,month,employee_id,rider_name,lead_name,region_name,city,location,category,approved_liters,amount,km,visits').order('month').order('id'));
+  if (state.profile && state.profile.role === 'courier_supervisor' && !isSuperAdmin()) rows = rows.filter(r => /courier/i.test(r.category || ''));   // v185: the database also shows him only Courier rows
   // same spelling in different capitals counts as one: names are shown as "Ali Sattar"; other fields use their most common spelling
   const canon = {};
   ['region_name', 'city', 'location', 'category'].forEach(f => {
@@ -12062,7 +12078,7 @@ async function renderRoster(){
   await renderRosterMain();
   if (fhCanOjt()) fhAddOjtButton();
 }
-const fhCanOjt = () => isAdmin() || hasPermission('roster_manage') || hasPermission('roster_ojt');
+const fhCanOjt = () => isSuperAdmin() || hasPermission('roster_manage') || hasPermission('roster_ojt');   // v185b: Super Admin only by default
 function fhAddOjtButton(){
   const bar = document.getElementById('topbar-actions');
   if (!bar || document.getElementById('ojt-open-btn')) return;
@@ -12076,9 +12092,10 @@ let ROSTER_F = null;
 async function renderRosterMain(){
   const main = document.getElementById('main-content');
   const _rsc = document.querySelector('.main-area'), _rkeep = (main.querySelector('#roster-list') && _rsc) ? _rsc.scrollTop : 0;
-  const canManage = isAdmin() || hasPermission('roster_manage');
-  const canBulkAdd = isAdmin() || hasPermission('roster_bulk_add') || canManage;
-  const canBulkUpdate = isAdmin() || hasPermission('roster_bulk_update') || canManage;
+  // v185b: only the Super Admin edits the roster directly; anyone else needs a permission (Settings > Access Control)
+  const canManage = isSuperAdmin() || hasPermission('roster_manage');
+  const canBulkAdd = isSuperAdmin() || hasPermission('roster_bulk_add') || canManage;
+  const canBulkUpdate = isSuperAdmin() || hasPermission('roster_bulk_update') || canManage;
   if (canManage || canBulkAdd || canBulkUpdate){
     document.getElementById('topbar-actions').innerHTML = `
       ${canBulkAdd ? `<button class="btn outline" id="bulk-roster-btn">+ Bulk Add</button>` : ''}
