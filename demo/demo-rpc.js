@@ -72,10 +72,40 @@
   const frLog = (c, entity, action, nv, reason) => D.ins('fr_log', { at: now(), actor: c.uid, entity, entity_id: null, action, old_val: null, new_val: nv || null, reason: reason || null });
   const frPerson = (id) => D.find('fr_people', id);
 
+  // v185: write an approved roster change request into the roster (demo copy of fh_rc_apply_one)
+  const rcApply = (q) => {
+    const e = D.find('roster_entries', q.entry_id);
+    if (!e || e.status === 'removed') { D.upd('roster_change_requests', [q], { status: 'failed', apply_note: 'The rider is no longer on the roster.', applied_at: now() }); return 'failed'; }
+    const patch = {}; Object.keys(q.changes || {}).forEach((k) => { patch[k] = q.changes[k].new == null || q.changes[k].new === '' ? null : q.changes[k].new; });
+    D.upd('roster_entries', [e], patch);
+    D.ins('roster_change_log', { id: T('roster_change_log').length + 1, entry_id: e.id, rider_id: e.rider_id, rider_name: q.rider_name, employee_id: q.employee_id, action: 'changed', changes: q.changes, changed_by: q.decided_by, changed_by_name: (q.decided_by_name || 'Super Admin') + ' — approved request by ' + (q.requested_by_name || 'Area Incharge'), changed_at: now() });
+    D.upd('roster_change_requests', [q], { status: 'applied', applied_at: now() });
+    return 'applied';
+  };
   const R = {
     // ---------------- general
     fh_touch_activity: (a, c) => { const u = T('user_activity').find((x) => x.user_id === c.uid); if (u) D.upd('user_activity', [u], { last_active_at: now() }); return null; },
     fh_track: () => null,
+    // ---------------- v185: roster change requests + e-bike fuel rate
+    fh_roster_req_decide: (a, c) => {
+      const q = D.find('roster_change_requests', a.p_id); if (!q) throw new Error('Request not found.');
+      if (!c.me || c.me.role !== 'super_admin') throw new Error('Only the Super Admin can approve roster changes.');
+      if (q.status !== 'pending') throw new Error('This request was already ' + q.status + '.');
+      const base = { decided_by: c.uid, decided_by_name: c.me.full_name, decided_at: now(), decision_note: a.p_note || null };
+      if (!a.p_approve) { if (!a.p_note) throw new Error('Please write why it is rejected.'); D.upd('roster_change_requests', [q], Object.assign(base, { status: 'rejected' })); return 'rejected'; }
+      const dt = (a.p_mode || q.when_mode) === 'date' ? (a.p_date || q.effective_date) : null;
+      const today = now().slice(0, 10);
+      D.upd('roster_change_requests', [q], Object.assign(base, { when_mode: dt ? 'date' : 'now', effective_date: dt }));
+      if (dt && dt > today) { D.upd('roster_change_requests', [q], { status: 'scheduled' }); return 'scheduled'; }
+      return rcApply(q);
+    },
+    fh_roster_req_cancel: (a, c) => { const q = D.find('roster_change_requests', a.p_id); if (!q || q.status !== 'pending') throw new Error('Only your own pending request can be withdrawn.'); D.upd('roster_change_requests', [q], { status: 'cancelled', decided_by: c.uid, decided_by_name: c.me && c.me.full_name, decided_at: now(), decision_note: 'Withdrawn by the requester' }); return 'cancelled'; },
+    fh_roster_req_apply_due: () => { const today = now().slice(0, 10); let n = 0; T('roster_change_requests').filter((q) => q.status === 'scheduled' && q.effective_date <= today).forEach((q) => { if (rcApply(q) === 'applied') n++; }); return n; },
+    fh_eb_fuel_rate: () => {
+      const m = new Map();
+      T('fuel_records').forEach((r) => { const k = String(r.month).slice(0, 7) + '|' + (r.category || 'Uncategorised'); const x = m.get(k) || { month: String(r.month).slice(0, 7), category: r.category || 'Uncategorised', amount: 0, km: 0 }; x.amount += +r.amount || 0; x.km += +r.km || 0; m.set(k, x); });
+      return [...m.values()].sort((a, b) => (a.month + a.category).localeCompare(b.month + b.category));
+    },
     fh_register_push_token: () => null,
     fh_unregister_push_token: () => null,
     fh_purge_expired_perms: () => 0,
