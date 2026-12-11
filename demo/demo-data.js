@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 3;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 4;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -486,6 +486,15 @@ window.FHDEMO_SEED = function (todayIso) {
       rq(mine[2], { hotspot: { old: mine[2].e.hotspot, new: 'Liberty Market', old_label: mine[2].e.hotspot || '—', new_label: 'Liberty Market' } }, 'Cover for the rider on leave.', { requested_at: ts(2, 7) });
       rq(mine[3], dOff(mine[3], 'Sunday'), 'Sunday off as per new plan.', { status: 'applied', decided_by: P.super.id, decided_by_name: P.super.full_name, decided_at: ts(6), applied_at: ts(6), requested_at: ts(7) });
       rq(mine[4], dOff(mine[4], 'Friday'), 'Wants Friday off.', { status: 'rejected', decided_by: P.super.id, decided_by_name: P.super.full_name, decided_at: ts(9), decision_note: 'Fridays already have too many riders off in Gulberg.', requested_at: ts(10) });
+      // v188: a new trainee and a trainee → roster request
+      const lc = RG('Lahore Center'); const lcSub = (T.sub_regions || []).find((x) => x.region_id === lc.id) || {};
+      const base = { entry_id: null, rider_id: null, region_id: lc.id, when_mode: 'now', effective_date: null, status: 'pending', requested_by: P.ai.id, requested_by_name: P.ai.full_name, decided_by: null, decided_by_name: null, decided_at: null, decision_note: null, applied_at: null, apply_note: null };
+      add('roster_change_requests', Object.assign({}, base, { id: uid(), kind: 'ojt_add', rider_name: 'Hamid Raza', employee_id: null, changes: {}, reason: 'Replacement for the rider who left Gulberg; area is short of riders.', requested_at: ts(0, 3),
+        person: { full_name: 'Hamid Raza', mobile: '03214567890', employee_id: null, designation_id: desig[1].id, region_id: lc.id, sub_region_id: lcSub.id || null, joining_date: day(2), expected_end: day(-30), trainer_name: P.ai.full_name, notes: null } }));
+      const tr = { id: uid(), full_name: 'Usman Ghani', mobile: '03219876543', employee_id: 'CL-2101', region_id: lc.id, sub_region_id: lcSub.id || null, designation_id: desig[1].id, joining_date: day(28), expected_end: day(1), trainer_name: P.ai.full_name, notes: null, status: 'in_training', moved_rider_id: null, moved_at: null, created_by: P.ai.id, created_at: ts(28), updated_at: ts(2) };
+      add('roster_ojt', tr);
+      add('roster_change_requests', Object.assign({}, base, { id: uid(), kind: 'ojt_move', ojt_id: tr.id, rider_name: tr.full_name, employee_id: tr.employee_id, reason: 'Training complete — ready for his own area.', requested_at: ts(0, 5),
+        changes: { day_off: { old: null, new: 'Sunday', new_label: 'Sunday' }, shift_id: { old: null, new: shifts[0].id, new_label: shifts[0].name } } }));
     }
   }
 
