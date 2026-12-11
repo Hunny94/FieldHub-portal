@@ -247,26 +247,44 @@
       }
       if (error) { box.innerHTML = `<p class="hint">${esc(errMsg(error))}</p>`; return; }
       const RL = (typeof ROLE_LABEL !== 'undefined' && ROLE_LABEL) || {};
-      const F = { q: '', show: 'all' };
+      const F = { q: '', show: 'all', role: '' }; const sel = new Set();
       const draw = () => {
         const q = F.q.toLowerCase();
-        const rows = (data || []).filter((r) => (!q || [r.full_name, r.employee_id, RL[r.role] || r.role].some((x) => String(x || '').toLowerCase().includes(q)))
+        const rows = (data || []).filter((r) => (!F.role || r.role === F.role) && (!q || [r.full_name, r.employee_id, RL[r.role] || r.role].some((x) => String(x || '').toLowerCase().includes(q)))
           && (F.show === 'all' || (F.show === 'has' ? r.has : F.show === 'on' ? r.login_required : F.show === 'given' ? r.given : !r.has)));
         const cnt = { has: data.filter((r) => r.has).length, on: data.filter((r) => r.login_required).length, given: data.filter((r) => r.given).length };
         box.innerHTML = `${full ? '' : '<p class="hint" style="color:#b9770e">Run <b>migration_86.sql</b> to switch the code on / off per person and to give new QR codes. For now you can only remove.</p>'}
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px">
             <input type="search" id="f2-q" placeholder="Search name, employee ID, role…" value="${esc(F.q)}" style="flex:1 1 200px;height:36px;border:1px solid #cfd4ea;border-radius:10px;padding:0 10px">
-            <select id="f2-show" style="height:36px"><option value="all">Everyone (${data.length})</option><option value="has" ${F.show === 'has' ? 'selected' : ''}>Authenticator set up (${cnt.has})</option><option value="none" ${F.show === 'none' ? 'selected' : ''}>Not set up</option><option value="on" ${F.show === 'on' ? 'selected' : ''}>Code at sign-in ON (${cnt.on})</option><option value="given" ${F.show === 'given' ? 'selected' : ''}>QR given, waiting (${cnt.given})</option></select></div>
-          <div style="max-height:420px;overflow:auto"><table class="f2-tbl"><thead><tr><th>Name</th><th>Role</th><th>Authenticator</th><th>Code at every sign-in</th><th></th></tr></thead><tbody>
+            <select id="f2-role" class="fh-nopill" style="height:36px"><option value="">All roles</option>${[...new Set(data.map((r) => r.role))].filter(Boolean).map((r) => `<option value="${esc(r)}" ${F.role === r ? 'selected' : ''}>${esc(RL[r] || r)}</option>`).join('')}</select>
+            <select id="f2-show" class="fh-nopill" style="height:36px"><option value="all">Everyone (${data.length})</option><option value="has" ${F.show === 'has' ? 'selected' : ''}>Authenticator set up (${cnt.has})</option><option value="none" ${F.show === 'none' ? 'selected' : ''}>Not set up</option><option value="on" ${F.show === 'on' ? 'selected' : ''}>Code at sign-in ON (${cnt.on})</option><option value="given" ${F.show === 'given' ? 'selected' : ''}>QR given, waiting (${cnt.given})</option></select></div>
+          ${full ? `<div id="f2-bulk" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;padding:8px 10px;border-radius:12px;background:${sel.size ? '#1E2A6E' : '#f4f5fb'};color:${sel.size ? '#fff' : '#5b6280'}">
+            <b style="font-size:13px">${sel.size ? sel.size + ' selected' : 'Tick people to change many at once'}</b><span style="flex:1"></span>
+            <button class="f2-btn" id="f2-bon" type="button" style="margin:0;padding:6px 12px;font-size:12.5px;${sel.size ? 'background:#E0B23B;color:#151C3F' : ''}" ${sel.size ? '' : 'disabled'}>Turn ON code at sign-in</button>
+            <button class="f2-btn ghost" id="f2-boff" type="button" style="margin:0;padding:6px 12px;font-size:12.5px;${sel.size ? 'color:#fff;border-color:rgba(255,255,255,.5)' : ''}" ${sel.size ? '' : 'disabled'}>Turn OFF</button>
+            ${sel.size ? '<button class="f2-btn ghost" id="f2-bclr" type="button" style="margin:0;padding:6px 12px;font-size:12.5px;color:#fff;border-color:rgba(255,255,255,.5)">Clear</button>' : ''}</div>` : ''}
+          <div style="max-height:460px;overflow:auto"><table class="f2-tbl"><thead><tr>${full ? `<th style="width:28px"><input type="checkbox" id="f2-all" title="Select all shown" ${rows.length && rows.filter((r) => r.role !== 'super_admin').every((r) => sel.has(r.user_id)) ? 'checked' : ''}></th>` : ''}<th>Name</th><th>Role</th><th>Authenticator</th><th>Code at every sign-in</th><th></th></tr></thead><tbody>
           ${rows.map((r) => { const me = r.user_id === state.user.id, sa = r.role === 'super_admin';
-            return `<tr><td><b>${esc(r.full_name || '—')}</b><div class="hint" style="margin:0">${esc(r.employee_id || '')}</div></td><td>${esc(RL[r.role] || r.role || '')}</td>
+            return `<tr>${full ? `<td>${sa ? '' : `<input type="checkbox" data-sel="${esc(r.user_id)}" ${sel.has(r.user_id) ? 'checked' : ''}>`}</td>` : ''}<td><b>${esc(r.full_name || '—')}</b><div class="hint" style="margin:0">${esc(r.employee_id || '')}</div></td><td>${esc(RL[r.role] || r.role || '')}</td>
             <td>${r.has ? '<span class="f2-pill f2-on">Set up</span>' : r.given ? '<span class="f2-pill" style="background:#fdf0d5;color:#9a6a0a">QR given — waiting</span>' : '<span class="f2-pill f2-off">Not set up</span>'}</td>
             <td>${sa ? `<span class="f2-pill ${r.login_required ? 'f2-on' : 'f2-off'}">${r.login_required ? 'On' : 'Off'}</span> <span class="hint">(Super Admin switch above)</span>` : full ? `<button class="f2-btn ${r.login_required ? '' : 'ghost'}" data-tg="${esc(r.user_id)}" data-to="${r.login_required ? '0' : '1'}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 12px;font-size:12.5px">${r.login_required ? '✓ On — turn off' : 'Off — turn on'}</button>` : '—'}</td>
             <td style="text-align:right;white-space:nowrap">${me ? '<span class="hint">you</span>' : `${full ? `<button class="f2-btn ghost" data-qr="${esc(r.user_id)}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 10px;font-size:12.5px">▦ New QR code</button> ` : ''}${r.has || r.given ? `<button class="f2-btn red" data-rs="${esc(r.user_id)}" data-nm="${esc(r.full_name || '')}" type="button" style="margin:0;padding:5px 10px;font-size:12.5px">Remove</button>` : ''}`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="hint">Nobody matches.</td></tr>'}
           </tbody></table></div>
-          <p class="hint" style="margin-top:8px">“Code at every sign-in” ON: the person must type the 6-digit code from their authenticator app each time they sign in (they set it up at their next sign-in if they have not yet). “New QR code”: for someone who deleted the app entry or changed phone — their old code stops working.</p>`;
+          <p class="hint" style="margin-top:8px">Many at once: tick people (or the box at the top to tick everyone shown — use the role filter, e.g. all Area Incharges), then “Turn ON code at sign-in”. “Code at every sign-in” ON: the person must type the 6-digit code from their authenticator app each time they sign in (they set it up at their next sign-in if they have not yet). “New QR code”: for someone who deleted the app entry or changed phone — their old code stops working.</p>`;
         const qi = box.querySelector('#f2-q'); qi.oninput = () => { F.q = qi.value; clearTimeout(box._t); box._t = setTimeout(() => { draw(); const n = box.querySelector('#f2-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
         box.querySelector('#f2-show').onchange = (e) => { F.show = e.target.value; draw(); };
+        box.querySelector('#f2-role').onchange = (e) => { F.role = e.target.value; draw(); };
+        box.querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { if (c.checked) sel.add(c.dataset.sel); else sel.delete(c.dataset.sel); draw(); }; });
+        const all = box.querySelector('#f2-all'); if (all) all.onchange = () => { rows.filter((r) => r.role !== 'super_admin').forEach((r) => { if (all.checked) sel.add(r.user_id); else sel.delete(r.user_id); }); draw(); };
+        const bulk = async (to) => {
+          const ids = [...sel]; if (!ids.length) return;
+          if (!confirm(`${to ? 'Turn ON' : 'Turn OFF'} the sign-in code for ${ids.length} people?\n\n${to ? 'From their next sign-in they must type the 6-digit code from their authenticator app (those who have not set it up do so at that sign-in).' : 'They will sign in with their password only.'}`)) return;
+          const bb = box.querySelector('#f2-bulk'); let ok = 0, bad = 0;
+          for (const id of ids) { if (bb) bb.querySelector('b').textContent = `Working… ${ok + bad + 1} of ${ids.length}`; const { error: e3 } = await sb.rpc('fh_2fa_user_set', { p_user: id, p_login_required: to }); if (e3) bad++; else ok++; }
+          say(`${ok} changed${bad ? ', ' + bad + ' could not be changed' : ''}`); sel.clear(); refresh();
+        };
+        const bon = box.querySelector('#f2-bon'), boff = box.querySelector('#f2-boff'), bclr = box.querySelector('#f2-bclr');
+        if (bon) bon.onclick = () => bulk(true); if (boff) boff.onclick = () => bulk(false); if (bclr) bclr.onclick = () => { sel.clear(); draw(); };
         const refresh = () => people(box);
         box.querySelectorAll('[data-tg]').forEach((x) => x.onclick = async () => {
           const to = x.dataset.to === '1';
