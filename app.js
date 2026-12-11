@@ -5188,14 +5188,16 @@ async function renderSettings(){
     btn.onclick = () => { settingsTab = btn.dataset.settingsTab; renderSettings(); };
   });
   const body = document.getElementById('settings-body');
+  const _fhSame = window._fhSetTab === settingsTab;
   const _restore = () => {
     if (!_keep) return;
     const nv = document.querySelector('.fh-set-nav'); if (nv) { nv.scrollLeft = _keep.x; nv.scrollTop = _keep.y; }
-    if (_ma) _ma.scrollTop = _keep.top;
+    // v188: a different tab starts at the top (it used to keep the old position, so a short tab looked blank)
+    if (_ma) _ma.scrollTop = _fhSame ? _keep.top : 0;
     const act = nv && nv.querySelector('[data-settings-tab]:not(.outline)');
     if (act && nv.scrollWidth > nv.clientWidth) { const a = act.getBoundingClientRect(), n = nv.getBoundingClientRect(); if (a.right > n.right - 8 || a.left < n.left + 8) nv.scrollLeft += (a.left - n.left) - (n.width - a.width) / 2; }
   };
-  _restore();
+  _restore(); window._fhSetTab = settingsTab;
   try {
   if (settingsTab === 'categories') await renderCategoriesInto(body);
   else if (settingsTab === 'warningtypes') await renderSimpleTypeList(body, 'warning_types', 'Warning Type');
