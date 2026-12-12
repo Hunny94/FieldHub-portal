@@ -1575,7 +1575,23 @@ function fhMyIds(force){
   _fhIds = { t: Date.now(), p };
   return p;
 }
+let _fhNotifSetup = null;
 async function setupDesktopNotifications(){
+  // v189: start the live-update channels only once at a time; if they were started before (e.g. signed in again
+  // without reloading), close the old ones first — this caused "cannot add postgres_changes callbacks … after subscribe()".
+  if (_fhNotifSetup) { try { await _fhNotifSetup; } catch (_e) {} }
+  let done; _fhNotifSetup = new Promise((r) => { done = r; });
+  try {
+    const mine = () => (sb.getChannels ? sb.getChannels() : []).filter((c) => /^realtime:(circulars-notify|pwreset-notify|requests-notify-|request-updates-notify-|task-updates-notify-|warnings-notify-|expiry-notify-)/.test(c.topic || ''));
+    const uid = state.user && state.user.id;
+    if (window.__fhNotifUid === uid && mine().length) return;          // already running for this person
+    for (const c of mine()) { try { await sb.removeChannel(c); } catch (_e) {} }
+    if (mine().some((c) => c.topic === 'realtime:circulars-notify')) return;   // could not close the old ones: keep them
+    window.__fhNotifUid = uid;
+    await _fhSetupNotifChannels();
+  } finally { done(); }
+}
+async function _fhSetupNotifChannels(){
   const desktopOk = ('Notification' in window) && !fhIsNativeApp();
   if (desktopOk && Notification.permission === 'default') Notification.requestPermission();
   const canDesktop = desktopOk && Notification.permission === 'granted';
@@ -2015,7 +2031,14 @@ function bindAuthForms(){
     const phone = toE164(document.getElementById('login-phone').value.trim());
     const password = document.getElementById('login-password').value;
     const { data, error } = await sb.auth.signInWithPassword({ phone, password });
-    if (error){ showAuthMessage(/banned/i.test(error.message) ? 'This account is disabled. Please contact your supervisor.' : error.message); return; }
+    if (error){
+      // v189: record the failed sign-in for the Super Admin's error log (mobile number + device only; never the password) — migration_88
+      try { if (!/network|fetch|timeout/i.test(error.message || '')) Promise.resolve(sb.rpc('fh_log_signin_fail', { p_phone: phone, p_device: (navigator.userAgent || '').slice(0, 160) })).catch(() => {}); } catch (_e) {}
+      showAuthMessage(/banned/i.test(error.message) ? 'This account is disabled. Please contact your supervisor.'
+        : /invalid login credentials/i.test(error.message) ? 'Mobile number or password is not correct. Check the number (03xxxxxxxxx, no dashes) and the password, or use “Forgot password”. If it still fails, ask your supervisor to reset it.'
+          : error.message);
+      return;
+    }
     await afterLogin(data.user);
   };
 
@@ -13406,8 +13429,17 @@ function fhExplainError(msg, src) {
     [/resizeobserver/i, 'Harmless', 'A screen-resizing notice from the browser. It can be ignored.'],
     [/duplicate key|23505|already exists/i, 'Already saved', 'The same item was saved twice (for example a double tap). Nothing is lost.'],
     [/violates foreign key|23503/i, 'Linked item missing', 'The item it points to (a rider, region, tool…) no longer exists.'],
+    [/^promise:.*cannot add .postgres_changes. callbacks/i, 'Live updates started twice', 'The live-update connection was started a second time on the same page. Harmless (fixed in v189) — nothing was lost.'],
     [/^promise:/i, 'Background task failed', 'Something the page was doing in the background failed.']
   ];
+  const si = /^sign-in failed:\s*(.*)$/i.exec(m);
+  if (si) {
+    const w = si[1];
+    return { kind: 'Sign-in failed', plain: /no account/i.test(w) ? 'No account has this mobile number. The number may be typed wrong, or the person has not signed up yet.'
+      : /waiting for approval/i.test(w) ? 'The account is still waiting for approval. Approve it in Team → Pending.'
+        : /switched off/i.test(w) ? 'The account is switched off. Switch it on in Team if the person should sign in.'
+          : 'The password was wrong. If the person has forgotten it, reset the password from Team (or they can use “Forgot password”).' };
+  }
   for (const [re, kind, plain] of K) if (re.test(m)) return { kind, plain };
   return { kind: 'Unexpected problem', plain: 'Something unexpected went wrong on this page. If it repeats for many people, send the technical details to IT.' };
 }
@@ -13448,7 +13480,7 @@ async function renderHealthSettings(body) {
   const total = usage.reduce((a, u) => a + u.hits, 0), max = top.length ? top[0][1] : 1;
   const pend = dels.filter(d => d.status === 'pending');
   const errRows = errs.map(e => { const x = fhExplainError(e.message, e.source), p = who[e.user_id];
-    return Object.assign({}, e, x, { who: p ? p.full_name || '—' : 'Unknown user', whoMeta: p ? [p.employee_id, ROLE_LABEL[p.role] || p.role].filter(Boolean).join(' · ') : String(e.user_id || '').slice(0, 8),
+    return Object.assign({}, e, x, { who: p ? p.full_name || '—' : /^sign-in/.test(e.source || '') ? 'Mobile ' + String(e.source).replace(/^sign-in · /, '') : 'Unknown user', whoMeta: p ? [p.employee_id, ROLE_LABEL[p.role] || p.role].filter(Boolean).join(' · ') : String(e.user_id || '').slice(0, 8),
       pageName: e.page ? String(pageName(e.page)).trim() : 'Sign-in / start-up', dev: fhDeviceName(e.device), when: new Date(e.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) }); });
   const errSummary = Object.values(errRows.reduce((m, e) => { (m[e.kind] = m[e.kind] || { kind: e.kind, plain: e.plain, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n);
   if (!document.getElementById('hl-css')) {
