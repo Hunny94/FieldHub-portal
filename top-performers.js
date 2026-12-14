@@ -93,7 +93,7 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
   @keyframes tpSpin{to{--a:360deg}}
   .tp-ring img,.tp-ring .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center top;display:block;border:3px solid #fff;box-sizing:border-box;background:#eef1fb}
   .tp-ring .ini{display:grid;place-items:center;background:linear-gradient(160deg,#2f6a95,#1E2A6E);color:#fff;font:800 30px var(--font-display,'Space Grotesk',sans-serif)}
-  .tp-crown{position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:24px;filter:drop-shadow(0 2px 3px rgba(150,100,0,.45))}
+  .tp-crown{position:absolute;top:-10px;right:-8px;left:auto;transform:rotate(22deg);font-size:24px;line-height:1;z-index:2;filter:drop-shadow(0 2px 3px rgba(150,100,0,.45))}
   .tp-badge{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);background:#1E2A6E;color:#ffd970;font-size:10px;font-weight:800;letter-spacing:.6px;padding:2px 8px;border-radius:99px;white-space:nowrap;border:2px solid #fff}
   .tp-ft{min-width:0;display:flex;flex-direction:column;gap:2px}
   .tp-ft .n{font:800 21px var(--font-display,'Space Grotesk',sans-serif);color:#151C3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -101,16 +101,32 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
   .tp-ft .m{align-self:flex-start;margin-top:4px;font-size:12px;font-weight:700;color:#7a4f00;background:linear-gradient(90deg,#ffe8a3,#ffd36b);padding:3px 10px;border-radius:99px}
   .tp-ft .tp-act{margin-top:6px}
   .tp-ava{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:6px 2px;-webkit-overflow-scrolling:touch} .tp-ava::-webkit-scrollbar{display:none}
-  .tp-av2{all:unset;cursor:pointer;flex:0 0 auto;width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.72;transition:opacity .2s,transform .2s}
+  .tp-av2{all:unset;cursor:pointer;flex:0 0 auto;width:84px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.72;transition:opacity .2s,transform .2s}
   .tp-av2:first-child{margin-left:auto}.tp-av2:last-child{margin-right:auto}
   .tp-av2:hover,.tp-av2:focus-visible{opacity:1;transform:translateY(-2px)} .tp-av2.on{opacity:1}
-  .tp-av2 i{width:50px;height:50px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:2.5px solid #e6d3a0;background:linear-gradient(160deg,#2f6a95,#1E2A6E);color:#fff;font:700 15px var(--font-display,'Space Grotesk',sans-serif);box-sizing:border-box;font-style:normal}
+  .tp-av2 i{width:68px;height:68px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:2.5px solid #e6d3a0;background:linear-gradient(160deg,#2f6a95,#1E2A6E);color:#fff;font:700 15px var(--font-display,'Space Grotesk',sans-serif);box-sizing:border-box;font-style:normal}
   .tp-av2.on i{border-color:#e9a91c;box-shadow:0 0 0 3px rgba(240,194,75,.35)}
   .tp-av2 i img{width:100%;height:100%;object-fit:cover;object-position:center top}
-  .tp-av2 span{font-size:11px;color:#3a426a;max-width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-av2 span{font-size:12px;color:#3a426a;max-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tp-me{margin:-4px 0 10px;font-weight:700;color:#8a5a00;font-size:13px}
   .tp-bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,#f0c24b,#d99a1e);width:0}
   .tp-bar.run{animation:tpBar var(--t,5s) linear forwards} @keyframes tpBar{to{width:100%}}
+  /* v192: everyone equal — one card per star, same size; a soft gold light moves from one to the next */
+  .tp-eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .tp-eq.scroll{display:flex;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px} .tp-eq.scroll .tp-ec{flex:0 0 190px}
+  .tp-ec{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:16px 10px 12px;border-radius:16px;background:rgba(255,255,255,.75);border:1px solid #f0dfae;
+    transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s,border-color .5s,background .5s;min-width:0}
+  .tp-ec.lit{transform:translateY(-3px);border-color:#e9a91c;background:linear-gradient(170deg,#fff8de,#fff);box-shadow:0 12px 26px -14px rgba(200,140,0,.65)}
+  .tp-ec .tp-ring{width:96px;height:96px;margin-bottom:8px;animation-play-state:paused} .tp-ec.lit .tp-ring{animation-play-state:running}
+  .tp-ec .tp-crown{font-size:21px;top:-8px;right:-6px;opacity:.55;transition:opacity .5s,transform .5s} .tp-ec.lit .tp-crown{opacity:1;transform:rotate(22deg) scale(1.12)}
+  .tp-ec .n{font:800 15px var(--font-display,'Space Grotesk',sans-serif);color:#151C3F;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-ec .s{font-size:12px;color:#5c6480;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-ec .m{margin-top:3px;font-size:11px;font-weight:700;color:#7a4f00;background:linear-gradient(90deg,#ffe8a3,#ffd36b);padding:2px 9px;border-radius:99px}
+  .tp-ec .tp-act{margin-top:6px;justify-content:center}
+  html.fh-dark .tp-ec{background:rgba(23,30,70,.7);border-color:#4a3f1a} html.fh-dark .tp-ec.lit{background:linear-gradient(170deg,#3a3210,#1b2152);border-color:#d6a93a}
+  html.fh-dark .tp-ec .n{color:#fff} html.fh-dark .tp-ec .s{color:#c3cae8}
+  @media (max-width:700px){.tp-eq{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tp-ec .tp-ring{width:72px;height:72px;margin-bottom:6px}.tp-ec{padding:12px 6px 10px}.tp-av2{width:64px}.tp-av2 i{width:54px;height:54px}.tp-av2 span{max-width:64px}}
+  @media (prefers-reduced-motion:reduce){.tp-ec{transition:none}}
   html.fh-dark #tp-wrap.tp-spot{background:radial-gradient(120% 140% at 0% 0%,#3a2f0c 0%,#1a2150 50%,#141a42 100%)!important;box-shadow:0 10px 28px -14px rgba(0,0,0,.7)!important}
   html.fh-dark .tp-sh h3{color:#ffe08a!important} html.fh-dark .tp-sh small,html.fh-dark .tp-nav span{color:#d9c48a} html.fh-dark .tp-ft .n{color:#fff} html.fh-dark .tp-ft .s{color:#c3cae8}
   html.fh-dark .tp-av2 span{color:#c3cae8} html.fh-dark .tp-me{color:#ffd36b} html.fh-dark .tp-nav button{background:#E0B23B;color:#151C3F}
@@ -127,6 +143,8 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
       const list = mine ? [mine, ...data.filter((t) => t !== mine)] : data;
       window.__tpList = list;
       const months = [...new Set(list.map((t) => monthLabel(t.perf_month)))];
+      // v192: a top performer who is signed in sees himself large; everybody else sees all stars the same size
+      if (many && !mine) { setTimeout(wireEqual, 0); return eqHtml(list, months); }
       setTimeout(wireSpot, 0);
       return `<div class="card tp-spot" id="tp-wrap" aria-roledescription="carousel" aria-label="Top performers">
         <div class="tp-sh"><span class="tp-tr" aria-hidden="true">🏆</span><div><h3>Our top performers</h3><small>${esc(months.slice(0, 2).join(' · '))} · ${list.length} ${list.length === 1 ? 'star' : 'stars'}</small></div>
@@ -137,6 +155,37 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
         ${many ? '<i class="tp-bar" id="tp-bar"></i>' : ''}</div>`;
     } catch (_e) { return ''; }
   };
+  const ring = (t) => `<div class="tp-ring"><span class="tp-crown" aria-hidden="true">👑</span>${t.photo ? `<img src="${t.photo}" alt="">` : `<div class="ini">${esc(initials(t.rider_name))}</div>`}<span class="tp-badge">TOP ${esc(new Date(t.perf_month + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short' }).toUpperCase())}</span></div>`;
+  function eqHtml(list, months) {
+    const sa = isSuperAdmin();
+    return `<div class="card tp-spot" id="tp-wrap" aria-label="Top performers">
+      <div class="tp-sh"><span class="tp-tr" aria-hidden="true">🏆</span><div><h3>Our top performers</h3><small>${esc(months.slice(0, 2).join(' · '))} · ${list.length} stars</small></div></div>
+      <div class="tp-eq ${list.length > 6 ? 'scroll' : ''}" id="tp-eq">${list.map((t, i) => `<div class="tp-ec" data-i="${i}">${ring(t)}
+        <span class="n" title="${esc(t.rider_name)}">${esc(t.rider_name)}</span><span class="s">${esc(t.employee_id || '')}${t.region_name ? ' · ' + esc(t.region_name) : ''}</span>
+        <span class="m">⭐ ${esc(monthLabel(t.perf_month))}</span>
+        ${sa ? `<span class="tp-act"><button type="button" class="e" data-edit-tp="${t.id}">✎ Edit</button><button type="button" class="r" data-revert="${t.id}">↩ Revert</button></span>` : ''}</div>`).join('')}</div></div>`;
+  }
+  async function tpClick(e, wrap) {
+    const ed = e.target.closest('[data-edit-tp]'); if (ed) { window.fhTopEdit(ed.dataset.editTp); return; }
+    const b = e.target.closest('[data-revert]'); if (!b) return;
+    if (!confirm('Revert this top performer? The entry and its picture are removed from every home page.')) return;
+    const r = await sb.from('top_performers').delete().eq('id', b.dataset.revert);
+    toast(r.error ? 'Could not revert: ' + r.error.message : 'Top performer reverted');
+    if (!r.error) { if (typeof renderDashboard === 'function' && state.view === 'dashboard') renderDashboard(); else wrap.remove(); }
+  }
+  function wireEqual() {
+    const wrap = document.getElementById('tp-wrap'); if (!wrap) return;
+    const cards = [...wrap.querySelectorAll('.tp-ec')]; if (!cards.length) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let i = 0, paused = false;
+    const lite = (k) => { i = (k + cards.length) % cards.length; cards.forEach((c, j) => c.classList.toggle('lit', j === i));
+      const box = document.getElementById('tp-eq'); const c = cards[i]; if (box && box.classList.contains('scroll') && (c.offsetLeft < box.scrollLeft || c.offsetLeft + c.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollTo({ left: c.offsetLeft - 8, behavior: 'smooth' }); };
+    lite(0);
+    if (!reduce && cards.length > 1) { const tm = setInterval(() => { if (!document.body.contains(wrap)) { clearInterval(tm); return; } if (!paused && !document.hidden) lite(i + 1); }, 3500); }
+    cards.forEach((c, j) => { c.addEventListener('mouseenter', () => { paused = true; lite(j); }); });
+    wrap.addEventListener('mouseleave', () => { paused = false; });
+    wrap.addEventListener('click', (e) => tpClick(e, wrap));
+  }
   function wireSpot() {
     const wrap = document.getElementById('tp-wrap'), feat = document.getElementById('tp-feat'), list = window.__tpList || [];
     if (!wrap || !feat || !list.length) return;
@@ -151,15 +200,16 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
           ${sa ? `<span class="tp-act"><button type="button" class="e" data-edit-tp="${t.id}">✎ Edit</button><button type="button" class="r" data-revert="${t.id}">↩ Revert</button></span>` : ''}</div></div>`;
       wrap.querySelectorAll('.tp-av2').forEach((b) => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); if (on && b.parentElement) { const p = b.parentElement; if (b.offsetLeft < p.scrollLeft || b.offsetLeft + b.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: b.offsetLeft - 8, behavior: reduce ? 'auto' : 'smooth' }); } });
       const c = document.getElementById('tp-count'); if (c) c.textContent = (i + 1) + ' / ' + list.length;
-      const bar = document.getElementById('tp-bar'); if (bar) { bar.classList.remove('run'); void bar.offsetWidth; if (!paused && !reduce) { bar.style.setProperty('--t', T + 'ms'); bar.classList.add('run'); } }
+      const bar = document.getElementById('tp-bar'); if (bar) { bar.classList.remove('run'); void bar.offsetWidth; if (!paused && !reduce && !list.some((x) => x.rider_id === me)) { bar.style.setProperty('--t', T + 'ms'); bar.classList.add('run'); } }
     };
     const play = () => { clearInterval(timer); if (list.length < 2 || reduce) return; timer = setInterval(() => { if (!document.body.contains(wrap)) { clearInterval(timer); return; } if (!paused && !document.hidden) show(i + 1); }, T); };
-    show(0); play();
+    show(0); if (!list.some((t) => t.rider_id === me)) play();   // v192: a signed-in top performer stays in front (arrows still work)
     const prev = document.getElementById('tp-prev'), next = document.getElementById('tp-next');
-    if (prev) prev.onclick = () => { show(i - 1); play(); };
-    if (next) next.onclick = () => { show(i + 1); play(); };
-    wrap.querySelectorAll('.tp-av2').forEach((b) => { b.onclick = () => { show(+b.dataset.i); play(); }; });
-    const pause = (on) => { paused = on; const bar = document.getElementById('tp-bar'); if (bar) { if (on) bar.classList.remove('run'); else { bar.classList.remove('run'); void bar.offsetWidth; if (!reduce) bar.classList.add('run'); } } if (!on) play(); };
+    const mineIn = list.some((t) => t.rider_id === me), again = () => { if (!mineIn) play(); };
+    if (prev) prev.onclick = () => { show(i - 1); again(); };
+    if (next) next.onclick = () => { show(i + 1); again(); };
+    wrap.querySelectorAll('.tp-av2').forEach((b) => { b.onclick = () => { show(+b.dataset.i); again(); }; });
+    const pause = (on) => { paused = on; const bar = document.getElementById('tp-bar'); if (bar) { if (on || mineIn) bar.classList.remove('run'); else { bar.classList.remove('run'); void bar.offsetWidth; if (!reduce) bar.classList.add('run'); } } if (!on) again(); };
     wrap.addEventListener('mouseenter', () => pause(true)); wrap.addEventListener('mouseleave', () => pause(false));
     wrap.addEventListener('focusin', () => pause(true)); wrap.addEventListener('focusout', () => pause(false));
     // swipe on phones
