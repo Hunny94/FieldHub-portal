@@ -505,11 +505,19 @@
     if (!isClosedRail()) return;
     var el = e.target.closest && e.target.closest('#nav-links .nav-link, #nav-links .nav-group-header, #fhl-sb-search, #fhl-sb-foot .row');
     if (!el || (fly && el.closest('#fhl-fly'))) return;
+    if (tip && tip.classList.contains('on') && tip.__for === el) return;   // v192d: same button — leave the label alone (no blinking)
+    if (tip) tip.__for = el;
     var txt = el.id === 'fhl-sb-search' ? 'Search menu' : ((el.querySelector('.nav-txt,.nav-ghead,.lbl') || el).textContent || '').replace(/\d+\+?$/, '').trim();
     var bd = el.querySelector('.nav-badge');
     showTip(el, txt, bd ? bd.textContent : '');
   }, true);
-  document.addEventListener('mouseout', function (e) { if (e.target.closest && e.target.closest('#nav-links, #fhl-sb-search, #fhl-sb-foot')) hideTip(); }, true);
+  document.addEventListener('mouseout', function (e) {
+    if (!(e.target.closest && e.target.closest('#nav-links, #fhl-sb-search, #fhl-sb-foot'))) return;
+    // v192d: moving between the icon and its label inside the SAME button is not leaving it (this made the label blink)
+    var from = e.target.closest('#nav-links .nav-link, #nav-links .nav-group-header, #fhl-sb-search, #fhl-sb-foot .row');
+    if (from && e.relatedTarget && from.contains(e.relatedTarget)) return;
+    if (tip) tip.__for = null; hideTip();
+  }, true);
   document.addEventListener('click', function (e) {
     if (fly && !e.target.closest('#fhl-fly')) { var keep = e.target.closest('#nav-links .nav-group-header'); closeFly(); if (keep && isClosedRail()) { e.preventDefault(); e.stopImmediatePropagation(); return; } }
     if (!isClosedRail()) return;
