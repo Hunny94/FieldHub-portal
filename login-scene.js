@@ -381,6 +381,10 @@
   // a recorded loop of this same city plays instead (a video is decoded by the computer's media chip, so it is smooth
   // everywhere). Data saver / reduced motion: the still picture, gently drifting.
   function vidSrc() { return getTheme() === 'dark' ? 'login-city-dark.mp4?v=7' : 'login-city.mp4?v=7'; }
+  // v191: the city video (6–7 MB) is fetched only when the sign-in page is really on screen and the portal has finished
+  // loading — never while a signed-in person's portal is opening, and never in competition with the portal's own files
+  let loadedAt = 0; if (document.readyState === 'complete') loadedAt = performance.now(); else window.addEventListener('load', () => { loadedAt = performance.now(); }, { once: true });
+  function videoOk() { return visible() && loadedAt > 0 && performance.now() - loadedAt > 1200 && !document.getElementById('boot-loading'); }
   function vPlay(v) { if (!v || !v.paused || !visible()) return; const q = v.play(); if (q && q.catch) q.catch(() => {}); }
   function posterMode(why) {
     const left = document.querySelector('#auth-screen .auth-left'); if (!left) return;
@@ -409,6 +413,7 @@
     const want = vidSrc();
     if (v.dataset.src === want) { if (SWAP) { const o = SWAP; SWAP = null; o.pause(); o.classList.remove('fhs-ready'); o.style.zIndex = ''; v.style.zIndex = ''; } v.style.filter = ''; vPlay(v); preloadOther(v, left); }   // (also: switched back before the other one was ready)
     else if (v.dataset.src && v.readyState >= 2) swapVideo(v, want, left);   // v154: light <-> dark carries on from the same moment
+    else if (!videoOk()) { /* v191: the picture shows meanwhile; the video starts once the page has finished loading */ }
     else { v.dataset.src = want; v.classList.remove('fhs-ready'); v.src = want; }
     fhsInfo('recorded loop (' + (why || '') + ')');
   }
@@ -426,6 +431,7 @@
   }
   function hasAt(n, t) { try { const b = n.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t && b.end(i) >= t + 0.5) return true; } catch (_e) {} return false; }
   function preloadOther(v, left) {
+    return;   // v191: the other (light/dark) video is no longer fetched in advance — it loads only if the person switches
     if (PRE || SWAP || !v || v.paused || v.currentTime < 8 || !visible()) return;
     try { if (navigator.connection && navigator.connection.saveData) return; } catch (_e) {}
     const other = v.dataset.src === VID.dark ? VID.light : VID.dark;
