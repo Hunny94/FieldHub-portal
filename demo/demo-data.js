@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 5;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 6;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -202,6 +202,9 @@ window.FHDEMO_SEED = function (todayIso) {
   // ---------- tool types + issuances
   const tools = [['Helmet', 'years', 2], ['Uniform Set', 'months', 6], ['Cooler Box', 'years', 1], ['Glucometer', 'after_review', null], ['Raincoat', 'months', 12], ['Mobile Phone', 'wear_tear', null], ['Tourniquet Kit', 'months', 3]]
     .map(([name, reissue_basis, interval_months]) => add('tool_types', { id: uid(), name, reissue_basis, interval_months, active: true, created_at: ts(400, 6) }));
+  // v194: request category ↔ tool links (migration_90)
+  { const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
+    T.categories.forEach((c) => { let t = tools.find((x) => norm(x.name) === norm(c.name)); if (!t && /(jacket|shirt|trouser|uniform)/i.test(c.name)) t = tools.find((x) => /uniform/i.test(x.name)); if (t) add('request_category_tools', { category_id: c.id, tool_type_id: t.id, created_at: ts(30, 6) }); }); }
   const addMonths = (iso, m) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
   const issuances = [];
   riders.concat(gone).forEach((rd) => {
