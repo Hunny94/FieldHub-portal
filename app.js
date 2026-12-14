@@ -4010,6 +4010,25 @@ async function fhRecheckHandlers(){
   for (const c of changes){ const { error } = await sb.from('requests').update({ assigned_poc_id: c.want }).eq('id', c.r.id); if (!error) ok++; }
   toast(`Updated the handler on ${ok} request(s).`); renderRequests();
 }
+// v194b: a proper pop-up (on top of the request window) for "cannot add this request" — a toast is too short for it
+function fhReqPopup(title, message, kind){
+  document.getElementById('fh-rq-pop')?.remove();
+  const red = kind !== 'busy';
+  const o = document.createElement('div'); o.id = 'fh-rq-pop'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-modal', 'true');
+  o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,20,50,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)';
+  const dark = document.documentElement.classList.contains('fh-dark');
+  o.innerHTML = `<div style="width:min(440px,100%);border-radius:20px;padding:22px 20px 18px;background:${dark ? '#171e46' : '#fff'};color:${dark ? '#eef1ff' : '#151C3F'};box-shadow:0 30px 70px -20px rgba(10,15,45,.6);text-align:center;font-family:var(--font-body,Inter,sans-serif)">
+    <div style="width:54px;height:54px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:${red ? '#fde7e1' : '#fff1d6'};color:${red ? '#b0391b' : '#9a6a0a'}">${red ? '⛔' : '⏳'}</div>
+    <h3 style="margin:0 0 8px;font-size:18px"></h3>
+    <p style="margin:0 0 16px;font-size:14.5px;line-height:1.55;color:${dark ? '#c9d0f0' : '#3a426a'}"></p>
+    <button type="button" class="btn-primary" style="width:100%">OK, understood</button></div>`;
+  o.querySelector('h3').textContent = title; o.querySelector('p').textContent = message;
+  const close = () => { o.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); } };
+  o.querySelector('button').onclick = close; o.addEventListener('click', (e) => { if (e.target === o) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(o); o.querySelector('button').focus();
+}
 const FH_REQ_BLOCKED_MSG = 'Currently users are not allowed to add request for this specific tool, please contact your supervisor.';
 async function openNewRequestModal(){
   try { await loadCategories(); } catch (_) {}   // pick up the latest on/off switches from Settings
@@ -4038,8 +4057,9 @@ async function openNewRequestModal(){
       const b = await fhReqBlock(state.user.id, document.getElementById('r-category').value);
       if (b !== undefined) {
         if (!document.getElementById('r-dup')) return;
-        dupReq = b ? { _msg: b.message } : null;
+        dupReq = b ? { _msg: b.message, _kind: b.kind } : null;
         box.style.display = b ? 'block' : 'none'; box.textContent = b ? b.message : '';
+        if (b && chosen) fhReqPopup(b.kind === 'early' ? 'Not due yet' : 'Already in progress', b.message, b.kind);
         box.style.background = b && b.kind === 'early' ? '#fde7e1' : ''; box.style.color = b && b.kind === 'early' ? '#a63d1f' : '';
         document.getElementById('r-submit').disabled = !!b || isBlocked();
         return;
@@ -4051,13 +4071,14 @@ async function openNewRequestModal(){
     box.textContent = dupReq ? 'You already have a "' + (dupReq.category || 'same') + '" request, added on ' + formatDate(dupReq.created_at) + '. Its status now: ' + (FH_REQ_STATUS_TXT[dupReq.status] || dupReq.status) + '. Please wait for it to be handled, or open it from the list to add a comment, instead of sending it again.' : '';
     if (dupReq) document.getElementById('r-submit').disabled = true;
   };
-  document.getElementById('r-category').onchange = () => { showBlocked(); checkDup(); }; showBlocked(); checkDup();
+  let chosen = false;
+  document.getElementById('r-category').onchange = () => { chosen = true; showBlocked(); checkDup(); }; showBlocked(); checkDup();
   document.getElementById('request-form').onsubmit = async (e) => {
     e.preventDefault();
     if (isBlocked()){ showBlocked(); toast(FH_REQ_BLOCKED_MSG); return; }
     const categoryId = document.getElementById('r-category').value;
     const category = state.categories.find(c=>c.id===categoryId);
-    { await checkDup(); if (dupReq){ toast(dupReq._msg || ('You already have this request (' + formatDate(dupReq.created_at) + ', ' + (FH_REQ_STATUS_TXT[dupReq.status] || dupReq.status) + ')')); return; } }
+    { await checkDup(); if (dupReq){ const k = dupReq._kind || 'busy'; fhReqPopup(k === 'early' ? 'Not due yet' : 'Already in progress', dupReq._msg || ('You already have this request (' + formatDate(dupReq.created_at) + ', ' + (FH_REQ_STATUS_TXT[dupReq.status] || dupReq.status) + ').'), k); return; } }
     const assignedPocId = await fhPickHandler(state.user.id, categoryId);
 
     const { data: inserted, error } = await sb.from('requests').insert({
@@ -4067,7 +4088,11 @@ async function openNewRequestModal(){
       assigned_poc_id: assignedPocId,
       description: document.getElementById('r-desc').value.trim()
     }).select('*').single();
-    if (error){ toast('Could not submit: ' + error.message); return; }
+    if (error){
+      const m = error.message || '';
+      if (/next issue is due|already in progress/i.test(m)) { fhReqPopup(/next issue/i.test(m) ? 'Not due yet' : 'Already in progress', m, /next issue/i.test(m) ? 'early' : 'busy'); return; }
+      toast('Could not submit: ' + m); return;
+    }
     closeModal(); toast('Request submitted'); renderRequests();
     // Best-effort WhatsApp alert to whoever it was routed to
     if (inserted?.assigned_poc_id){
