@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 4;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 5;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -144,7 +144,7 @@ window.FHDEMO_SEED = function (todayIso) {
 
   // ---------- request categories + routing
   const CATS = [['Bike Maintenance', 'team_lead', 48, true], ['Uniform', 'inventory_coordinator', 72, true], ['Sample Box / Cooler', 'inventory_coordinator', 24, true], ['Glucometer / Strips', 'inventory_coordinator', 24, true],
-    ['Mobile Phone / SIM', 'coordinator', 48, true], ['Fuel Card', 'team_lead', 24, true], ['Salary / Allowance Query', 'regional_poc', 72, true], ['Leave Request', 'team_lead', 24, true], ['POS Machine Fault', 'coordinator', 24, true], ['Other', 'coordinator', 72, false]];
+    ['Mobile Phone / SIM', 'coordinator', 48, true], ['Fuel Card', 'team_lead', 24, true], ['Salary / Allowance Query', 'regional_poc', 72, true], ['Leave Request', 'team_lead', 24, true], ['POS Machine Fault', 'coordinator', 24, true], ['Other', 'coordinator', 72, false], ['Jacket', 'inventory_coordinator', 72, true], ['Barcode Printer', 'inventory_coordinator', 24, true]];
   const cats = CATS.map(([name, primary_role, tat_hours, rc]) => add('categories', { id: uid(), name, primary_role, tat_hours, active: true, riders_can_request: rc, created_at: ts(400, 6) }));
   add('categories', { id: uid(), name: 'Raincoat (old)', primary_role: 'inventory_coordinator', tat_hours: 72, active: false, riders_can_request: true, created_at: ts(500, 6) });
   regions.forEach((r) => cats.slice(0, 4).forEach((c) => add('request_routing_rules', { id: uid(), region_id: r.id, category_id: c.id, target_role: c.primary_role, created_at: ts(300, 6) })));
@@ -160,7 +160,9 @@ window.FHDEMO_SEED = function (todayIso) {
     'Salary / Allowance Query': ['Night allowance for last month not added.', 'Please confirm overtime hours for the 2nd week.'],
     'Leave Request': ['Requesting leave for two days for a family event.', 'Need half-day leave on Thursday.'],
     'POS Machine Fault': ['POS machine not printing receipts.', 'POS battery drains in two hours.'],
-    'Other': ['Please update my bike number in the system.', 'Need training on the new sample labelling.']
+    'Other': ['Please update my bike number in the system.', 'Need training on the new sample labelling.'],
+    'Jacket': ['Winter jacket needed, size M.', 'Jacket zip broken, please replace.', 'Reflective jacket torn at the sleeve.'],
+    'Barcode Printer': ['Barcode printer not printing labels.', 'Label roll finished, need a new roll.', 'Printer battery not charging.']
   };
   const handlerFor = (cat, r) => {
     if (cat.primary_role === 'team_lead') return leads[r.id];
@@ -193,7 +195,7 @@ window.FHDEMO_SEED = function (todayIso) {
   };
   riders.forEach((rd) => { const n = rd === me ? 0 : ri(1, 4); for (let i = 0; i < n; i++) { const age = ri(0, 75); mkReq(rd, age, age < 3 ? pick(['open', 'open', 'in_progress']) : age < 10 ? pick(['open', 'in_progress', 'resolved', 'closed', 'closed']) : pick(['closed', 'closed', 'closed', 'closed', 'closed', 'closed', 'resolved', 'cancelled'])); } });
   // the demo rider's own requests: one of each state
-  mkReq(me, 0, 'open', 0); mkReq(me, 2, 'in_progress', 4); mkReq(me, 4, 'resolved', 2); mkReq(me, 12, 'closed', 1); mkReq(me, 30, 'closed', 5);
+  mkReq(me, 0, 'open', 11); mkReq(me, 2, 'in_progress', 10); mkReq(me, 4, 'resolved', 1); mkReq(me, 12, 'closed', 2); mkReq(me, 30, 'closed', 4);
   // two deleted ones for Trash
   const delR = mkReq(pick(riders), 1, 'open'); delR.deleted_at = ts(0, 5); delR.deleted_by = P.ai.id;
 
@@ -211,7 +213,7 @@ window.FHDEMO_SEED = function (todayIso) {
       const it = add('tool_issuances', { id: uid(), rider_id: rd.id, region_id: rd._region.id, tool_type_id: tt.id, issued_date: issued, next_due_date: next, serial_number: chance(0.5) ? tt.name.slice(0, 2).toUpperCase() + '-' + ri(10000, 99999) : null,
         recorded_by: P.inv.id, request_id: null, recovered_on: null, recovered_note: null, created_at: ts(ri(5, 500)) });
       issuances.push(it);
-      if (chance(it.issued_date < day(10) ? 0.97 : 0.4)) add('tool_issuance_acks', { id: uid(), tool_issuance_id: it.id, user_id: rd.id, acknowledged_at: it.created_at, created_at: it.created_at });
+      if (chance(it.issued_date < day(10) ? 0.97 : 0.4)) add('tool_issuance_acks', { id: uid(), tool_issuance_id: it.id, user_id: rd.id, acknowledged_at: it.issued_date + 'T12:00:00+05:00', seen_at: it.issued_date + 'T12:00:00+05:00', created_at: it.issued_date + 'T12:00:00+05:00' });
     });
   });
   // tools issued against resolved requests (waiting for the rider's acknowledgement)
