@@ -16,7 +16,7 @@
    config.js, so the demo always looks exactly like the live portal but never talks to the live
    database. offline.js and the service worker are left out on purpose. */
 (function () {
-  var V = '11';   // bump when the demo files change
+  var V = '12';   // bump when the demo files change
   var fail = function (msg) { var l = document.getElementById('ld'); if (l) l.innerHTML = '<div>The demo could not open.<small>' + msg + ' — please check the internet and refresh.</small></div>'; };
   fetch('../index.html', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (html) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -35,7 +35,8 @@
     if (!list.some(function (x) { return x.src && /demo-engine/.test(x.src); })) throw new Error('config.js line not found in the portal page');
     // page head and body (base first, so every file comes from the portal folder)
     var base = document.createElement('base'); base.href = '../';
-    document.head.innerHTML = ''; document.head.appendChild(base);
+    var ldCss = document.querySelector('head style');   // v191: the "Opening the demo" cover keeps its look while the portal styles load
+    document.head.innerHTML = ''; document.head.appendChild(base); if (ldCss) document.head.appendChild(ldCss);
     Array.prototype.slice.call(doc.head.childNodes).forEach(function (n) {
       if (n.nodeType === 1 && n.tagName === 'LINK' && /manifest/i.test(n.getAttribute('rel') || '')) return;
       document.head.appendChild(document.adoptNode(n));
@@ -46,6 +47,14 @@
     Array.prototype.forEach.call(doc.body.attributes, function (a) { document.body.setAttribute(a.name, a.value); });
     Array.prototype.slice.call(doc.body.childNodes).forEach(function (n) { document.body.appendChild(document.adoptNode(n)); });
     if (ld) document.body.appendChild(ld);
+    // v191: ask for every script at once (they still RUN one after another, in page order) — much faster than
+    // fetching them one by one; and start only when the portal's style sheets have arrived, so the sign-in page
+    // never shows half-styled (that let the city picture spread over the form).
+    list.forEach(function (it) { if (!it.src) return; var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'script'; pl.href = it.src; document.head.appendChild(pl); });
+    var cssWait = Array.prototype.filter.call(document.querySelectorAll('link[rel="stylesheet"]'), function (l) { try { return !l.sheet; } catch (e) { return true; } })
+      .map(function (l) { return new Promise(function (res) { l.addEventListener('load', res, { once: true }); l.addEventListener('error', res, { once: true }); }); });
+    var started = false;
+    var go = function () { if (started) return; started = true; next(); };
     // run the scripts one after another, like a normal page load
     var i = 0;
     var next = function () {
@@ -60,7 +69,7 @@
       if (it.src) { el.src = it.src; el.async = false; el.onload = next; el.onerror = function () { var f = it.src.split('?')[0]; if (/^(app\.js|demo\/)/.test(f) || /supabase/.test(f)) fail('Could not load ' + f); else { try { console.warn('[demo] skipped a missing file:', f); } catch (_) {} next(); } }; document.body.appendChild(el); }
       else { el.textContent = it.code; document.body.appendChild(el); next(); }
     };
-    next();
+    Promise.all(cssWait).then(go); setTimeout(go, 6000);   // never wait more than 6 s for the styles
   }).catch(function (e) { fail(String(e && e.message || e)); });
 })();
 </script>
