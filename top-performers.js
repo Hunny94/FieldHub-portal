@@ -111,7 +111,7 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
   .tp-me{margin:-4px 0 10px;font-weight:700;color:#8a5a00;font-size:13px}
   .tp-bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,#f0c24b,#d99a1e);width:0}
   .tp-bar.run{animation:tpBar var(--t,5s) linear forwards} @keyframes tpBar{to{width:100%}}
-  /* v192: everyone equal — one card per star, same size; a soft gold light moves from one to the next */
+  /* v192: everyone equal — one card per star, same size; the card under the cursor turns gold */
   .tp-eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
   .tp-eq.scroll{display:flex;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px} .tp-eq.scroll .tp-ec{flex:0 0 190px}
   .tp-ec{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:16px 10px 12px;border-radius:16px;background:rgba(255,255,255,.75);border:1px solid #f0dfae;
@@ -177,13 +177,10 @@ html.fh-dark .tp-tx .m{color:#f0c24b}html.fh-dark .tp-act .e{border-color:#8da0f
     const wrap = document.getElementById('tp-wrap'); if (!wrap) return;
     const cards = [...wrap.querySelectorAll('.tp-ec')]; if (!cards.length) return;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let i = 0, paused = false;
-    const lite = (k) => { i = (k + cards.length) % cards.length; cards.forEach((c, j) => c.classList.toggle('lit', j === i));
-      const box = document.getElementById('tp-eq'); const c = cards[i]; if (box && box.classList.contains('scroll') && (c.offsetLeft < box.scrollLeft || c.offsetLeft + c.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollTo({ left: c.offsetLeft - 8, behavior: 'smooth' }); };
-    lite(0);
-    if (!reduce && cards.length > 1) { const tm = setInterval(() => { if (!document.body.contains(wrap)) { clearInterval(tm); return; } if (!paused && !document.hidden) lite(i + 1); }, 3500); }
-    cards.forEach((c, j) => { c.addEventListener('mouseenter', () => { paused = true; lite(j); }); });
-    wrap.addEventListener('mouseleave', () => { paused = false; });
+    // v192d: gold only on the card under the cursor (or tapped on a phone); nobody is gold otherwise
+    const lite = (k) => cards.forEach((c, j) => c.classList.toggle('lit', j === k));
+    cards.forEach((c, j) => { c.addEventListener('mouseenter', () => lite(j)); c.addEventListener('mouseleave', () => lite(-1)); c.addEventListener('touchstart', () => lite(j), { passive: true }); });
+    wrap.addEventListener('mouseleave', () => lite(-1));
     wrap.addEventListener('click', (e) => tpClick(e, wrap));
   }
   function wireSpot() {
