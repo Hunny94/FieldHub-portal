@@ -3401,7 +3401,7 @@ async function renderRequests(){
          data-txt="${escapeHtml((fhReqNo(r) + ' ' + (r.rider?.full_name || '') + ' ' + (r.rider?.employee_id || '') + ' ' + (r.poc?.full_name || '') + ' ' + (r.poc?.employee_id || '') + ' ' + (r.category || '') + ' ' + (r.description || '')).toLowerCase())}">
       <div class="rq-top">
         ${showHandler ? `<input type="checkbox" class="rq-pick" data-pick="${r.id}" data-tick aria-label="Select this request">` : ''}<div class="rq-title" style="flex:1">${escapeHtml(r.category)}${fhReqNo(r) ? `<span class="rq-no" title="Request ID">${fhReqNo(r)}</span>` : ''}</div>
-        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${rqStore(r) ? `<span class="badge rq-store" title="${escapeHtml('Waiting for the store' + (r.store_pending_at ? ' since ' + formatDate(r.store_pending_at) : '') + (r.store_note ? ': ' + r.store_note : ''))}">⏸ Pending from Store</span>` : ''}<span class="badge ${r.status}">${r.status.replace('_',' ')}</span></span>
+        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${r.withdrawn_at ? '<span class="badge" title="Withdrawn by the rider (added by mistake)" style="background:#eef0f6;color:#4a537a">↩ Withdrawn</span>' : ''}${rqStore(r) ? `<span class="badge rq-store" title="${escapeHtml('Waiting for the store' + (r.store_pending_at ? ' since ' + formatDate(r.store_pending_at) : '') + (r.store_note ? ': ' + r.store_note : ''))}">⏸ Pending from Store</span>` : ''}<span class="badge ${r.status}">${r.status.replace('_',' ')}</span></span>
       </div>
       <div class="rq-sub"><b>${escapeHtml(r.rider?.full_name||'—')}</b>${r.rider?.employee_id?' · '+escapeHtml(r.rider.employee_id):''}<span class="rq-dot">•</span>${formatDateTime(r.created_at)}${showHandler ? `<span class="rq-dot">•</span>Handler: ${escapeHtml(r.poc?.full_name||'Unassigned')}` : ''}</div>
       <div class="rq-desc">${escapeHtml(r.description)}</div>
@@ -3514,6 +3514,8 @@ async function renderRequests(){
   main.querySelectorAll('[data-req-revert]').forEach(btn => {
     btn.onclick = () => fhRevertRequestModal(btn.dataset.reqId);
   });
+  main.querySelectorAll('[data-req-withdraw]').forEach(btn => { btn.onclick = () => fhWithdrawRequest(btn.dataset.reqId); });
+  main.querySelectorAll('[data-req-hist]').forEach(btn => { btn.onclick = () => { if (typeof fhLastIssuedModal === 'function') fhLastIssuedModal(btn.dataset.reqHist); }; });
   main.querySelectorAll('[data-req-store]').forEach(btn => { btn.onclick = () => fhRequestStore(btn.dataset.reqId, btn.dataset.reqStore === 'on'); });
   { const dl = document.getElementById('req-store-dl'); if (dl) dl.onclick = () => fhRequestStoreDownload(); }
 }
@@ -3796,6 +3798,7 @@ async function changeRequestStatus(requestId, newStatus){
         <div id="rs-tool-box" style="margin-top:8px;display:${fhToolMatch ? 'block' : 'none'}">
           <div class="two-col"><div class="form-row"><label>Serial no. (optional)</label><input id="rs-serial" type="text"></div>
           <div class="form-row"><label>Issued on</label><input id="rs-tdate" type="date" value="${new Date().toLocaleDateString('sv-SE')}"></div></div>
+          <div id="rs-early"></div>
           <p class="hint" style="margin:0">It is added to Tool Issuance now, and shows as <b>Acknowledged</b> there once the rider presses Accept &amp; Close.</p>
         </div>
         ${fhToolMatch ? `<p class="hint" style="margin:6px 0 0">Picked <b>${escapeHtml(fhToolMatch.name)}</b> because this is a ${escapeHtml(reqRow.category || '')} request. Choose “No tool issued” if nothing was given.</p>` : ''}
@@ -3810,7 +3813,11 @@ async function changeRequestStatus(requestId, newStatus){
       <button class="btn-primary" type="submit">${newStatus === 'cancelled' ? 'Cancel request' : 'Save'}</button>
     </form>
   `);
-  { const ts = document.getElementById('rs-tool'); if (ts) ts.onchange = () => { document.getElementById('rs-tool-box').style.display = ts.value ? 'block' : 'none'; }; }
+  let rsEarly = null;
+  const rsCheck = async () => { const ts = document.getElementById('rs-tool'), box = document.getElementById('rs-early'); if (!ts || !box || !reqRow) return;
+    rsEarly = (ts.value && typeof fhEarly === 'function') ? await fhEarly(reqRow.rider_id, ts.value, document.getElementById('rs-tdate').value) : null;
+    box.innerHTML = rsEarly ? fhWildHtml('rs', rsEarly) : ''; };
+  { const ts = document.getElementById('rs-tool'); if (ts) { ts.onchange = () => { document.getElementById('rs-tool-box').style.display = ts.value ? 'block' : 'none'; rsCheck(); }; document.getElementById('rs-tdate').onchange = rsCheck; rsCheck(); } }
   const remarkEl = document.getElementById('rs-remark');
   const counterEl = document.getElementById('rs-word-count');
   remarkEl.oninput = () => {
@@ -3823,7 +3830,9 @@ async function changeRequestStatus(requestId, newStatus){
     const toolSel = document.getElementById('rs-tool');
     const toolOn = !!(toolSel && toolSel.value);
     let remark = remarkEl.value.trim();
-    if (!remark && toolOn) remark = 'Resolved — ' + toolSel.options[toolSel.selectedIndex].text + ' issued';
+    let rsWild = null;
+    if (toolOn && rsEarly) { rsWild = fhWildRead('rs'); if (!rsWild) return; }
+    if (!remark && toolOn) remark = 'Resolved — ' + toolSel.options[toolSel.selectedIndex].text + ' issued' + (rsWild ? ' (wild card: ' + rsWild.reason + ')' : '');
     if (!remark){ toast('A remark is required'); return; }
     if (wordLimit && countWords(remark) > wordLimit){ toast(`Please keep remarks under ${wordLimit} words`); return; }
 
@@ -3840,7 +3849,10 @@ async function changeRequestStatus(requestId, newStatus){
     if (toolOn && reqRow) toolDup = await fhToolDup(reqRow.rider_id, document.getElementById('rs-tool').value, document.getElementById('rs-tdate').value, document.getElementById('rs-serial').value);
     if (toolOn && reqRow && toolDup) toolMsg = ' ' + fhToolDupMsg(toolDup);
     else if (toolOn && reqRow) {
-      const ins = await sb.from('tool_issuances').insert({ rider_id: reqRow.rider_id, region_id: reqRow.region_id || null, tool_type_id: document.getElementById('rs-tool').value, issued_date: document.getElementById('rs-tdate').value, serial_number: (document.getElementById('rs-serial').value || '').trim() || null, recorded_by: state.user.id, request_id: requestId });
+      const insRow = { rider_id: reqRow.rider_id, region_id: reqRow.region_id || null, tool_type_id: document.getElementById('rs-tool').value, issued_date: document.getElementById('rs-tdate').value, serial_number: (document.getElementById('rs-serial').value || '').trim() || null, recorded_by: state.user.id, request_id: requestId };
+      if (rsWild) Object.assign(insRow, { early_issue: true, early_reason: rsWild.reason, early_by: state.user.id });
+      let ins = await sb.from('tool_issuances').insert(insRow);
+      if (ins.error && rsWild && /early_/.test(ins.error.message || '')) { delete insRow.early_issue; delete insRow.early_reason; delete insRow.early_by; ins = await sb.from('tool_issuances').insert(insRow); }
       toolMsg = ins.error ? ' The tool could not be recorded: ' + ins.error.message + (/request_id/.test(ins.error.message) ? ' — please run migration_44.sql in Supabase.' : '') : ' Tool recorded in Tool Issuance.';
     }
     if (newStatus === 'closed') {
@@ -3884,13 +3896,28 @@ function requestActionControls(r){
   if (isSuperAdmin() && ['in_progress','resolved','closed','cancelled'].includes(r.status)){
     html += `<button class="btn small outline" data-req-id="${r.id}" data-req-revert="1" title="Move this request back to an earlier status">Revert</button>`;
   }
-  // Cancel: handler / region staff / admin, or the rider while it is still open
-  if (['open','in_progress'].includes(r.status) && (canAct || (isRider && r.status === 'open'))){
+  // v194: the rider withdraws his own request added by mistake (while still open) — logged as "Withdrawn by …"
+  if (isRider && r.status === 'open' && !canAct){
+    html += `<button class="btn small outline" data-req-id="${r.id}" data-req-withdraw="1" title="Added by mistake? Withdraw it">↩ Withdraw</button>`;
+  }
+  if (!isRider && isStaff() && r.rider_id){
+    html += `<button class="btn small outline" data-req-id="${r.id}" data-req-hist="${r.rider_id}" title="Every tool already issued to this person, with the next due dates">🕘 Issued before</button>`;
+  }
+  // Cancel: handler / region staff / admin
+  if (['open','in_progress'].includes(r.status) && canAct){
     html += `<button class="btn small danger" data-req-id="${r.id}" data-req-status="cancelled">Cancel Request</button>`;
   }
   return html;
 }
 
+async function fhWithdrawRequest(id){
+  const r = (currentRequestsList || []).find(x => x.id === id);
+  if (!confirm(`Withdraw your "${r ? r.category : ''}" request?\n\nUse this when it was added by mistake. It will show as Withdrawn, and the history keeps a note that you withdrew it.`)) return;
+  let { error } = await sb.rpc('fh_req_withdraw', { p_id: id, p_note: null });
+  if (error && /fh_req_withdraw|function/i.test(error.message || '')) { toast('Withdraw is not set up yet — ask the Super Admin to run migration_90.sql.'); return; }
+  if (error) { toast(error.message); return; }
+  toast('Request withdrawn'); renderRequests();
+}
 const STATUS_ICON = { in_progress:'🔵', resolved:'🟢', closed:'⚪', open:'🔴', cancelled:'⛔' };
 async function loadThread(requestId){
   const { data: updates, error } = await sb.from('request_updates').select('*, profiles(full_name)').eq('request_id', requestId).order('created_at');
@@ -4006,6 +4033,18 @@ async function openNewRequestModal(){
   let dupReq = null;
   const checkDup = async () => {
     const box = document.getElementById('r-dup'); if (!box) return;
+    // v194 (migration_90): one check for "already in progress" and "re-issue time not over yet"
+    if (!isBlocked() && typeof fhReqBlock === 'function') {
+      const b = await fhReqBlock(state.user.id, document.getElementById('r-category').value);
+      if (b !== undefined) {
+        if (!document.getElementById('r-dup')) return;
+        dupReq = b ? { _msg: b.message } : null;
+        box.style.display = b ? 'block' : 'none'; box.textContent = b ? b.message : '';
+        box.style.background = b && b.kind === 'early' ? '#fde7e1' : ''; box.style.color = b && b.kind === 'early' ? '#a63d1f' : '';
+        document.getElementById('r-submit').disabled = !!b || isBlocked();
+        return;
+      }
+    }
     dupReq = isBlocked() ? null : await fhReqDup(state.user.id, document.getElementById('r-category').value);
     if (!document.getElementById('r-dup')) return;
     box.style.display = dupReq ? 'block' : 'none';
@@ -4018,7 +4057,7 @@ async function openNewRequestModal(){
     if (isBlocked()){ showBlocked(); toast(FH_REQ_BLOCKED_MSG); return; }
     const categoryId = document.getElementById('r-category').value;
     const category = state.categories.find(c=>c.id===categoryId);
-    { const dp = await fhReqDup(state.user.id, categoryId); if (dp){ dupReq = dp; await checkDup(); toast('You already have this request (' + formatDate(dp.created_at) + ', ' + (FH_REQ_STATUS_TXT[dp.status] || dp.status) + ')'); return; } }
+    { await checkDup(); if (dupReq){ toast(dupReq._msg || ('You already have this request (' + formatDate(dupReq.created_at) + ', ' + (FH_REQ_STATUS_TXT[dupReq.status] || dupReq.status) + ')')); return; } }
     const assignedPocId = await fhPickHandler(state.user.id, categoryId);
 
     const { data: inserted, error } = await sb.from('requests').insert({
@@ -8026,6 +8065,10 @@ EMP1003"></textarea></div>
       <button class="btn-primary" type="submit">Issue to all</button>
     </form>
     </div>
+    <div class="form-row" style="margin-top:10px;padding:10px 12px;border:1px dashed #e0b44c;border-radius:10px;background:#fffaf0">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="bti-wild" data-tick> Wild card issuance — also issue to people whose re-issue date has not come yet</label>
+      <input type="text" id="bti-wild-why" maxlength="200" placeholder="Reason (required with the wild card), e.g. damaged in an accident" style="margin-top:6px">
+      <span class="field-hint">Without the wild card, rows that are not due yet are listed as “not issued” with their dates.</span></div>
     <div id="bulk-tool-results" style="margin-top:14px;"></div>
   `);
   if (!document.getElementById('bti-css')) { const st = document.createElement('style'); st.id = 'bti-css'; st.textContent = `.bti-tabs{display:inline-flex;background:#f0f2f8;border-radius:10px;padding:3px;margin:0 0 12px}.bti-tabs button{all:unset;cursor:pointer;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;color:#4a537a}.bti-tabs button.on{background:#1E2A6E;color:#fff}
@@ -8050,8 +8093,14 @@ EMP1003"></textarea></div>
     if (!rider) return { ok:false, msg:'No rider found with this Employee ID (or outside your access)' };
     if (!fhLive(rider)) return { ok:false, msg:'This person is disabled / removed — not issued' };
     { const dp = await fhToolDup(rider.id, toolTypeId, issuedDate, serial); if (dp) return { ok:false, msg: fhToolDupMsg(dp) }; }
-    const { error } = await sb.from('tool_issuances').insert({ rider_id: rider.id, region_id: rider.region_id, tool_type_id: toolTypeId, issued_date: issuedDate, recorded_by: state.user.id, serial_number: serial || null });
-    return { ok: !error, msg: error ? error.message : `Issued to ${rider.full_name} (${issuedDate})` };
+    // v194: not due yet → only with the wild card
+    const early = typeof fhEarly === 'function' ? await fhEarly(rider.id, toolTypeId, issuedDate) : null;
+    const wOn = !!(document.getElementById('bti-wild') || {}).checked, wWhy = ((document.getElementById('bti-wild-why') || {}).value || '').trim();
+    if (early && !(wOn && wWhy)) return { ok:false, msg: `Not due yet: ${early.tool} issued on ${formatDate(early.last)}, next issue ${formatDate(early.next)}. Tick “Wild card issuance” (with a reason) to issue early.` };
+    const row = { rider_id: rider.id, region_id: rider.region_id, tool_type_id: toolTypeId, issued_date: issuedDate, recorded_by: state.user.id, serial_number: serial || null };
+    if (early) Object.assign(row, { early_issue: true, early_reason: wWhy, early_by: state.user.id });
+    const { error } = await sb.from('tool_issuances').insert(row);
+    return { ok: !error, msg: error ? error.message : `Issued to ${rider.full_name} (${issuedDate})${early ? ' — wild card (early)' : ''}` };
   };
   const showResults = (rows) => {
     document.getElementById('bulk-tool-results').innerHTML = `<p><b>${rows.filter(r=>r.ok).length} issued</b> · ${rows.filter(r=>!r.ok).length} not issued <button type="button" class="btn small outline" id="bti-res-dl" style="margin-left:8px">⬇ Download results</button></p><div style="max-height:300px;overflow:auto"><table class="bti-t"><thead><tr><th>Row</th><th>Employee ID</th><th>Tool</th><th>Result</th></tr></thead><tbody>
@@ -8282,6 +8331,7 @@ async function openNewToolIssuanceModal(){
       <div class="form-row"><label>Serial number (optional — e.g. barcode device number)</label><input type="text" id="ti-serial" placeholder="Serial / barcode number" autocomplete="off"></div>
       <div class="form-row"><label>Issued date</label><input type="date" id="ti-date" value="${new Date().toISOString().slice(0,10)}" required></div>
       <div id="ti-eligibility"></div>
+      <div id="ti-wildwrap"></div>
       <label id="ti-override-wrap" style="display:none; margin-top:8px;">
         <input type="checkbox" id="ti-override"> Super Admin override — issue anyway
       </label>
@@ -8296,7 +8346,15 @@ async function openNewToolIssuanceModal(){
   const submitBtn = document.getElementById('ti-submit-btn');
   let blocked = false;
 
+  let tiEarly = null;
   async function checkEligibility(){
+    // v194: before the due date anyone who issues must tick "Wild card issuance" and give a reason
+    if (typeof fhEarly === 'function') {
+      eligBox.innerHTML = ''; overrideWrap.style.display = 'none'; blocked = false; submitBtn.disabled = false;
+      tiEarly = (riderSelect.value && toolSelect.value) ? await fhEarly(riderSelect.value, toolSelect.value, document.getElementById('ti-date').value) : null;
+      document.getElementById('ti-wildwrap').innerHTML = tiEarly ? fhWildHtml('ti', tiEarly) : '';
+      return;
+    }
     eligBox.innerHTML = '';
     overrideWrap.style.display = 'none';
     blocked = false;
@@ -8328,22 +8386,27 @@ async function openNewToolIssuanceModal(){
   }
   riderSelect.onchange = checkEligibility;
   toolSelect.onchange = checkEligibility;
+  document.getElementById('ti-date').addEventListener('change', checkEligibility);
   if (overrideBox) overrideBox.onchange = () => { submitBtn.disabled = overrideBox.checked ? false : blocked; };
 
   document.getElementById('tool-issuance-form').onsubmit = async (e) => {
     e.preventDefault();
     if (blocked && !(isSuperAdmin() && overrideBox?.checked)){ toast('This rider is not yet eligible for reissuance'); return; }
-    if (!confirm('Confirm this tool issuance?')) return;
+    let tiWild = null; if (tiEarly) { tiWild = fhWildRead('ti'); if (!tiWild) return; }
+    if (!confirm(tiWild ? 'Issue this tool EARLY with a wild card?' : 'Confirm this tool issuance?')) return;
     const riderId = riderSelect.value;
     const rider = state.profilesInScope.find(p=>p.id===riderId);
     { const dp = await fhToolDup(riderId, toolSelect.value, document.getElementById('ti-date').value, document.getElementById('ti-serial').value); if (dp){ toast(fhToolDupMsg(dp)); return; } }
-    const { error } = await sb.from('tool_issuances').insert({
+    const tiRow = {
       rider_id: riderId, region_id: rider?.region_id,
       tool_type_id: toolSelect.value,
       issued_date: document.getElementById('ti-date').value,
       serial_number: (document.getElementById('ti-serial').value || '').trim() || null,
       recorded_by: state.user.id
-    });
+    };
+    if (tiWild) Object.assign(tiRow, { early_issue: true, early_reason: tiWild.reason, early_by: state.user.id });
+    let { error } = await sb.from('tool_issuances').insert(tiRow);
+    if (error && tiWild && /early_/.test(error.message || '')) { toast('Run migration_90.sql in Supabase to save wild-card issues.'); return; }
     if (error){ toast('Could not save: ' + error.message); return; }
     closeModal(); toast('Tool issued'); renderTools();
   };
