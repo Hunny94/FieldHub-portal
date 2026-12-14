@@ -85,6 +85,7 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
     if (row.id == null) row.id = INT_ID.has(name) ? nextInt(name) : D.uuid();
     if (name === 'requests' && row.req_no == null) row.req_no = tbl('requests').reduce((m, r) => Math.max(m, r.req_no || 0), 0) + 1;   // v180: like migration_84
     if (!('created_at' in row) && !(opts && opts.noStamp)) row.created_at = D.nowIso();
+    if (name === 'tool_issuance_acks' && !row.seen_at) row.seen_at = row.acknowledged_at || row.created_at || D.nowIso();   // the live table stamps seen_at itself
     tbl(name).push(row); index(name, row);
     return row;
   }
