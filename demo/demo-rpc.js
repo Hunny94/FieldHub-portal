@@ -96,6 +96,17 @@
       if ((q.kind || 'change') === 'ojt_add') {
         const pr = q.person || {}; const mob = (x) => String(x || '').replace(/\D/g, '').slice(-10);
         if (T('roster_ojt').some((t) => t.status === 'in_training' && mob(t.mobile) === mob(pr.mobile))) throw new Error('This mobile number is already on On Job Training.');
+        // v193 (migration_89): the same Employee ID already on On Job Training
+        const emp = String(pr.employee_id || '').trim().toLowerCase();
+        const same = emp ? T('roster_ojt').filter((t) => String(t.employee_id || '').trim().toLowerCase() === emp) : [];
+        const busy = same.find((t) => t.status === 'in_training'), gone = same.find((t) => t.status === 'moved');
+        if (busy) throw new Error(`Employee ID ${pr.employee_id} is already on On Job Training (${busy.full_name}).`);
+        if (gone) throw new Error(`Employee ID ${pr.employee_id} (${gone.full_name}) was already moved from On Job Training to the roster.`);
+        if (same.length) {
+          D.upd('roster_ojt', [same[0]], { full_name: pr.full_name, mobile: pr.mobile, region_id: q.region_id, sub_region_id: pr.sub_region_id || null, designation_id: pr.designation_id || null, joining_date: pr.joining_date || now().slice(0, 10), expected_end: pr.expected_end || null, trainer_name: pr.trainer_name || null, notes: 'Re-joined · asked by ' + (q.requested_by_name || 'Area Incharge'), status: 'in_training', moved_rider_id: null, moved_at: null, updated_at: now() });
+          D.upd('roster_change_requests', [q], Object.assign(base, { status: 'applied', applied_at: now(), ojt_id: same[0].id }));
+          return 'applied';
+        }
         const t = D.ins('roster_ojt', { full_name: pr.full_name, mobile: pr.mobile, employee_id: pr.employee_id || null, region_id: q.region_id, sub_region_id: pr.sub_region_id || null, designation_id: pr.designation_id || null, joining_date: pr.joining_date || now().slice(0, 10), expected_end: pr.expected_end || null, trainer_name: pr.trainer_name || null, notes: [pr.notes, 'Asked by ' + (q.requested_by_name || 'Area Incharge')].filter(Boolean).join(' · '), status: 'in_training', moved_rider_id: null, moved_at: null, created_by: q.requested_by, created_at: now(), updated_at: now() })[0];
         D.upd('roster_change_requests', [q], Object.assign(base, { status: 'applied', applied_at: now(), ojt_id: t && t.id }));
         return 'applied';
