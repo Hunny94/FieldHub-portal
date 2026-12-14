@@ -123,6 +123,31 @@
       if (dt && dt > today) { D.upd('roster_change_requests', [q], { status: 'scheduled' }); return 'scheduled'; }
       return rcApply(q);
     },
+    // v194 (migration_90): may this rider add this request? / withdraw
+    fh_req_block: (a) => {
+      const cat = D.find('categories', a.p_category) || {}; const dd = (x) => new Date(x).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      const busy = T('requests').filter((r) => r.rider_id === a.p_rider && r.category_id === a.p_category && !r.deleted_at && ['open', 'in_progress', 'resolved'].includes(r.status)).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+      if (busy) return { kind: 'busy', request_id: busy.id, status: busy.status, message: `Your "${cat.name || 'same'}" request added on ${dd(busy.created_at)} is already in progress (${busy.store_pending ? 'pending from store' : busy.status === 'open' ? 'open' : busy.status === 'in_progress' ? 'in progress' : 'resolved — waiting for you to accept'}). Please wait for it, or open it from the list to add a comment.` };
+      const today = now().slice(0, 10); let best = null;
+      T('request_category_tools').filter((l) => l.category_id === a.p_category).forEach((l) => {
+        const t = D.find('tool_types', l.tool_type_id); if (!t || !['months', 'years'].includes(t.reissue_basis) || !(t.interval_months > 0)) return;
+        const plus = (d) => { const x = new Date(String(d).slice(0, 10) + 'T00:00:00Z'); if (t.reissue_basis === 'years') x.setUTCFullYear(x.getUTCFullYear() + t.interval_months); else x.setUTCMonth(x.getUTCMonth() + t.interval_months); return x.toISOString().slice(0, 10); };
+        const i = T('tool_issuances').filter((x) => x.rider_id === a.p_rider && x.tool_type_id === t.id).sort((x, y) => String(y.issued_date).localeCompare(String(x.issued_date)))[0];
+        if (i) { const n = i.next_due_date || plus(i.issued_date); if (!best || n > best.next) best = { tool: t.name, last: i.issued_date, next: n }; }
+        const r = T('requests').filter((x) => x.rider_id === a.p_rider && x.category_id === a.p_category && !x.deleted_at && ['resolved', 'closed'].includes(x.status)).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+        if (r) { const d = String(r.resolved_at || r.closed_at || r.created_at).slice(0, 10), n = plus(d); if (!best || n > best.next) best = { tool: t.name, last: d, next: n }; }
+      });
+      if (best && best.next > today) return { kind: 'early', tool: best.tool, last: best.last, next_due: best.next, message: `You received ${best.tool} on ${dd(best.last)}. The next issue is due on ${dd(best.next)}, so a new "${cat.name || best.tool}" request cannot be added yet. If it was lost or damaged (for example in an accident), please contact your supervisor.` };
+      return null;
+    },
+    fh_req_withdraw: (a, c) => {
+      const r = D.find('requests', a.p_id); if (!r || r.deleted_at) throw new Error('Request not found.');
+      if (r.rider_id !== c.uid) throw new Error('Only the person who added the request can withdraw it.');
+      if (r.status !== 'open') throw new Error('It is already being handled, so it cannot be withdrawn. Ask the handler to cancel it.');
+      D.upd('requests', [r], { status: 'cancelled', store_pending: false, withdrawn_at: now(), withdrawn_by: c.uid });
+      D.ins('request_updates', { request_id: r.id, message: '↩ Withdrawn by ' + ((c.me && c.me.full_name) || 'the rider') + ' (added by mistake)', created_by: c.uid, new_status: 'cancelled', created_at: now() });
+      return 'withdrawn';
+    },
     fh_roster_req_cancel: (a, c) => { const q = D.find('roster_change_requests', a.p_id); if (!q || q.status !== 'pending') throw new Error('Only your own pending request can be withdrawn.'); D.upd('roster_change_requests', [q], { status: 'cancelled', decided_by: c.uid, decided_by_name: c.me && c.me.full_name, decided_at: now(), decision_note: 'Withdrawn by the requester' }); return 'cancelled'; },
     fh_roster_req_apply_due: () => { const today = now().slice(0, 10); let n = 0; T('roster_change_requests').filter((q) => q.status === 'scheduled' && q.effective_date <= today).forEach((q) => { if (rcApply(q) === 'applied') n++; }); return n; },
     fh_eb_fuel_rate: () => {
