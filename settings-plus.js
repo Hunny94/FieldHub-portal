@@ -30,7 +30,17 @@
   /* side menu: wrap long names, never scroll sideways */
   html body .sidebar,html body #nav-links,html body .nav-group-items{overflow-x:hidden!important}
   html body #nav-links .nav-link{min-width:0;height:auto!important;min-height:38px}
-  html body #nav-links .nav-txt{white-space:normal!important;overflow-wrap:anywhere;line-height:1.22;text-overflow:clip;min-width:0}
+  html body #nav-links .nav-txt{white-space:normal!important;overflow-wrap:break-word;line-height:1.22;text-overflow:clip;min-width:0}
+  /* v192b: folded menu (icons only): names stay on one hidden line, so buttons keep their normal size */
+  html body.fh-rail:not(.fh-rail-open) #nav-links .nav-txt{white-space:nowrap!important;overflow:hidden!important;max-height:1.3em}
+  html body.fh-rail:not(.fh-rail-open) #nav-links .nav-link{min-height:0!important}
+  /* v192c: side menu buttons fill on hover — same size and look as the selected (active) button */
+  html body .sidebar #nav-links :is(.nav-link,.nav-group-header){border-radius:10px!important;transition:background .15s,box-shadow .15s,color .15s}
+  html body .sidebar #nav-links :is(.nav-link:not(.active),.nav-group-header):hover,html body .sidebar #nav-links :is(.nav-link:not(.active),.nav-group-header):focus-visible{
+    background:linear-gradient(rgb(255,255,255),rgb(238,241,251))!important;color:#1E2A6E!important;
+    box-shadow:0 1px 2px rgba(30,42,110,.12),0 4px 12px -4px rgba(30,42,110,.25),inset 0 1px 0 #fff!important}
+  html.fh-dark body .sidebar #nav-links :is(.nav-link:not(.active),.nav-group-header):hover,html.fh-dark body .sidebar #nav-links :is(.nav-link:not(.active),.nav-group-header):focus-visible{
+    background:linear-gradient(rgba(130,145,255,.35),rgba(90,105,220,.25))!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 4px 14px -4px rgba(0,0,0,.5)!important}
   html body #nav-links .nav-ghead{min-width:0} html body #nav-links .nav-ghead>span:not(.nav-ico){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   /* settings menu */
   @media (min-width:901px){
