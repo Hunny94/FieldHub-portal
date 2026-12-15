@@ -3836,6 +3836,14 @@ async function changeRequestStatus(requestId, newStatus){
     if (!remark){ toast('A remark is required'); return; }
     if (wordLimit && countWords(remark) > wordLimit){ toast(`Please keep remarks under ${wordLimit} words`); return; }
 
+    // v197: if the request was already closed (e.g. the rider pressed "Received" in the sign-in pop-up and then the old
+    // "Accept & Close" button), do nothing — no second "closed" line, no second "received" time
+    try {
+      const { data: nowRow } = await sb.from('requests').select('status').eq('id', requestId).maybeSingle();
+      if (nowRow && nowRow.status === newStatus && ['closed', 'resolved', 'cancelled'].includes(newStatus)) {
+        closeModal(); toast(newStatus === 'closed' ? 'Already closed — you confirmed it before.' : 'Already ' + newStatus + '.'); renderRequests(); return;
+      }
+    } catch (_e) {}
     const payload = { status: newStatus };
     if (reqRow && reqRow.store_pending && ['resolved', 'closed', 'cancelled'].includes(newStatus)) payload.store_pending = false;   // v129 / v180: In progress keeps the store mark
     if (newStatus === 'in_progress') payload.in_progress_at = new Date().toISOString();
@@ -3859,7 +3867,9 @@ async function changeRequestStatus(requestId, newStatus){
       // the rider accepted: the tool issued through this request becomes "Acknowledged" automatically
       try {
         const iss = await sb.from('tool_issuances').select('id').eq('request_id', requestId);
-        for (const i of (iss.data || [])) { await sb.from('tool_issuance_acks').insert({ tool_issuance_id: i.id, user_id: state.user.id }); }
+        const ids = (iss.data || []).map(i => i.id);
+        const have = ids.length ? ((await sb.from('tool_issuance_acks').select('tool_issuance_id').in('tool_issuance_id', ids)).data || []).map(a => a.tool_issuance_id) : [];
+        for (const id of ids) { if (!have.includes(id)) await sb.from('tool_issuance_acks').insert({ tool_issuance_id: id, user_id: state.user.id }); }   // v197: never twice
       } catch (_) {}
     }
 
@@ -7871,7 +7881,8 @@ async function renderTools(){
   if (!issuances.length){ main.innerHTML = emptyState('No tools issued yet.'); return; }
 
   const { data: acks } = await sb.from('tool_issuance_acks').select('*');
-  const ackMap = new Map((acks||[]).map(a => [a.tool_issuance_id, a]));
+  // v197: if a tool was ever marked twice, show the FIRST received time only
+  const ackMap = new Map(); (acks||[]).slice().sort((a, b) => String(a.acknowledged_at || a.created_at || '').localeCompare(String(b.acknowledged_at || b.created_at || ''))).forEach(a => { if (!ackMap.has(a.tool_issuance_id)) ackMap.set(a.tool_issuance_id, a); });
 
   const today = new Date();
   const TI_SEL = new Set();
@@ -7991,8 +8002,11 @@ async function renderTools(){
   function bindAckButtons(){
     document.querySelectorAll('[data-ack-tool]').forEach(btn => {
       btn.onclick = async () => {
+        btn.disabled = true;
+        const { data: had } = await sb.from('tool_issuance_acks').select('tool_issuance_id').eq('tool_issuance_id', btn.dataset.ackTool).limit(1);
+        if (had && had.length){ toast('Already marked as received.'); renderTools(); return; }   // v197: never twice
         const { error } = await sb.from('tool_issuance_acks').insert({ tool_issuance_id: btn.dataset.ackTool, user_id: state.user.id });
-        if (error){ toast('Could not acknowledge: ' + error.message); return; }
+        if (error){ btn.disabled = false; toast('Could not acknowledge: ' + error.message); return; }
         toast('Acknowledged — thank you'); renderTools();
       };
     });
