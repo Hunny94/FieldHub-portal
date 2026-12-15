@@ -183,7 +183,7 @@
     const o = document.createElement('div'); o.id = 'ak-gate'; o.className = 'modal-overlay ak-gate'; o.style.zIndex = 99990;
     const left = new Map(items.map(x => [x.kind + ':' + x.id, x]));
     const paint = () => {
-      if (!left.size) { o.remove(); say('Thank you — all answered'); return; }
+      if (!left.size) { o.remove(); say('Thank you — all answered'); try { if (state.view) navigateTo(state.view); } catch (_e) {} return; }   // v197: refresh the page behind, so old "Accept & Close" / "Received" buttons disappear
       o.innerHTML = `<div class="modal"><h2>📦 Please confirm what you received</h2>
         <p class="hint">These were given to you. Please tell us if you <b>received</b> them. You can use FieldHub after answering.</p>
         ${[...left.values()].map(x => `<div class="ak-item" data-i="${h(x.kind + ':' + x.id)}"><b>${h(x.what)}</b><div class="hint" style="margin:2px 0 0">${x.kind === 'req' ? 'Your request was marked resolved' : 'Issued to you'} on ${h(dmy(x.since))}${x.handler ? ' by ' + h(x.handler) : ''}</div>
