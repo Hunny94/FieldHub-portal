@@ -521,10 +521,30 @@
       ${D.ms.some((m) => m.status === 'issued' && !openRep(D.rp, m.id)) ? '<button class="btn" id="mp-rep" type="button">🔧 Report a fault</button>' : ''}
       ${hist.length ? `<div class="card" style="margin-top:14px"><h3 style="margin-top:0">My fault reports</h3>${hist.map((r) => `<div style="padding:7px 0;border-top:1px solid var(--line,#e5e7ef)"><b>${esc(r.fault_name || 'Fault')}</b> <span class="badge ${r.status === 'repaired' ? 'active' : 'open'}">${esc(REPAIR_STATUS[r.status] || r.status)}</span><div class="hint">${esc(new Date(r.reported_at || r.created_at).toLocaleDateString())}${r.remark ? ' · ' + esc(r.remark) : ''}${r.outcome_remark ? ' · ' + esc(r.outcome_remark) : ''}</div></div>`).join('')}</div>` : ''}`;
     const detail = (m) => {
-      const o = openRep(D.rp, m.id), row = (l, v) => `<div style="padding:7px 0;border-top:1px solid var(--line,#e5e7ef)"><span class="hint">${l}</span><br><b class="mono">${v}</b></div>`;
-      openModal(`<h2 style="margin-top:0">💳 POS details ${tag(m)}</h2>${row('Bank', esc(m.bank_name || '—'))}${row('MID', esc(m.mid || '—'))}${row('TID', esc(m.tid || '—'))}${row('S/N', esc(m.sn))}${row('Nexus ID', esc(m.nexus_id || '—'))}${row('Android / Non-Android', DEV[m.device_type] || '—')}${row('Region', esc(D.nm[m.region_id] || '—') + (D.nm[m.sub_region_id] ? ' · ' + esc(D.nm[m.sub_region_id]) : ''))}${row('Issued on', fd(m.issued_date))}${row('Charger', m.charger_given ? 'Given' : 'Not received yet')}
+      // v197: tidy tiles (label above, value below, two per row); MID / TID / S/N / Nexus ID copy with one tap
+      const o = openRep(D.rp, m.id);
+      if (!document.getElementById('pd-css')) { const st = document.createElement('style'); st.id = 'pd-css'; st.textContent = `
+        .pd-head{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#2c3b93,#1E2A6E);color:#fff;margin:0 0 12px}
+        .pd-head .ic{font-size:30px;line-height:1} .pd-head b{display:block;font-size:17px} .pd-head span{font-size:12.5px;opacity:.85}
+        .pd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+        .pd-t{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;padding:9px 12px;border-radius:12px;background:#f5f7fc;border:1px solid #e6e9f2;min-width:0;text-align:left}
+        .pd-t.w{grid-column:1 / -1} button.pd-t{cursor:pointer} button.pd-t:hover{border-color:#4a5bc2} button.pd-t:focus-visible{outline:2px solid #4a5bc2}
+        .pd-t small{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#6a7397;display:flex;justify-content:space-between;gap:6px}
+        .pd-t strong{font:600 14.5px ui-monospace,Menlo,Consolas,monospace;color:#151C3F;overflow-wrap:anywhere}
+        .pd-t.ok strong{color:#1f6b3a} .pd-t.no strong{color:#b0391b}
+        html.fh-dark .pd-t{background:#171e46;border-color:#2b3470} html.fh-dark .pd-t strong{color:#eef1ff} html.fh-dark .pd-t small{color:#9aa6d6} html.fh-dark .pd-t.ok strong{color:#6fe0a0} html.fh-dark .pd-t.no strong{color:#ff9b8f}
+        div.pd-t strong{font-family:var(--font-body,Inter,sans-serif)} @media (max-width:330px){.pd-grid{grid-template-columns:1fr}}`; document.head.appendChild(st); }
+      const t = (l, v, o2) => { o2 = o2 || {}; const raw = String(v == null || v === '' ? '—' : v);
+        return o2.copy && raw !== '—' ? `<button type="button" class="pd-t${o2.w ? ' w' : ''}" data-copy="${esc(raw)}" title="Tap to copy"><small>${l}<span>⧉ copy</span></small><strong>${esc(raw)}</strong></button>`
+          : `<div class="pd-t${o2.w ? ' w' : ''}${o2.cls ? ' ' + o2.cls : ''}"><small>${l}</small><strong>${o2.html ? v : esc(raw)}</strong></div>`; };
+      openModal(`<h2 style="margin-top:0">💳 POS details ${tag(m)}</h2>
+        <div class="pd-head"><span class="ic">💳</span><div><b>${esc(m.bank_name || 'POS machine')}</b><span>${esc(DEV[m.device_type] || 'Device type not set')}</span></div></div>
+        <div class="pd-grid">${t('MID', m.mid, { copy: 1 })}${t('TID', m.tid, { copy: 1 })}${t('S/N', m.sn, { copy: 1 })}${t('Nexus ID', m.nexus_id, { copy: 1 })}
+          ${t('Region', (D.nm[m.region_id] || '—') + (D.nm[m.sub_region_id] ? ' · ' + D.nm[m.sub_region_id] : ''), { w: 1 })}
+          ${t('Issued on', fd(m.issued_date), { html: 1 })}${t('Charger', m.charger_given ? '✓ Given' : '✗ Not received yet', { cls: m.charger_given ? 'ok' : 'no' })}</div>
         ${o ? `<p class="hint" style="margin-top:10px">🔧 Fault reported (${esc(o.fault_name || '')}): ${o.status === 'with_accounts' ? 'with Accounts for repair' : 'waiting for the Super Admin'}.</p>` : (m.status === 'issued' ? '<button class="btn" id="pd-rep" type="button" style="margin-top:12px">🔧 Report a fault</button>' : '')}`);
       const b = document.getElementById('pd-rep'); if (b) b.onclick = () => { closeModal(); report(m); };
+      document.querySelectorAll('[data-copy]').forEach((c) => { c.onclick = async () => { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Copied: ' + c.dataset.copy); } catch (_e) { toast(c.dataset.copy); } }; });
     };
     const report = async (m) => {
       const f = await sb.from('pos_fault_types').select('id, name').eq('active', true).order('sort_order');
