@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 6;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 7;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -328,7 +328,11 @@ window.FHDEMO_SEED = function (todayIso) {
   (T.pos_events || []).forEach((e, i) => { e.id = 5000 + i; });
 
   // ---------- top performers
-  [riders[3], riders[16], riders[30], me].forEach((rd, i) => add('top_performers', { id: uid(), rider_id: rd.id, rider_name: rd.full_name, employee_id: rd.employee_id, region_name: rd._region.name, perf_month: ym(1) + '-01', expires_on: day(-20), note: pick(['Highest visits with zero complaints', 'Best TAT in the region', '100% field-visit score']), photo: null, created_by: P.super.id, created_at: ts(5 + i) }));
+  [riders[3], riders[16], riders[30], me].forEach((rd, i) => add('top_performers', { id: uid(), rider_id: rd.id, rider_name: rd.full_name, employee_id: rd.employee_id, region_name: rd._region.name, perf_month: ym(1) + '-01', expires_on: day(-20), note: pick(['Highest visits with zero complaints', 'Best TAT in the region', '100% field-visit score']), photo: null, photos: [], created_by: P.super.id, created_at: ts(5 + i),
+    kpis: i === 1 ? null : { score: [95.13, 0, 93.4, 91.8][i], note: null, source: 'excel', updated_at: ts(4),
+      elig: [{ label: 'Minimum orders', value: (246 - i * 12) + ' orders', target: '≥ 200', ok: true }, { label: 'HS Rider', value: 'HS rider', target: 'not tagged Non-HS', ok: true }, { label: 'Non-Tech Complaints', value: '0', target: '0', ok: true }, { label: 'Pre-Analytical Errors', value: '0', target: '0', ok: true }],
+      rank: [{ label: 'On-Time %', value: '98.80%', target: '≥ 90%', ok: true, weight: 25, points: 24.7 }, { label: 'Online %', value: '94.72%', target: '≥ 95%', ok: false, weight: 20, points: 18.94 }, { label: 'Pin Accuracy %', value: '95.26%', target: '≥ 98%', ok: false, weight: 20, points: 19.05 },
+        { label: 'Feedback (30+ at 4.8+)', value: '38 feedbacks · 5.00 of 5', target: '≥ 30 at ≥ 4.8', ok: true, weight: 20, points: 17.43 }, { label: 'Hotspot %', value: '100.00%', target: '≥ 85%', ok: true, weight: 15, points: 15 }] } }));
 
   // ---------- Fuel Trends (monthly history)
   const fcats = ['Home Sampling', 'Home Care', 'Accounts Courier', 'Sample Collection Courier', 'Maintenance Team'];
