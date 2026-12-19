@@ -184,13 +184,13 @@
   // =====================================================================================
   // SETTINGS (Super Admin)
   // =====================================================================================
-  const TABS = [['general', 'General'], ['groups', 'Groups'], ['visit', 'KM per visit'], ['vehicles', 'Vehicle types'], ['regions', 'Regions'], ['pictures', 'Pictures'], ['access', 'Staff access'], ['ftv', 'Fuel Trends access'], ['drive', 'Google Drive'], ['log', 'Change log']];
+  const TABS = [['general', 'General'], ['groups', 'Groups'], ['visit', 'KM per visit'], ['vrate', 'Per-visit KM (review)'], ['vehicles', 'Vehicle types'], ['regions', 'Regions'], ['pictures', 'Pictures'], ['access', 'Staff access'], ['ftv', 'Fuel Trends access'], ['drive', 'Google Drive'], ['log', 'Change log']];
   function pageSettings(main) {
     main.innerHTML = `<p class="fv-sub">Set everything once. Only the Super Admin can change these, and every change is logged.</p>
       <div class="fr-tabs">${TABS.map(([k, l]) => `<button class="fr-tab${FR.tab === k ? ' on' : ''}" data-tab="${k}" type="button">${l}</button>`).join('')}</div><div id="fr-body"></div>`;
     main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { FR.tab = b.dataset.tab; pageSettings(main); });
     const body = main.querySelector('#fr-body');
-    ({ general: tGeneral, groups: tGroups, visit: tVisit, vehicles: tVehicles, regions: tRegions, pictures: tPictures, access: tAccess, ftv: tTrendsAccess, drive: tDrive, log: tLog })[FR.tab](body);
+    ({ general: tGeneral, groups: tGroups, visit: tVisit, vrate: (b) => (window.frVisitRatesTab ? window.frVisitRatesTab(b, frx()) : (b.innerHTML = '<div class="fr-card fr-empty">Upload fuel-review.js first.</div>')), vehicles: tVehicles, regions: tRegions, pictures: tPictures, access: tAccess, ftv: tTrendsAccess, drive: tDrive, log: tLog })[FR.tab](body);
   }
   const again = () => { load(true).then(() => pageSettings(document.getElementById('main-content'))); };
 
@@ -262,15 +262,20 @@
     };
   }
 
-  function tRegions(body) {
-    const cfg = {}; FR.d.cfg.forEach(c => { cfg[c.region_id] = c.reviewer; });
+  async function tRegions(body) {
+    const cfg = {}, hod = {}; FR.d.cfg.forEach(c => { cfg[c.region_id] = c.reviewer; hod[c.region_id] = c.hod_user || ''; });
+    // v199: HOD of a region the Super Admin reviews (empty = the Super Admin himself); can be handed to another person
+    const hasHod = true;
+    let staff = []; if (hasHod && Object.values(cfg).includes('super_admin')) { try { const r = await sb.rpc('fr_staff_list'); staff = (r.data || []).filter(x => x.role !== 'super_admin'); } catch (_e) {} }
     const cityN = {}; FR.d.cities.forEach(c => { cityN[c.region_id] = (cityN[c.region_id] || 0) + 1; });
     body.innerHTML = `<div class="fr-tb"><span class="fv-note">Regions and cities come from your existing lists, so names always match. To add a region or city, use Admin → Regions.</span><span style="flex:1"></span><button class="fv-btn" id="rg-bulk" type="button">⬆ Bulk upload regions & cities</button><button class="fv-btn ghost" type="button" onclick="navigateTo('regions')">Open Regions</button></div>
-      <div class="fr-wrap"><table class="fv-table"><thead><tr><th>Region</th><th class="fr-n">Cities</th><th>Month-end review done by</th></tr></thead><tbody>
-      ${FR.d.regions.map(r => `<tr><td>${h(r.name)}</td><td class="fr-n">${cityN[r.id] || 0}</td><td><select data-rv="${h(r.id)}" style="padding:6px 8px;border:1px solid #d6daec;border-radius:8px"><option value="area">Area Incharge / Regional POC</option><option value="super_admin"${cfg[r.id] === 'super_admin' ? ' selected' : ''}>Super Admin</option></select></td></tr>`).join('') || '<tr><td colspan="3" class="fr-empty">No regions yet.</td></tr>'}
-      </tbody></table></div>`;
+      <div class="fr-wrap"><table class="fv-table"><thead><tr><th>Region</th><th class="fr-n">Cities</th><th>Month-end review done by</th><th title="Who does the HOD step (HOD deduction + Approve) in regions the Super Admin reviews">HOD step (Super-Admin regions)</th></tr></thead><tbody>
+      ${FR.d.regions.map(r => `<tr><td>${h(r.name)}</td><td class="fr-n">${cityN[r.id] || 0}</td><td><select data-rv="${h(r.id)}" style="padding:6px 8px;border:1px solid #d6daec;border-radius:8px"><option value="area">Area Incharge / Regional POC</option><option value="super_admin"${cfg[r.id] === 'super_admin' ? ' selected' : ''}>Super Admin</option></select></td>
+        <td>${cfg[r.id] === 'super_admin' ? (hasHod ? `<select data-hod="${h(r.id)}" style="padding:6px 8px;border:1px solid #d6daec;border-radius:8px;max-width:220px"><option value="">Super Admin (you)</option>${staff.map(x => `<option value="${h(x.id)}"${hod[r.id] === x.id ? ' selected' : ''}>${h(x.full_name || '')}${x.employee_id ? ' (' + h(x.employee_id) + ')' : ''}</option>`).join('')}</select>` : '<span class="fr-hint">run migration_93</span>') : '<span class="fr-hint">–</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="fr-empty">No regions yet.</td></tr>'}
+      </tbody></table></div><p class="fr-hint">HOD step = enters the HOD deduction and presses Approve. In Super-Admin regions this is you unless you choose someone here (give that person Staff access to the region too, so the menu shows). You always do the final review.</p>`;
     body.querySelector('#rg-bulk').onclick = bulkRegionsModal;
-    body.querySelectorAll('[data-rv]').forEach(s => s.onchange = async () => { if (!(await rpc('fr_set_reviewer', { p_region: s.dataset.rv, p_reviewer: s.value }, 'Saved')).ok) again(); else load(true); });
+    body.querySelectorAll('[data-rv]').forEach(s => s.onchange = async () => { if (!(await rpc('fr_set_reviewer', { p_region: s.dataset.rv, p_reviewer: s.value }, 'Saved')).ok) again(); else again(); });
+    body.querySelectorAll('[data-hod]').forEach(s => s.onchange = async () => { const { error } = await sb.rpc('fr_set_region_hod', { p_region: s.dataset.hod, p_user: s.value || null }); say(error ? (/fr_set_region_hod|schema cache|function/i.test(error.message) ? 'Please run migration_93.sql in Supabase first.' : errText(error)) : 'HOD saved'); again(); });
   }
 
   async function tPictures(body) {
@@ -324,8 +329,8 @@
         <div class="fr-f" style="margin:10px 0"><label>Title shown in Fuel pages</label><input id="m-t" list="fr-titles" value="${h(a.title || '')}" placeholder="e.g. Area Lead, Regional Lead, Admin Officer, Courier Manager"><datalist id="fr-titles"><option>Area Lead</option><option>Regional Lead</option><option>Admin Officer</option><option>Area Incharge</option><option>Courier Manager</option><option>Maintenance Manager</option></datalist></div>
         <div class="fr-f" style="margin:10px 0"><label>Regions *</label><div class="fr-checks">${chk(FR.d.regions, a.regions, 'r')}</div></div>
         <div class="fr-f" style="margin:10px 0"><label>Groups (tick none = all groups)</label><div class="fr-checks">${chk(FR.d.groups.filter(g => g.active), a.groups, 'g')}</div></div>
-        <div class="fr-f" style="margin:10px 0"><label><input type="checkbox" id="m-rv"${a.can_review ? ' checked' : ''}> Month-end review: enter HOD deduction and approved KM, then Submit (Area Incharge / Admin Officer)</label>
-          <label><input type="checkbox" id="m-ap"${a.can_approve ? ' checked' : ''}> Approve or Send back the month-end review (Regional Lead)</label>
+        <div class="fr-f" style="margin:10px 0"><label><input type="checkbox" id="m-rv"${a.can_review ? ' checked' : ''}> Month-end review — HOD step: enter the HOD deduction and Approve (it then goes to the Super Admin)</label>
+          <label><input type="checkbox" id="m-ap"${a.can_approve ? ' checked' : ''}> Regional Lead (same HOD step; the final review is done by the Super Admin)</label>
           <label><input type="checkbox" id="m-en"${a.can_enter ? ' checked' : ''}> Enter readings for people without a login (e.g. courier manager)</label>
           <label><input type="checkbox" id="m-rq"${a.can_request ? ' checked' : ''}> Request new people (you approve)</label></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-primary" id="m-s" type="button">Save</button>${a.user_id ? '<button class="btn outline" id="m-x" type="button" style="color:#c0392b">Remove access</button>' : ''}</div>`);
@@ -545,8 +550,13 @@
       <div class="fr-f" style="margin:8px 0"><label>Vehicle type</label><select id="m-v">${opts(FR.d.vehicles.filter(v => v.active || v.id === p.vehicle_type_id), p.vehicle_type_id, '—')}</select></div></div>
       ${!isNew && S ? `<div class="fr-f" style="margin:8px 0"><label>Status</label><select id="m-s"><option value="active">Active</option><option value="inactive"${p.status === 'inactive' ? ' selected' : ''}>Inactive (stops claiming; history kept)</option></select></div>
         <div class="fr-f" style="margin:8px 0"><label>Reason for this change (kept in the log)</label><input id="m-why"></div>` : ''}
+      ${S || isNew ? `<div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Bike no</label><input id="m-bk" placeholder="${p.profile_id ? 'from the rider\'s profile' : 'e.g. LEA-1234'}"></div>
+      <div class="fr-f" style="margin:8px 0"><label>HOD / RM name</label><input id="m-hd" placeholder="empty = from Staff access"></div></div>
+      <div class="fr-f" style="margin:8px 0"><label>Category (Home Sampling) — only shown in the month-end review</label><select id="m-ct"><option value="">—</option><option>Fleet</option><option>CRM</option></select></div>` : ''}
       <div class="fr-f" style="margin:8px 0"><label>Note</label><input id="m-o" value="${h(p.note || '')}" placeholder="${S ? '' : 'e.g. new courier, joined 1 Dec'}"></div>
       <button class="btn-primary" id="m-save" type="button">${isNew && !S ? 'Send request' : 'Save'}</button>`);
+    // v199: month-end review details (migration_93) — filled from what was saved before
+    if (p.id && document.getElementById('m-bk')) sb.from('fr_person_info').select('*').eq('person_id', p.id).maybeSingle().then(({ data }) => { if (!data) return; const f = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; }; f('m-bk', data.bike_no); f('m-hd', data.hod_name); f('m-ct', data.category); }).catch(() => {});
     const r = document.getElementById('m-r'), c = document.getElementById('m-c');
     r.onchange = () => { c.innerHTML = opts(cities(r.value), '', '—'); };
     document.getElementById('m-save').onclick = async () => {
@@ -556,7 +566,18 @@
       if (!q.full_name.trim()) { say('Please type the name'); return; }
       if (!q.region_id) { say('Please choose the region'); return; }
       if (!q.group_id) { say('Please choose the group'); return; }
-      if ((await rpc('fr_save_person', { p: q }, isNew && !S ? 'Request sent to the Super Admin' : 'Saved')).ok) { closeModal(); done(); }
+      const info = document.getElementById('m-bk') ? { bike_no: g('m-bk'), hod_name: g('m-hd'), category: g('m-ct') } : null;
+      const res = await rpc('fr_save_person', { p: q }, isNew && !S ? 'Request sent to the Super Admin' : 'Saved');
+      if (res.ok) {
+        const pid = p.id || res.data;
+        if (info && pid && (info.bike_no.trim() || info.hod_name.trim() || info.category || p.id)) {
+          try { const { data: old } = p.id ? await sb.from('fr_person_info').select('*').eq('person_id', pid).maybeSingle() : { data: null };
+            const keep = old || {}; const changed = !old ? (info.bike_no.trim() || info.hod_name.trim() || info.category) : ((keep.bike_no || '') !== info.bike_no.trim().toUpperCase() || (keep.hod_name || '') !== info.hod_name.trim() || (keep.category || '') !== info.category);
+            if (changed) { const r2 = await sb.rpc('fr_info_save', { p_person: pid, p: Object.assign({ region_label: keep.region_label || '', city_label: keep.city_label || '' }, info), p_reason: q.reason || null }); if (r2.error && !/fr_info_save|schema cache/i.test(r2.error.message)) say('Details not saved: ' + errText(r2.error)); }
+          } catch (_e) {}
+        }
+        closeModal(); done();
+      }
     };
   }
 
@@ -618,6 +639,9 @@
   const driveLink = (id) => id === 'failed' ? '#' : 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
   const photoA = (id, label) => !id ? '' : id === 'failed' ? `<span class="fr-pill o" title="The picture could not be saved in Google Drive">${h(label)}: not saved</span>` : `<a href="${driveLink(id)}" target="_blank" rel="noopener">${h(label)}</a>`;
   const errText = (e) => em(e).replace(/^.*?:\s*(?=[A-Z])/, '');
+  // v199: helpers for fuel-review.js
+  function frx() { return { FR, h, say, em, sup, pkToday, addDays, cycleStart, cycleEnd, cycLabel, num, errText, readSheet: (f) => readSheet(f), pick: (r, n) => pick(r, n), nm, opts, load,
+    openSettingsTab: (t) => { FR.tab = t; if (typeof navigateTo === 'function' && state.view !== 'fr_settings') navigateTo('fr_settings'); else pageSettings(document.getElementById('main-content')); } }; }
 
   async function readSheet(file) {
     if (typeof ensureXLSX === 'function') await ensureXLSX();
@@ -1252,6 +1276,8 @@
   const RV = { cycle: '', region: '', group: '', status: '', q: '', sel: new Set(), edits: {} };
   const RV_ST = { none: ['x', 'Not started'], draft: ['', 'Saved (not submitted)'], submitted: ['o', 'Submitted — waiting approval'], approved: ['g', 'Approved'], sent_back: ['r', 'Sent back'] };
   async function pageReview(main) {
+    // v199: the new month-end review lives in fuel-review.js (needs migration_93)
+    if (typeof window.frReview2 === 'function') return window.frReview2(main, frx());
     const today = pkToday(), cur = cycleStart(today), prev = cycleStart(addDays(cur, -1)), prev2 = cycleStart(addDays(prev, -1));
     if (!RV.cycle) RV.cycle = prev;
     main.innerHTML = '<p class="fr-hint">Loading…</p>';
