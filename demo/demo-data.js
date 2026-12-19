@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 8;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 9;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -382,6 +382,11 @@ window.FHDEMO_SEED = function (todayIso) {
     }
   });
   couriers.forEach((c) => { const prev = new Date(cycStart); prev.setUTCMonth(prev.getUTCMonth() - 1); const o = ri(20000, 60000); add('fr_monthly', { id: uid(), person_id: c.id, cycle_start: prev.toISOString().slice(0, 10), opening: o, closing: o + ri(1500, 3000), note: null, entered_by: P.super.id, updated_at: ts(10) }); });
+  // v199: month-end review samples — visits of the last cycle, per-visit KM, Fleet / CRM tags
+  { const prev = new Date(cycStart); prev.setUTCMonth(prev.getUTCMonth() - 1); const pc = prev.toISOString().slice(0, 10);
+    frp.forEach((x, i) => { add('fr_visits', { id: uid(), cycle_start: pc, person_id: x.id, employee_id: x.employee_id, name: x.full_name, visits: ri(90, 170), uploaded_at: ts(3) }); if (i % 4 !== 3) add('fr_person_info', { id: uid(), person_id: x.id, category: i % 3 === 0 ? 'CRM' : 'Fleet', updated_at: ts(5) }); });
+    add('fr_visit_rates', { id: uid(), scope: 'all', scope_id: null, km: 10, updated_at: ts(5) });
+    add('fr_visit_rates', { id: uid(), scope: 'region', scope_id: RG('Lahore Center').id, km: 9, updated_at: ts(5) }); }
   for (let i = 0; i < 12; i++) add('fr_log', { id: i + 1, at: ts(i * 2), actor: P.super.id, entity: pick(['people', 'settings', 'reading', 'access']), entity_id: null, action: pick(['changed', 'added', 'entered by staff', 'check approved']), old_val: null, new_val: { note: 'sample' }, reason: null });
 
   // ---------- acknowledgements (v102)
