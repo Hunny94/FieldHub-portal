@@ -434,6 +434,151 @@
     },
     fr_monthly_delete: (a) => { const rows = T('fr_monthly').filter((m) => m.id === a.p_id || (a.p_ids || []).includes(m.id)); D.del('fr_monthly', rows); return rows.length; }
   };
+  // ---------------- v199: Fuel month-end review (demo copy of migration_93)
+  (function () {
+    const pad = (n) => String(n).padStart(2, '0'), ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const csd = () => ((T('fr_settings')[0] || {}).cycle_start_day) || 16;
+    const cStart = (s) => { const d = new Date(String(s).slice(0, 10) + 'T00:00:00'), S = csd(); return ymd(d.getDate() >= S ? new Date(d.getFullYear(), d.getMonth(), S) : new Date(d.getFullYear(), d.getMonth() - 1, S)); };
+    const cEnd = (st) => { const d = new Date(st + 'T00:00:00'); return ymd(new Date(d.getFullYear(), d.getMonth() + 1, d.getDate() - 1)); };
+    const addD = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+    const pkToday = () => { try { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Karachi' }); } catch (_e) { return today(); } };
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const cfgOf = (rid) => T('fr_region_cfg').find((x) => x.region_id === rid) || { reviewer: 'area' };
+    const rights = (c, rid, gid) => {
+      if (isSuper(c)) return { edit: true, approve: true, super: true };
+      const cfg = cfgOf(rid);
+      if (cfg.reviewer === 'super_admin') return { edit: !!cfg.hod_user && cfg.hod_user === c.uid, approve: false };
+      const a = T('fr_access').find((x) => x.user_id === c.uid && (x.regions || []).includes(rid) && (!(x.groups || []).length || !gid || x.groups.includes(gid)));
+      return { edit: !!a && !!(a.can_review || a.can_approve), approve: false };
+    };
+    const sees = (c, rid, gid) => isSuper(c) || T('fr_access').some((x) => x.user_id === c.uid && (x.regions || []).includes(rid) && (!(x.groups || []).length || !gid || x.groups.includes(gid))) || (cfgOf(rid).reviewer === 'super_admin' && cfgOf(rid).hod_user === c.uid);
+    const cycRow = (st) => T('fr_cycles').find((x) => x.cycle_start === st) || { cycle_start: st, locked: false, hr_final: false, hr_version: 0 };
+    const putCyc = (st, patch) => { const ex = T('fr_cycles').find((x) => x.cycle_start === st); if (ex) D.upd('fr_cycles', [ex], patch); else D.ins('fr_cycles', Object.assign({ cycle_start: st, locked: false, hr_final: false, hr_version: 0 }, patch)); };
+    const km = (x, st) => {
+      const end = cEnd(st);
+      if (!x.profile_id) { const m = T('fr_monthly').find((y) => y.person_id === x.id && y.cycle_start === st); return m ? { covered: +m.closing - +m.opening, gap: 0, days_full: 0, days_missing: 0, source: 'monthly', opening: +m.opening, closing: +m.closing } : { covered: null, gap: 0, days_full: 0, days_missing: 0, source: 'monthly' }; }
+      const rs = T('fr_readings').filter((r) => r.person_id === x.id && r.day >= addD(st, -1) && r.day <= end).sort((a, b) => a.day < b.day ? -1 : 1);
+      let cov = 0, gap = 0, full = 0, prev = null; const last = [end, addD(pkToday(), -1)].sort()[0];
+      rs.forEach((r) => { if (r.day >= st) { if (r.opening != null && r.closing != null) { cov += +r.closing - +r.opening; full++; } if (r.opening != null && prev != null && +r.opening > +prev) gap += +r.opening - +prev; } prev = r.closing; });
+      const fullTo = rs.filter((r) => r.day >= st && r.day <= last && r.opening != null && r.closing != null).length;
+      const span = Math.max(0, Math.round((new Date(last) - new Date(st)) / 864e5) + 1);
+      const inC = rs.filter((r) => r.day >= st);
+      const op = (inC.find((r) => r.opening != null) || {}).opening, cl = (inC.slice().reverse().find((r) => r.closing != null) || {}).closing;
+      return { covered: cov, gap, days_full: full, days_missing: Math.max(0, span - fullTo), source: 'daily', opening: op == null ? null : +op, closing: cl == null ? null : +cl };
+    };
+    const rate = (x, rid, cid) => { const V = T('fr_visit_rates'); const f = (s, id) => (V.find((v) => v.scope === s && (v.scope_id || null) === (id || null)) || {}).km;
+      const lim = (T('fr_visit_limits').find((l) => l.city_id === cid && l.group_id === x.group_id) || {}).max_km_per_visit;
+      const v = [f('person', x.id), f('city', cid), lim, f('region', rid), f('all', null)].find((y) => y != null); return v == null ? null : +v; };
+    const hodName = (rid, gid) => { const cfg = cfgOf(rid); if (cfg.reviewer === 'super_admin') { const p = prof(cfg.hod_user) || T('profiles').find((y) => y.role === 'super_admin'); return p ? p.full_name : null; }
+      const n = [...new Set(T('fr_access').filter((a) => (a.regions || []).includes(rid) && (a.can_review || a.can_approve) && (!(a.groups || []).length || !gid || a.groups.includes(gid))).map((a) => (prof(a.user_id) || {}).full_name).filter(Boolean))].slice(0, 2); return n.join(', ') || null; };
+    const rosterSub = (x) => { if (!x.profile_id) return null; const e = T('roster_entries').find((y) => y.rider_id === x.profile_id && y.status !== 'removed'); return e ? D.find('sub_regions', e.sub_region_id) : null; };
+    const nm = (t, id) => (D.find(t, id) || {}).name || null;
+    const claimOf = (pid, st) => T('fr_claims').find((y) => y.person_id === pid && y.cycle_start === st);
+    const log = (c, entity, action, nv, reason) => frLog(c, entity, action, nv, reason);
+    const lockedErr = (c, cy, reason) => { if (cy.hr_final) return err('The Final Sheet for HR of this cycle is closed. Reopen it (with a reason) first.'); if (cy.locked && !isSuper(c)) return err('This cycle is locked by the Super Admin.'); if (cy.locked && reason !== undefined && !String(reason || '').trim()) return err('This cycle is locked. Please write the reason for the change.'); return null; };
+    Object.assign(R, {
+      fr_review_list2: (a, c) => {
+        const st = cStart(a.p_cycle), cy = cycRow(st);
+        const rows = T('fr_people').filter((x) => !['pending', 'rejected'].includes(x.status) && (x.status === 'active' || claimOf(x.id, st)) && sees(c, x.region_id, x.group_id)).map((x) => {
+          const k = km(x, st), cl = claimOf(x.id, st), info = T('fr_person_info').find((i) => i.person_id === x.id) || null, sub = rosterSub(x), p = prof(x.profile_id) || {};
+          const g = D.find('fr_groups', x.group_id) || {}, vt = D.find('fr_vehicle_types', x.vehicle_type_id) || {}, vis = T('fr_visits').find((v) => v.person_id === x.id && v.cycle_start === st);
+          return { person_id: x.id, full_name: x.full_name, employee_id: x.employee_id, has_login: !!x.profile_id, region_id: x.region_id, region_name: nm('regions', x.region_id), group_id: x.group_id, group_name: g.name || null, visit_based: !!g.visit_based, city_id: x.city_id,
+            official: k.covered, personal: k.gap, total: k.covered == null ? null : k.covered + (k.gap || 0), days_full: k.days_full, days_missing: k.days_missing, source: k.source, opening: k.opening == null ? null : k.opening, closing: k.closing == null ? null : k.closing,
+            bike_no: (info && info.bike_no) || p.bike_number || null, hod_name: (info && info.hod_name) || hodName(x.region_id, x.group_id), region_label: (info && info.region_label) || nm('regions', x.region_id),
+            city_label: (info && info.city_label) || (sub && sub.name) || nm('sub_regions', x.city_id), category: info ? info.category || null : null, has_info: !!info,
+            visits: vis ? vis.visits : null, visit_rate: rate(x, x.region_id, x.city_id || (sub && sub.id)), km_per_litre: vt.km_per_litre || 40,
+            claim_id: cl ? cl.id : null, hod_deduction_km: cl ? cl.hod_deduction_km : null, approved_km: cl ? cl.approved_km : null, remark: cl ? cl.remark : null, status: cl ? cl.status : 'none', back_comment: cl ? cl.back_comment : null,
+            review_ded_km: cl ? cl.review_ded_km : null, final_km: cl ? cl.final_km : null, final_src: cl ? cl.final_src : null, review_remark: cl ? cl.review_remark : null, liters: cl ? cl.liters : null, amount: cl ? cl.amount : null,
+            submitted_by_name: cl && prof(cl.submitted_by) ? prof(cl.submitted_by).full_name : null, reviewed_by_name: cl && prof(cl.reviewed_by) ? prof(cl.reviewed_by).full_name : null, sent_back_by_me: !!cl && cl.sent_back_by === c.uid,
+            rights: rights(c, x.region_id, x.group_id), reviewer: cfgOf(x.region_id).reviewer };
+        }).sort((p, q) => String(p.region_name).localeCompare(String(q.region_name)) || p.full_name.localeCompare(q.full_name));
+        return { cycle: st, cycle_end: cEnd(st), rows, super: isSuper(c), cycle_info: Object.assign({}, cy, { pushed_by_name: cy.pushed_by && prof(cy.pushed_by) ? prof(cy.pushed_by).full_name : null, hr_final_by_name: cy.hr_final_by && prof(cy.hr_final_by) ? prof(cy.hr_final_by).full_name : null }) };
+      },
+      fr_review_save2: (a, c) => {
+        const st = cStart(a.p_cycle), cy = cycRow(st); const e0 = lockedErr(c, cy, cy.locked && isSuper(c) ? a.p_reason : undefined); if (e0) return e0;
+        let n = 0; const warns = [];
+        (a.p_rows || []).forEach((r, i) => {
+          const x = frPerson(r.person_id); if (!x) return; const rt = rights(c, x.region_id, x.group_id), cl = claimOf(x.id, st);
+          const W = (m) => warns.push({ row: i + 1, msg: x.full_name + ': ' + m });
+          if (!rt.edit) return W('you cannot change this one');
+          if (cl && ['submitted', 'approved', 'final'].includes(cl.status) && !rt.super) return W('already approved (ask the Super Admin to send it back to change it)');
+          const k = km(x, st); if (k.covered == null) return W('no readings for this cycle');
+          const tot = k.covered + (k.gap || 0), hasH = 'hod_deduction' in r, hasR = rt.super && ('review_deduction' in r || 'final_km' in r);
+          const nb = (v) => v == null || String(v).trim() === '' ? null : +v;
+          const ded = hasH ? (nb(r.hod_deduction) || 0) : (cl ? +cl.hod_deduction_km || 0 : 0);
+          if (isNaN(ded) || ded < 0 || ded > k.covered) return W('HOD deduction must be between 0 and ' + k.covered + ' (official KM)');
+          const apr = r1(k.covered - ded); let rd = null, fin = null, src = null;
+          if (hasR) { fin = nb(r.final_km); if (fin != null) { if (fin < 0 || fin > tot) return W('final KM must be between 0 and ' + tot + ' (total covered)'); rd = r1(apr - fin); src = r.final_src || 'typed'; } else { rd = nb(r.review_deduction) || 0; if (rd < 0 || rd > apr) return W('deduction after review must be between 0 and ' + apr + ' (approved by HOD)'); fin = r1(apr - rd); src = 'auto'; } }
+          else if (cl && cl.final_km != null && ['typed', 'visits'].includes(cl.final_src)) { fin = Math.min(cl.final_km, tot); rd = r1(apr - fin); src = cl.final_src; }
+          else if (cl && cl.review_ded_km != null) { rd = Math.min(cl.review_ded_km, apr); fin = r1(apr - rd); src = cl.final_src; }
+          const patch = { covered_km: k.covered, total_km: tot, personal_km: k.gap || 0, hod_deduction_km: ded, approved_km: apr, remark: 'remark' in r ? (String(r.remark || '').trim() || null) : (cl ? cl.remark : null),
+            region_id: x.region_id, group_id: x.group_id, review_ded_km: rd, final_km: fin, final_src: src, review_remark: hasR && 'review_remark' in r ? (String(r.review_remark || '').trim() || null) : (cl ? cl.review_remark : null),
+            reviewed_by: hasR ? c.uid : (cl ? cl.reviewed_by : null), updated_at: now() };
+          if (cl) D.upd('fr_claims', [cl], Object.assign(patch, { status: cl.status === 'sent_back' ? 'draft' : cl.status })); else D.ins('fr_claims', Object.assign({ person_id: x.id, cycle_start: st, status: 'draft', entered_by: c.uid }, patch));
+          log(c, 'claim', cl ? 'changed' : 'added', { person: x.full_name, cycle: st, hod: ded, approved_by_hod: apr, review_ded: rd, final: fin }, a.p_reason); n++;
+        });
+        return { saved: n, warnings: warns };
+      },
+      fr_review_act2: (a, c) => {
+        const st = cStart(a.p_cycle), cy = cycRow(st); const e0 = lockedErr(c, cy); if (e0) return e0;
+        if (a.p_action === 'send_back' && !String(a.p_comment || '').trim()) return err('Please write why it is sent back.');
+        let n = 0; const warns = [];
+        T('fr_claims').filter((cl) => cl.cycle_start === st && (a.p_person_ids || []).includes(cl.person_id)).forEach((cl) => {
+          const x = frPerson(cl.person_id) || {}, rt = rights(c, cl.region_id, cl.group_id), W = (m) => warns.push({ msg: x.full_name + ': ' + m });
+          if (a.p_action === 'approve') { if (!rt.edit) return W('you cannot approve this one'); if (!['draft', 'sent_back'].includes(cl.status)) return W('already ' + (cl.status === 'final' ? 'final' : 'approved')); D.upd('fr_claims', [cl], { status: 'approved', submitted_by: c.uid, submitted_at: now(), back_comment: null, sent_back_by: null }); }
+          else if (a.p_action === 'final') { if (!rt.super) return W('only the Super Admin does the final review'); if (cl.status === 'final') return W('already final'); D.upd('fr_claims', [cl], { status: 'final', final_km: cl.final_km == null ? cl.approved_km : cl.final_km, review_ded_km: cl.review_ded_km == null ? 0 : cl.review_ded_km, final_src: cl.final_src || 'auto', reviewed_by: c.uid, reviewed_at: now(), back_comment: null, sent_back_by: null, submitted_by: cl.submitted_by || c.uid }); }
+          else if (a.p_action === 'send_back') { if (!rt.super) return W('only the Super Admin can send back'); if (!['submitted', 'approved', 'final'].includes(cl.status)) return W('it is ' + cl.status.replace('_', ' ')); D.upd('fr_claims', [cl], { status: 'sent_back', back_comment: String(a.p_comment).trim(), sent_back_by: c.uid }); }
+          log(c, 'claim', a.p_action.replace('_', ' '), { person: x.full_name, cycle: st }, a.p_comment); n++;
+        });
+        if ((a.p_person_ids || []).length > T('fr_claims').filter((cl) => cl.cycle_start === st && a.p_person_ids.includes(cl.person_id)).length) warns.push({ msg: 'Some people have nothing saved yet — Save their HOD deduction first (blank = 0)' });
+        return { done: n, warnings: warns };
+      },
+      fr_review_todo: (a, c) => { const prev = cStart(addD(cStart(pkToday()), -1));
+        return T('fr_claims').filter((cl) => cl.cycle_start >= prev && !cycRow(cl.cycle_start).hr_final && ((['submitted', 'approved'].includes(cl.status) && rights(c, cl.region_id, cl.group_id).approve) || (cl.status === 'sent_back' && cl.sent_back_by !== c.uid && rights(c, cl.region_id, cl.group_id).edit))).length; },
+      fr_missing_days: (a, c) => { const st = cStart(a.p_cycle), last = [cEnd(st), addD(pkToday(), -1)].sort()[0], out = [];
+        T('fr_people').filter((x) => x.profile_id && !['pending', 'rejected'].includes(x.status) && (!a.p_person_ids || a.p_person_ids.includes(x.id)) && sees(c, x.region_id, x.group_id)).forEach((x) => {
+          for (let d = st; d <= last; d = addD(d, 1)) { const r = T('fr_readings').find((y) => y.person_id === x.id && y.day === d); if (!r || r.opening == null || r.closing == null) out.push({ person_id: x.id, name: x.full_name, employee_id: x.employee_id, region: nm('regions', x.region_id), day: d, what: !r ? 'No reading' : r.opening == null ? 'No opening' : 'No closing' }); } });
+        return out; },
+      fr_info_save: (a, c) => { const x = frPerson(a.p_person); if (!x) return err('Person not found.'); if (!isSuper(c) && !(x.status === 'pending' && x.requested_by === c.uid)) return err('Only the Super Admin can change these details.');
+        const ex = T('fr_person_info').find((i) => i.person_id === x.id), p = a.p || {};
+        if (p.remove) { if (ex) D.del('fr_person_info', [ex]); } else { const v = { category: p.category || null, bike_no: String(p.bike_no || '').trim().toUpperCase() || null, hod_name: String(p.hod_name || '').trim() || null, region_label: String(p.region_label || '').trim() || null, city_label: String(p.city_label || '').trim() || null, updated_at: now(), updated_by: c.uid };
+          if (ex) D.upd('fr_person_info', [ex], v); else D.ins('fr_person_info', Object.assign({ person_id: x.id }, v)); }
+        log(c, 'person_info', p.remove ? 'removed' : 'changed', Object.assign({ person: x.full_name }, p), a.p_reason); return null; },
+      fr_info_category: (a, c) => { (a.p_person_ids || []).forEach((id) => { const ex = T('fr_person_info').find((i) => i.person_id === id); if (ex) D.upd('fr_person_info', [ex], { category: a.p_category || null }); else D.ins('fr_person_info', { person_id: id, category: a.p_category || null }); }); log(c, 'person_info', 'category', { category: a.p_category }); return (a.p_person_ids || []).length; },
+      fr_visits_upload: (a, c) => { const st = cStart(a.p_cycle); if (cycRow(st).hr_final) return err('The Final Sheet for HR of this cycle is closed. Reopen it (with a reason) first.');
+        if (a.p_replace) D.del('fr_visits', T('fr_visits').filter((v) => v.cycle_start === st)); let n = 0; const warns = [];
+        (a.p_rows || []).forEach((r, i) => { const e = String(r.employee_id || '').trim(); const x = e && T('fr_people').find((p) => p.employee_id && p.employee_id.toLowerCase() === e.toLowerCase() && !['rejected', 'pending'].includes(p.status));
+          if (!x) return warns.push({ row: i + 1, msg: (r.name || '') + ' (' + (e || 'no ID') + '): not on the fuel list' }); const v = Math.round(+r.visits); if (String(r.visits).trim() === '' || isNaN(v) || v < 0) return warns.push({ row: i + 1, msg: e + ': visits must be a number' });
+          const ex = T('fr_visits').find((y) => y.cycle_start === st && y.person_id === x.id); if (ex) D.upd('fr_visits', [ex], { visits: v }); else D.ins('fr_visits', { cycle_start: st, person_id: x.id, employee_id: e, name: r.name || null, visits: v }); n++; });
+        log(c, 'visits', 'uploaded', { cycle: st, saved: n }); return { saved: n, warnings: warns }; },
+      fr_visit_rate_save: (a, c) => { const ids = a.p_scope === 'all' ? [null] : (a.p_ids || []); ids.forEach((id) => { D.del('fr_visit_rates', T('fr_visit_rates').filter((v) => v.scope === a.p_scope && (v.scope_id || null) === (id || null))); if (a.p_km != null) D.ins('fr_visit_rates', { scope: a.p_scope, scope_id: id, km: +a.p_km, updated_at: now(), updated_by: c.uid }); }); log(c, 'visit_rate', a.p_km == null ? 'removed' : 'set', { scope: a.p_scope, km: a.p_km }); return ids.length; },
+      fr_apply_visit_km: (a, c) => { const st = cStart(a.p_cycle); let n = 0; const warns = [];
+        T('fr_claims').filter((cl) => cl.cycle_start === st && (a.p_person_ids || []).includes(cl.person_id)).forEach((cl) => { const x = frPerson(cl.person_id), vis = T('fr_visits').find((v) => v.person_id === x.id && v.cycle_start === st), sub = rosterSub(x);
+          if (!vis) return warns.push({ msg: x.full_name + ': no visits uploaded' }); const rt = rate(x, x.region_id, x.city_id || (sub && sub.id)); if (rt == null) return warns.push({ msg: x.full_name + ': no per-visit KM set for his region / city' });
+          const fin = Math.min(r1(vis.visits * rt), cl.approved_km, cl.total_km == null ? cl.approved_km : cl.total_km); D.upd('fr_claims', [cl], { final_km: fin, review_ded_km: r1(cl.approved_km - fin), final_src: 'visits', visits: vis.visits, visit_km: rt, reviewed_by: c.uid }); n++; });
+        return { done: n, warnings: warns }; },
+      fr_push_trends: (a, c) => { const st = cStart(a.p_cycle), cy = cycRow(st); if (cy.hr_final) return err('The Final Sheet for HR of this cycle is closed. Reopen it (with a reason) first.'); if (!(+a.p_price > 0)) return err('Please enter the fuel price (Rs per litre).');
+        const old = T('fuel_records').filter((r) => r.fr_cycle === st); D.del('fuel_records', old); let n = 0;
+        T('fr_claims').filter((cl) => cl.cycle_start === st && cl.status === 'final').forEach((cl) => { const x = frPerson(cl.person_id), vt = D.find('fr_vehicle_types', x.vehicle_type_id) || {}, kpl = +vt.km_per_litre || 40, lit = Math.round(cl.final_km / kpl * 100) / 100, amt = Math.round(cl.final_km / kpl * a.p_price);
+          D.upd('fr_claims', [cl], { liters: lit, amount: amt }); const info = T('fr_person_info').find((i) => i.person_id === x.id) || {}, vis = T('fr_visits').find((v) => v.person_id === x.id && v.cycle_start === st);
+          const city = info.city_label || nm('sub_regions', x.city_id) || nm('regions', cl.region_id);
+          D.ins('fuel_records', { month: String(a.p_month).slice(0, 7) + '-01', employee_id: x.employee_id, rider_name: x.full_name, lead_name: info.hod_name || hodName(cl.region_id, cl.group_id), region_name: info.region_label || nm('regions', cl.region_id), city, location: city, category: nm('fr_groups', cl.group_id) || 'Uncategorised', approved_liters: lit, amount: amt, km: cl.final_km, visits: vis ? vis.visits : 0, fr_cycle: st }); n++; });
+        putCyc(st, { fuel_price: +a.p_price, trends_month: String(a.p_month).slice(0, 7) + '-01', pushed_at: now(), pushed_by: c.uid, pushed_rows: n, locked: true, locked_at: cy.locked_at || now() });
+        log(c, 'cycle', 'pushed to Fuel Trends', { cycle: st, rows: n }); return { pushed: n, replaced: old.length, not_final: T('fr_claims').filter((cl) => cl.cycle_start === st && cl.status !== 'final').length }; },
+      fr_cycle_set: (a, c) => { const st = cStart(a.p_cycle), cy = cycRow(st); if (!a.p_on && !String(a.p_reason || '').trim()) return err('Please write the reason (kept in the log).');
+        if (a.p_what === 'lock') { if (!a.p_on && cy.hr_final) return err('Reopen the Final Sheet for HR first.'); putCyc(st, { locked: !!a.p_on, locked_at: a.p_on ? now() : cy.locked_at }); }
+        else { if (a.p_on && T('fr_claims').some((cl) => cl.cycle_start === st && cl.status !== 'final') && !String(a.p_reason || '').trim()) return err('Some people are not final yet. Make them final, or write a reason to close the HR sheet anyway.');
+          putCyc(st, a.p_on ? { hr_final: true, hr_final_at: now(), hr_final_by: c.uid, hr_version: (cy.hr_version || 0) + 1, locked: true } : { hr_final: false }); }
+        log(c, 'cycle', a.p_what === 'lock' ? (a.p_on ? 'locked' : 'unlocked') : (a.p_on ? 'HR sheet final' : 'HR sheet reopened'), { cycle: st }, a.p_reason); return cycRow(st); },
+      fr_cleanup_test: (a, c) => { if (String(a.p_confirm || '').trim().toUpperCase() !== 'DELETE') return err('Type DELETE to confirm.'); const st = cStart(a.p_cycle), end = cEnd(st), w = a.p_what || {}, who = (pid) => !a.p_person_ids || a.p_person_ids.includes(pid); const out = { readings: 0, monthly: 0, reviews: 0, visits: 0, trends_rows: 0 };
+        const go = (t, f, k) => { const rows = T(t).filter(f); D.del(t, rows); out[k] = rows.length; };
+        if (w.readings) go('fr_readings', (r) => r.day >= st && r.day <= end && who(r.person_id), 'readings'); if (w.monthly) go('fr_monthly', (r) => r.cycle_start === st && who(r.person_id), 'monthly');
+        if (w.claims) go('fr_claims', (r) => r.cycle_start === st && who(r.person_id), 'reviews'); if (w.visits) go('fr_visits', (r) => r.cycle_start === st && who(r.person_id), 'visits');
+        if (w.trends) { const emps = a.p_person_ids ? a.p_person_ids.map((id) => (frPerson(id) || {}).employee_id).filter(Boolean) : null; go('fuel_records', (r) => r.fr_cycle === st && (!emps || emps.includes(r.employee_id)), 'trends_rows'); if (!a.p_person_ids) D.del('fr_cycles', T('fr_cycles').filter((x) => x.cycle_start === st)); }
+        log(c, 'cleanup', 'test data removed', Object.assign({ cycle: st }, out)); return out; },
+      fr_set_region_hod: (a, c) => { const ex = T('fr_region_cfg').find((x) => x.region_id === a.p_region); if (ex) D.upd('fr_region_cfg', [ex], { hod_user: a.p_user || null }); else D.ins('fr_region_cfg', { region_id: a.p_region, reviewer: 'super_admin', hod_user: a.p_user || null }, { noStamp: true }); log(c, 'region_hod', 'changed', { hod_user: a.p_user }); return null; }
+    });
+  })();
   D.rpc = R;
 
   D.callRpc = function (fn, args, ctx) {
