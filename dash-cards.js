@@ -34,25 +34,32 @@
       .fdc-li .nm{flex:1;min-width:0}.fdc-li .nm small{color:#6b7290;display:block}
       .fdc-tag{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}.fdc-tag.r{background:#fde4e1;color:#a5281b}.fdc-tag.o{background:#fff0dc;color:#9a5b12}.fdc-tag.b{background:#e5ecff;color:#2a3f9a}
       .fdc-li .btn{padding:3px 8px!important;font-size:11.5px!important}
+      .grid-4.fh-stagger.fdc-more{grid-template-columns:repeat(var(--fdc-n,5),minmax(0,1fr))!important}
+      @media (max-width:1300px){.grid-4.fh-stagger.fdc-more{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+      @media (max-width:900px){.grid-4.fh-stagger.fdc-more{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+      .fdc-mini{display:flex;flex-direction:column;gap:1px;margin-top:4px;font-size:11.5px;line-height:1.35}
+      .fdc-mini a{color:#5b6483;cursor:pointer;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fdc-mini a:hover{color:#1E2A6E;text-decoration:underline}
+      .fdc-mini a b{color:#1E2A6E}.fdc-mini a.r,.fdc-mini a.r b{color:#c0392b}.fdc-mini a.o b{color:#b26a00}
+      .fh-needs.fdc-hide{display:none!important}.fhd-row:has(> .fh-needs.fdc-hide){grid-template-columns:minmax(0,1fr)!important}
+      html.fh-dark .fdc-mini a{color:#b8bfe6}html.fh-dark .fdc-mini a b{color:#e6e9ff}
       html.fh-dark .fdc{background:#171e46;border-color:#2a3260}html.fh-dark .fdc-chip{background:#10152e;border-color:#2f3870;color:#cdd3ff}
       html.fh-dark .fdc-chip.r{background:#3a1814;color:#ffb4a8}html.fh-dark .fdc-chip.o{background:#3a2a10;color:#f3d9a8}html.fh-dark .fdc-chip.g{background:#12301f;color:#bfe8cf}`;
     document.head.appendChild(s);
   };
 
-  // ---------------------------------------------------------------- queries card
+  // ---------------------------------------------------------------- v202: small number cards in the Dashboard's number row
+  const mini = (rows) => `<div class="fdc-mini">${rows.filter(Boolean).map(([n, t, fn, cls]) => `<a class="${cls || ''}" onclick="event.stopPropagation();${fn}" title="${h(t)}"><b>${n}</b> ${h(t)}</a>`).join('')}</div>`;
+  const stat = (cls, ic, n, label, go, rows, tip) => `<div class="card stat-card ${cls} ${n > 0 ? 'attn' : ''} fdc-stat" style="cursor:pointer" onclick="${go}" title="${h(tip || '')}"><span class="sico" style="font-size:16px">${ic}</span>
+      <div class="stat-number">${n}</div><div class="stat-label">${h(label)}</div>${mini(rows)}<span class="go">View ›</span></div>`;
   async function queriesCard() {
     const r = await sb.rpc('hq_dash'); if (r.error) return '';
     const d = r.data || {};
-    const go = (tab, n, label, cls) => `<button type="button" class="fdc-chip ${cls || ''}" onclick="fhDashGoQ('${tab}')"><b>${n || 0}</b>${h(label)}</button>`;
-    if (d.handler) {
-      return `<div class="fdc"><h3>💬 Queries <a onclick="fhDashGoQ('open')">Open Queries →</a></h3>
-        <div class="fdc-chips">${go('todo', d.todo, 'Waiting for you', d.todo ? 'o' : '')}${go('overdue', d.overdue, 'Overdue', d.overdue ? 'r' : '')}${go('team', d.with_team, 'With team')}${go('waiting', d.waiting, 'Waiting for rider')}${go('resolved', d.resolved_7, 'Resolved this week', 'g')}${d.assigned_open ? go('assigned', d.assigned_open, 'Assigned to you', 'o') : ''}</div>
-        ${(d.people || []).length ? `<div class="fdc-list">${d.people.map(p => `<div class="fdc-li"><span class="nm">${h(p.name)}</span><span class="fdc-tag b">${p.n} open</span>${p.late ? `<span class="fdc-tag r">${p.late} overdue</span>` : ''}</div>`).join('')}</div>` : '<p class="hint" style="margin:0">Nothing open with the team.</p>'}
-        ${d.by_team_7 ? `<p class="hint" style="margin:6px 0 0">${d.by_team_7} of this week's resolved queries were closed by the team.</p>` : ''}</div>`;
-    }
-    if (d.assigned_open || d.mine_reply || d.mine_open) {
-      return `<div class="fdc"><h3>💬 Queries <a onclick="fhDashGoQ('')">Open →</a></h3><div class="fdc-chips">${d.assigned_open ? go('assigned', d.assigned_open, 'Assigned to you', 'o') : ''}${d.mine_reply ? go('mine', d.mine_reply, 'Replies for you', 'o') : ''}${go('mine', d.mine_open, 'My open queries')}</div></div>`;
-    }
+    if (d.handler) return stat('sky', '💬', d.todo || 0, 'Queries waiting for you', "fhDashGoQ('todo')", [
+      d.overdue ? [d.overdue, 'overdue', "fhDashGoQ('overdue')", 'r'] : null, [d.with_team || 0, 'with team', "fhDashGoQ('team')"], [d.waiting || 0, 'waiting for rider', "fhDashGoQ('waiting')"], d.assigned_open ? [d.assigned_open, 'assigned to you', "fhDashGoQ('assigned')", 'o'] : null],
+      'Rider queries: new, rider replied, or resolved by the team — click to open');
+    if (d.assigned_open || d.mine_reply || d.mine_open) return stat('sky', '💬', (d.assigned_open || 0) + (d.mine_reply || 0), 'Queries for you', "fhDashGoQ('')", [
+      d.assigned_open ? [d.assigned_open, 'assigned to you', "fhDashGoQ('assigned')", 'o'] : null, d.mine_reply ? [d.mine_reply, 'replies on my queries', "fhDashGoQ('mine')", 'o'] : null, [d.mine_open || 0, 'my open queries', "fhDashGoQ('mine')"]],
+      'Queries assigned to you and replies on your own queries');
     return '';
   }
   window.fhDashGoQ = (tab) => { try { window.__hqTab = tab; } catch (_e) {} navigateTo('queries'); };
@@ -67,11 +74,9 @@
     if (!canDue()) return '';
     const r = await sb.rpc('fh_reissue_due', { p_days: 7 }); if (r.error) return '';
     DUE = r.data || []; if (!DUE.length) return '';
-    const over = DUE.filter(x => x.days_left < 0).length;
-    return `<div class="fdc"><h3>🔁 Tools due for re-issue <a onclick="fhDueAll()">See all ${DUE.length} →</a></h3>
-      <div class="fdc-chips"><button type="button" class="fdc-chip ${over ? 'r' : ''}" onclick="fhDueAll('over')"><b>${over}</b>Overdue</button><button type="button" class="fdc-chip o" onclick="fhDueAll('soon')"><b>${DUE.length - over}</b>Due in the next 7 days</button>
-        <button type="button" class="fdc-chip" onclick="fhDueAll('noreq')"><b>${DUE.filter(x => !x.open_request).length}</b>No request yet</button></div>
-      <div class="fdc-list">${DUE.slice(0, 5).map((x, i) => rowHtml(x, i)).join('')}</div></div>`;
+    const over = DUE.filter(x => x.days_left < 0).length, noreq = DUE.filter(x => !x.open_request).length;
+    return stat('clay', '🔁', DUE.length, 'Tools due for re-issue', 'fhDueAll()', [over ? [over, 'overdue', "fhDueAll('over')", 'r'] : null, [DUE.length - over, 'due in 7 days', "fhDueAll('soon')"], [noreq, 'no request yet', "fhDueAll('noreq')", noreq ? 'o' : '']],
+      'Riders whose tools are due for re-issue within 7 days, or overdue — click to re-issue or request from the store');
   }
   window.fhDueIssue = async (i) => {
     const x = DUE[i]; if (!x) return;
@@ -111,11 +116,35 @@
     if (typeof fhSaveXlsx === 'function') fhSaveXlsx(wb, f); else XLSX.writeFile(wb, f);
   };
 
-  // ---------------------------------------------------------------- one row on the Dashboard
+  // ---------------------------------------------------------------- into the Dashboard's number row
   window.FH_DASH_HOOKS = window.FH_DASH_HOOKS || [];
   window.FH_DASH_HOOKS.push(async () => {
     css();
     const [a, b] = await Promise.all([queriesCard().catch(() => ''), dueCard().catch(() => '')]);
-    return a || b ? `<div class="fdc-row">${a}${b}</div>` : '';
+    return `<template id="fdc-stats">${a}${b}</template>`;
   });
+  // "Needs my action" becomes one small number card too (the long list is hidden)
+  function needsStat(needs) {
+    const rows = [...needs.querySelectorAll('.fh-need')].map((x) => { const n = parseInt((x.querySelector('.nb') || {}).textContent, 10) || 0; const t = (x.querySelector('.tx') || {}).textContent || ''; const go = (/navigateTo\('([a-z_]+)'\)/.exec(x.getAttribute('onclick') || '') || [])[1]; return [n, t, go]; });
+    const total = rows.reduce((s2, r) => s2 + r[0], 0), sig = rows.map((r) => r[0] + r[1]).join('|');
+    return { sig, html: `<div class="card stat-card amber ${total ? 'attn' : ''} fdc-stat fdc-needs" data-sig="${h(sig)}" style="cursor:pointer" onclick="navigateTo('${(rows.find((r) => r[0]) || rows[0] || [0, '', 'requests'])[2] || 'requests'}')" title="Things that need your action — click a line to open it">
+      <span class="sico" style="font-size:16px">✅</span><div class="stat-number">${total}</div><div class="stat-label">${total ? 'Need my action' : 'Needs my action — all clear'}</div>
+      ${mini(rows.filter((r) => r[0]).map((r) => [r[0], r[1].replace(/^Requests assigned to me$/, 'requests assigned to me'), r[2] ? `navigateTo('${r[2]}')` : '', 'o']))}<span class="go">View ›</span></div>` };
+  }
+  function place() {
+    if (typeof state === 'undefined' || state.view !== 'dashboard') return;
+    const main = document.getElementById('main-content'), grid = main && main.querySelector('.grid-4.fh-stagger'); if (!grid) return;
+    const tpl = main.querySelector('#fdc-stats');
+    if (tpl) { grid.insertAdjacentHTML('beforeend', tpl.innerHTML); tpl.remove(); }
+    const needs = main.querySelector('.fh-needs');
+    if (needs) {
+      const n = needsStat(needs), old = grid.querySelector('.fdc-needs');
+      if (!old || old.dataset.sig !== n.sig) { if (old) old.remove(); grid.insertAdjacentHTML('beforeend', n.html); }
+      needs.classList.add('fdc-hide');
+    }
+    const k = grid.querySelectorAll(':scope > .stat-card').length;
+    grid.classList.toggle('fdc-more', k > 4); grid.style.setProperty('--fdc-n', Math.min(k, 7));
+  }
+  let tq = 0;
+  new MutationObserver(() => { if (!tq) tq = setTimeout(() => { tq = 0; place(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
 })();
