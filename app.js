@@ -205,12 +205,17 @@ function fhApplyNavBadges(){
   Object.entries(FH_BADGES).forEach(([view, n]) => {
     if (!n) return;
     const a = document.querySelector(`#nav-links .nav-link[data-view="${view}"]`); if (!a) return;
-    a.insertAdjacentHTML('beforeend', `<span class="nav-badge" title="${n} waiting">${n > 99 ? '99+' : n}</span>`);
+    const tip = ((typeof window !== 'undefined' && window.FH_BADGE_TITLES) || {})[view] || `${n} waiting`;
+    a.insertAdjacentHTML('beforeend', `<span class="nav-badge" title="${escapeHtml(tip)}">${n > 99 ? '99+' : n}</span>`);
   });
 }
+// v200: bike number like ABC-1234 (1-3 letters, a dash, 1-4 digits). Returns the tidy number, or '' if it does not fit.
+// v200: POS machines are managed by the Super Admin and the Inventory Coordinator (or "Devices — manage"); only the Super Admin deletes
+function fhPosCan(){ try { return isSuperAdmin() || (state.profile && state.profile.role === 'inventory_coordinator') || hasPermission('devices_manage'); } catch (_e) { return false; } }
+function fhBikeFmt(v){ const m = String(v || '').trim().toUpperCase().match(/^([A-Z]{1,3})[\s-]*(\d{1,4})$/); return m ? m[1] + '-' + m[2] : ''; }
 let FH_LAST_RESET = null;
 function fhResetAlert(k){
-  const body = `${k} new password reset request${k === 1 ? '' : 's'} waiting — open Team to reset.`;
+  const body = `${k} new password reset request${k === 1 ? '' : 's'} waiting — open Profiles to reset.`;
   try { pushNotification({ type: 'Password reset', title: 'Password reset request', body, created_at: new Date().toISOString(), view: 'team' }); } catch (_e) {}
   try { if (!fhIsNativeApp() && 'Notification' in window && Notification.permission === 'granted') new Notification('FieldHub: Password reset request', { body }); } catch (_e) {}
 }
@@ -1660,7 +1665,9 @@ async function _fhSetupNotifChannels(){
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'expiry_notices', filter: `user_id=eq.${state.user.id}` }, (payload) => {
       fire('FieldHub: ' + (payload.new.title || 'Expiry update'), payload.new.body || '');
       const pk = payload.new.kind === 'pos_issued', fa = pk || payload.new.kind === 'force_ack' || payload.new.kind === 'circ_remind';
-      pushNotification({ silent: true, type: payload.new.kind === 'circ_remind' ? 'Circular' : fa ? 'Tool' : 'Expiry', title: payload.new.title || 'Expiry update', body: payload.new.body || '', created_at: payload.new.created_at, view: payload.new.kind === 'circ_remind' ? 'circulars' : pk ? 'my_pos' : (fa ? 'tools' : 'expiries') });
+      const qk = payload.new.kind === 'query';
+      pushNotification({ silent: true, type: qk ? 'Query' : payload.new.kind === 'circ_remind' ? 'Circular' : fa ? 'Tool' : 'Expiry', title: payload.new.title || 'Expiry update', body: payload.new.body || '', created_at: payload.new.created_at, view: qk ? 'queries' : payload.new.kind === 'circ_remind' ? 'circulars' : pk ? 'my_pos' : (fa ? 'tools' : 'expiries') });
+      if (qk && typeof window.hqRefresh === 'function') window.hqRefresh();
       fhExpiryPopup();
     })
     .subscribe();
@@ -1688,10 +1695,10 @@ async function fhExpiryPopup(){
   } catch (_e) { return; }
   const markRead = async (id) => { try { await sb.from('expiry_notices').update({ read_at: new Date().toISOString() }).eq('id', id); } catch (_e) {} };
   rows.forEach(n => {
-    const v = n.kind === 'circ_remind' ? 'circulars' : n.kind === 'pos_issued' ? 'my_pos' : (n.kind === 'force_ack' ? 'tools' : 'expiries');
-    const kind = n.kind === 'closed' ? 'ok' : (n.kind === 'force_ack' || n.kind === 'pos_issued' || n.kind === 'circ_remind') ? 'info' : 'warn';
+    const v = n.kind === 'query' ? 'queries' : n.kind === 'circ_remind' ? 'circulars' : n.kind === 'pos_issued' ? 'my_pos' : (n.kind === 'force_ack' ? 'tools' : 'expiries');
+    const kind = n.kind === 'closed' ? 'ok' : (n.kind === 'force_ack' || n.kind === 'pos_issued' || n.kind === 'circ_remind' || n.kind === 'query') ? 'info' : 'warn';
     const can = (() => { try { return getAllowedViews().includes(v); } catch (_e) { return false; } })();
-    fhNotice({ key: 'exn-' + n.id, sticky: true, kind, icon: n.kind === 'pos_issued' ? '🖨' : n.kind === 'circ_remind' ? '📢' : kind === 'warn' ? '⏰' : '🔔',
+    fhNotice({ key: 'exn-' + n.id, sticky: true, kind, icon: n.kind === 'query' ? '💬' : n.kind === 'pos_issued' ? '🖨' : n.kind === 'circ_remind' ? '📢' : kind === 'warn' ? '⏰' : '🔔',
       title: n.title || 'Notice', body: (n.body || '') + ' · ' + formatDateTime(n.created_at),
       actions: [{ label: 'OK, got it', fn: () => markRead(n.id) }, ...(can ? [{ label: 'Open', light: true, fn: async () => { await markRead(n.id); navigateTo(v); } }] : [])] });
   });
@@ -2052,7 +2059,13 @@ function bindAuthForms(){
     const employee_id = document.getElementById('signup-empid').value.trim();
     const phone = toE164(document.getElementById('signup-phone').value.trim());
     const email = document.getElementById('signup-email').value.trim();
-    const bike_number = requested_role === 'rider' ? document.getElementById('signup-bike').value.trim() : '';
+    let bike_number = requested_role === 'rider' ? document.getElementById('signup-bike').value.trim() : '';
+    // v200: riders must give the bike number, like ABC-1234 (1-3 letters, 1-4 digits)
+    if (requested_role === 'rider') {
+      const bf = fhBikeFmt(bike_number);
+      if (!bf) { showAuthMessage(bike_number ? 'Please type the bike number like ABC-1234 (1 to 3 letters, a dash, 1 to 4 digits). If your number plate is different, sign up and ask the Super Admin to add it.' : 'Please type your bike number, e.g. ABC-1234.'); return; }
+      bike_number = bf;
+    }
     const password = document.getElementById('signup-password').value;
     { const pe = fhPwProblem(password); if (pe){ showAuthMessage(pe); return; } }
 
@@ -2330,9 +2343,11 @@ function ftNavViews(){
 function ftCanView(view){ return isSuperAdmin() || (view === 'ft_trend' ? (hasPermission('ft_trend') || hasPermission('ft_upload') || state.profile.role === 'courier_supervisor') : hasPermission('ft_upload')); }
 function getAllowedViews(){
   const viewerOnly = !isAdmin() && state.myPermissions.has('viewer_only') && hasPermission('viewer_only');
-  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(isSuperAdmin() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_dash','prn_stock','prn_repairs'] : []), ...(isSuperAdmin() ? ['prn_devcov'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
+  const base = viewerOnly ? [...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : [])] : [...(NAV_BY_ROLE[state.profile.role] || ['dashboard']), ...fvNavViews(), ...ftNavViews(), ...(typeof frNavViews === 'function' ? frNavViews() : []), ...(fhPosCan() ? ['pos_dash','pos_stock','pos_repairs'] : []), ...((isSuperAdmin() || ['inventory_coordinator', 'team_lead'].includes(state.profile.role)) ? ['prn_dash','prn_stock','prn_repairs'] : []), ...(isSuperAdmin() ? ['prn_devcov'] : []), ...(state.hasPos && !(NAV_BY_ROLE[state.profile.role] || []).includes('my_pos') ? ['my_pos'] : [])];
   // v185: E-Bike Project (ebike.js) and Roster Change Requests (roster-req.js) add their own pages
   [...(typeof ebNavViews === 'function' ? ebNavViews() : []), ...(typeof rcNavViews === 'function' && !viewerOnly ? rcNavViews() : [])].forEach(v => { if (!base.includes(v)) base.push(v); });
+  // v200: add-on files can add their own pages (e.g. queries.js)
+  (window.FH_NAV_HOOKS || []).forEach(f => { try { (f() || []).forEach(v => { if (!base.includes(v)) base.push(v); }); } catch (_e) {} });
   const extra = [];
   if (!viewerOnly && state.profile.role !== 'rider' && base.includes('roster')) { extra.push('roster_ai'); if (state.profile.role !== 'coordinator' || isAdmin()) extra.push('resigned'); if (isAdmin() || state.profile.role === 'regional_poc') extra.push('roster_log'); }
   // any page can be switched on for one person (Settings > Access Control)
@@ -2348,7 +2363,7 @@ function getAllowedViews(){
 }
 const NAV_LABEL = {
   dashboard:'Dashboard', circulars:'Circulars', tasks:'Tasks', requests:'Requests',
-  expiries:'Expiry Tracker', tools:'Tool Issuance', roster:'Roster', team:'Team', regions:'Regions', settings:'Settings',
+  expiries:'Expiry Tracker', tools:'Tool Issuance', roster:'Roster', team:'Profiles', regions:'Regions', settings:'Settings',
   warnings:'Warnings', knowledgebase:'Knowledge Base', resources:'Resource Links', reports:'Reports',
   compliance:'Compliance Tracker', activitylog:'Activity Log', releasenotes:"What's New", hierarchy:'My Team & Supervisors',
   fv_exec:'Executive Dashboard', fv_report:'Visit Report', fv_riders:'Rider Summary', fv_issues:'Issues Summary', fv_visits:'Visit Summary',
@@ -2578,6 +2593,7 @@ async function navigateTo(view){
     else if (view==='rc_requests') { if (typeof renderRosterReq === 'function') await renderRosterReq(); else main.innerHTML = '<div class="empty-state">Please upload roster-req.js to GitHub.</div>'; }
     else if (view.startsWith('eb_')) { if (typeof renderEbike === 'function') await renderEbike(view); else main.innerHTML = '<div class="empty-state">Please upload ebike.js to GitHub to use the E-Bike Project.</div>'; }
     else if (view==='myprofile') await renderMyProfile();
+    else if (window.FH_VIEWS && typeof window.FH_VIEWS[view] === 'function') await window.FH_VIEWS[view](main);
   }catch(err){
     console.error(err);
     main.innerHTML = `<div class="empty-state">Something went wrong loading this page. <button class="fv-btn" onclick="navigateTo('${view}')" type="button">Try again</button><div class="hint" style="margin-top:8px;font-size:11.5px">${escapeHtml(String((err && err.message) || err).slice(0, 160))}</div></div>`;
@@ -2694,6 +2710,8 @@ async function renderDashboard(){
   if (!isRiderView) { try { const r = await sb.from('requests').select('id', { count: 'exact', head: true }).is('deleted_at', null).eq('assigned_poc_id', uid).in('status', ['open', 'in_progress']); mineN = r.count || 0; } catch (_e) {} }
   setTimeout(fhStartLiveClock, 0);
   let posTile = ''; try { if (typeof fhPosTileHtml === 'function') posTile = await fhPosTileHtml(); } catch (_e) {}
+  // v200: add-on cards (queries, tools due for re-issue …)
+  for (const f of (window.FH_DASH_HOOKS || [])) { try { posTile += (await f()) || ''; } catch (_e) {} }
   let topTile = ''; try { if (typeof fhTopHomeHtml === 'function') { topTile = await fhTopHomeHtml(); if (typeof fhTopTidy === 'function') fhTopTidy(); } } catch (_e) {}
   main.innerHTML = `
     ${bannerVisible ? `<div class="card" style="padding:0; overflow:hidden; cursor:pointer;" id="dashboard-banner-click">
@@ -3378,8 +3396,10 @@ async function renderRequests(){
   const handlers = new Map(); const cats = new Set();
   requests.forEach(r => { handlers.set(r.assigned_poc_id || 'none', r.poc ? (r.poc.full_name + (r.poc.employee_id ? ' (' + r.poc.employee_id + ')' : '')) : 'Unassigned'); if (r.category) cats.add(r.category); });
   const rqStore = (r) => !!r.store_pending && ['open', 'in_progress'].includes(r.status);   // v129: waiting for the store
-  const cnt = (st) => requests.filter(r => !st || (st === 'store' ? rqStore(r) : r.status === st)).length;
-  const chips = [['', 'All'], ['open', 'Open'], ['in_progress', 'In progress'], ['store', '⏸ Pending from Store'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
+  const rqActive = (r) => ['open', 'in_progress'].includes(r.status);
+  const cnt = (st) => requests.filter(r => !st || (st === 'store' ? rqStore(r) : st === 'nostore' ? (rqActive(r) && !r.store_pending) : st === 'active' ? rqActive(r) : r.status === st)).length;
+  // v200: Open + In progress together, and the ones NOT waiting for the store
+  const chips = [['', 'All'], ['active', 'Open + In progress'], ['open', 'Open'], ['in_progress', 'In progress'], ['store', '⏸ Pending from Store'], ['nostore', 'Open — not from Store'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
   const showHandler = state.profile.role !== 'rider';
   main.innerHTML = `
     <div class="rq-bar">
@@ -3439,7 +3459,7 @@ async function renderRequests(){
       const d = c.dataset;
       const okId = !RQ.id || (idNum !== '' && d.no === idNum);
       const okQ = !RQ.q || d.txt.includes(RQ.q);   // v183: the main box is plain text search again; IDs have their own box
-      const ok = okId && okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
+      const ok = okId && okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : RQ.st === 'nostore' ? (d.store !== '1' && (d.st === 'open' || d.st === 'in_progress')) : RQ.st === 'active' ? (d.st === 'open' || d.st === 'in_progress') : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
       c.style.display = ok ? '' : 'none'; if (ok) n++;
     });
     document.getElementById('req-count').textContent = `Showing ${n} of ${reqCards.length} request${reqCards.length === 1 ? '' : 's'}`;
@@ -4634,11 +4654,11 @@ async function renderTeam(){
   if (isSuperAdmin()){
     const recent = (k) => [...act.values()].filter(a => a[k] && Date.now() - new Date(a[k]).getTime() < 15 * 60 * 1000).length;
     html += `<div class="card" style="padding:12px 16px;"><div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;line-height:1.5;"><span><strong>Online in the last 15 minutes:</strong> ${recent('last_web_at')} on the website · ${recent('last_app_at')} in the Android app</span>
-      <span class="hint" style="margin:0;padding:0;background:none;display:inline;font-size:12.5px;">Last-active times for everyone are in the Team directory below (Super Admin only).</span></div></div>`;
+      <span class="hint" style="margin:0;padding:0;background:none;display:inline;font-size:12.5px;">Last-active times for everyone are in the Profiles directory below (Super Admin only).</span></div></div>`;
   }
   html += `<div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-      <h3 style="margin:0;">Team directory (${nonPending.length} total — ${activeCount} active, ${disabledCount} disabled)</h3>
+      <h3 style="margin:0;">Profiles directory (${nonPending.length} total — ${activeCount} active, ${disabledCount} disabled)</h3>
       <input type="text" id="team-search" placeholder="Search name, Employee ID, role, mobile…" style="min-width:240px; padding:8px 10px; border:1px solid var(--line); border-radius:7px;">
     </div>`;
   const roleGroupOrder = isAdmin()
@@ -13198,7 +13218,11 @@ async function renderMyProfile(){
   })();
   document.getElementById('mp-save-btn').onclick = async () => {
     const payload = { full_name: toProperCase(document.getElementById('mp-name').value.trim()) };
-    if (p.role==='rider') payload.bike_number = document.getElementById('mp-bike').value.trim();
+    if (p.role==='rider') {
+      const raw = document.getElementById('mp-bike').value.trim(), bf = fhBikeFmt(raw);
+      if (raw && !bf && raw.toUpperCase() !== String(p.bike_number || '').toUpperCase()) { toast('Bike number must be like ABC-1234 (1 to 3 letters, a dash, 1 to 4 digits). For any other number plate, ask the Super Admin.'); return; }
+      payload.bike_number = bf || raw;
+    }
     const { error } = await sb.from('profiles').update(payload).eq('id', state.user.id);
     if (error){ toast('Could not save: ' + error.message); return; }
     state.profile = { ...state.profile, ...payload };
