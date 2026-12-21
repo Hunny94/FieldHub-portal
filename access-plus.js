@@ -127,6 +127,7 @@
       const ks = new Set((by.get(id) || []).map((g) => g.permission_key)); const out = [];
       ks.forEach((k) => {
         let m;
+        if ((m = /^page_off:(.+)$/.exec(k))) { out.push('⛔ ' + (NAV_LABEL[m[1]] || m[1]) + ' (turned off)'); return; }
         if ((m = /^page:(.+)$/.exec(k))) out.push((ks.has('page_ro:' + m[1]) ? '👁 ' : '✎ ') + (NAV_LABEL[m[1]] || m[1]));
         else if ((m = /^page_ro:(.+)$/.exec(k))) { if (!ks.has('page:' + m[1])) out.push('👁 ' + (NAV_LABEL[m[1]] || m[1]) + ' (view only)'); }
         else if ((m = /^settings:(.+)$/.exec(k))) out.push((ks.has('settings_ro:' + m[1]) ? '👁 ' : '✎ ') + 'Settings: ' + setName(m[1]));
@@ -176,9 +177,10 @@
       pageGroups().forEach(([g, items]) => items.forEach((v) => {
         const inRole = rv.has(v);
         rows.push({ id: 'p:' + v, grp: 'Pages', sub: g, label: NAV_LABEL[v], inRole,
-          levels: inRole ? [['role', 'As their role'], ['role-view', 'View only']] : [['off', 'Off'], ['view', 'View only'], ['edit', 'Can edit']],
-          keys: { off: [], view: ['page:' + v, 'page_ro:' + v], edit: ['page:' + v], role: [], 'role-view': ['page_ro:' + v] },
-          cur: inRole ? (has('page_ro:' + v) ? 'role-view' : 'role') : has('page:' + v) ? (has('page_ro:' + v) ? 'view' : 'edit') : 'off' });
+          // v202: a page someone has from his role can also be switched OFF for him ("page_off:<page>")
+          levels: inRole ? [['role', 'As their role'], ['role-view', 'View only'], ['role-off', 'Off for this person']] : [['off', 'Off'], ['view', 'View only'], ['edit', 'Can edit']],
+          keys: { off: [], view: ['page:' + v, 'page_ro:' + v], edit: ['page:' + v], role: [], 'role-view': ['page_ro:' + v], 'role-off': ['page_off:' + v] },
+          cur: inRole ? (has('page_off:' + v) ? 'role-off' : has('page_ro:' + v) ? 'role-view' : 'role') : has('page:' + v) ? (has('page_ro:' + v) ? 'view' : 'edit') : 'off' });
       }));
       rows.push({ id: 'ft', grp: 'Pages', sub: 'Fuel Trends', label: 'Fuel Trends', note: 'View = trends only · Edit = upload, edit saved data, limits & Rs/KM', levels: [['off', 'Off'], ['view', 'View only'], ['edit', 'Can edit']], keys: { off: [], view: ['ft_trend'], edit: ['ft_trend', 'ft_upload'] }, cur: has('ft_upload') ? 'edit' : has('ft_trend') ? 'view' : 'off' });
       rows.push({ id: 'st', grp: 'Pages', sub: 'E-Bike Project', label: 'Charging Stations', note: 'The other e-bike pages are given in E-Bike Access & Settings', levels: [['off', 'Off'], ['view', 'View only'], ['edit', 'Can edit']], keys: { off: [], view: ['eb_stations_view'], edit: ['eb_stations_edit'] }, cur: has('eb_stations_edit') ? 'edit' : has('eb_stations_view') ? 'view' : 'off' });
