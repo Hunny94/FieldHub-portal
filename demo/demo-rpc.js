@@ -714,9 +714,29 @@
             if (ids.length) { R.fh_tool_mark_recovered({ p_ids: ids, p_date: todayD(), p_note: a.p_note || 'Exit checklist', p_undo: false }, c); done += ids.length + ' tool record(s) marked recovered. '; } } }
         const v = { status: a.p_status, note: a.p_note || null, done_by: c.uid, done_at: now() };
         if (ex) D.upd('fh_exit_checklist', [ex], v); else D.ins('fh_exit_checklist', Object.assign({ rider_id: a.p_rider, item: a.p_item }, v));
+        D.ins('fh_exit_log', { rider_id: a.p_rider, item: a.p_item, status: a.p_status, note: a.p_note || null, detail: done.trim() || null, done_by: c.uid, done_at: now() });
         return { ok: true, done: done.trim() || null }; }
     });
     function addDaysIso(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  })();
+  // ---------------- v202: Logs (demo copy of migration_97)
+  (function () {
+    const CATS = ['roster', 'profiles', 'requests', 'tasks', 'circulars', 'tools', 'resigned', 'fuel', 'devices', 'queries', 'settings', 'errors'];
+    const can = (c, cat) => isSuper(c) || T('custom_permissions').some((x) => x.profile_id === c.uid && (x.permission_key === 'logs:all' || x.permission_key === 'logs:' + cat));
+    const ACT = { profiles: /(team|member|profile|user|account|password|permission|access|role|sign)/, requests: /request/, tasks: /task/, circulars: /circular/, tools: /(tool|issu|expir|uniform|helmet)/, settings: /(setting|region|categor|designation|shift|hotspot|top perf|banner|knowledge|resource)/, queries: /quer/, roster: /roster/ };
+    const src = (name, table, col, from, to, n, f) => T(table).filter((r) => r[col] && r[col] >= from && r[col] < to && (!f || f(r))).sort((a, b) => (a[col] < b[col] ? 1 : -1)).slice(0, n).map((r) => Object.assign({}, r, { src: name, at_: r[col] }));
+    Object.assign(R, {
+      fh_log_cats: (a, c) => CATS.filter((k) => can(c, k)),
+      fh_logs: (a, c) => {
+        const from = a.p_from || new Date(Date.now() - 30 * 864e5).toISOString(), to = a.p_to || new Date(Date.now() + 6e4).toISOString(), n = Math.min(a.p_limit || 300, 2000); let out = [];
+        (a.p_cats || []).filter((k) => can(c, k)).forEach((k) => {
+          if (ACT[k]) out = out.concat(src('activity:' + k, 'activity_log', 'created_at', from, to, n, (r) => ACT[k].test(((r.entity_type || '') + ' ' + (r.action || '')).toLowerCase())));
+          const more = { roster: [['roster', 'roster_change_log', 'changed_at']], requests: [['request_update', 'request_updates', 'created_at']], tasks: [['task_update', 'task_updates', 'created_at']], fuel: [['fuel', 'fr_log', 'at']],
+            devices: [['pos', 'pos_events', 'created_at'], ['printer', 'prn_events', 'created_at'], ['ebike', 'ebike_log', 'at']], resigned: [['exit', 'fh_exit_log', 'done_at']], queries: [['query', 'hq_messages', 'created_at']], errors: [['error', 'error_logs', 'created_at']] }[k] || [];
+          more.forEach(([nm, tb, col]) => { out = out.concat(src(nm, tb, col, from, to, n, nm === 'query' ? (r) => r.kind === 'event' : null)); });
+        });
+        return out; }
+    });
   })();
   D.rpc = R;
 
