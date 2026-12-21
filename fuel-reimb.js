@@ -454,7 +454,10 @@
     const all = await fvFetchAll(() => sb.from('fr_people').select('*').order('full_name').order('id'));
     const myRegions = S ? FR.d.regions : FR.d.regions.filter(r => (A.regions || []).includes(r.id));
     const f = FR.pf;
+    // v200: Fleet / CRM (who manages the rider) — from migration_93
+    const cat = {}; try { const ci = await sb.from('fr_person_info').select('person_id,category'); (ci.data || []).forEach(x => { cat[x.person_id] = x.category || ''; }); } catch (_e) {}
     const rows = all.filter(p => (!f.region || p.region_id === f.region) && (!f.group || p.group_id === f.group) && (!f.status || p.status === f.status)
+      && (!f.cat || (f.cat === '-' ? !cat[p.id] : cat[p.id] === f.cat)) && (!f.src || (f.src === 'roster' ? !!p.profile_id : !p.profile_id))
       && (!f.q || (p.full_name + ' ' + (p.employee_id || '')).toLowerCase().includes(f.q.toLowerCase())));
     const pend = all.filter(p => p.status === 'pending');
     const reqBy = {};
@@ -468,6 +471,8 @@
       <div class="fr-tb">
         <select id="f-r"><option value="">All regions</option>${opts(myRegions, f.region)}</select>
         <select id="f-g"><option value="">All groups</option>${opts(FR.d.groups, f.group)}</select>
+        <select id="f-k"><option value="">Fleet + CRM</option>${['Fleet', 'CRM'].map(k => `<option${f.cat === k ? ' selected' : ''}>${k}</option>`).join('')}<option value="-"${f.cat === '-' ? ' selected' : ''}>No category</option></select>
+        <select id="f-o"><option value="">Roster + others</option><option value="roster"${f.src === 'roster' ? ' selected' : ''}>Roster riders (with login)</option><option value="other"${f.src === 'other' ? ' selected' : ''}>Not on roster (no login)</option></select>
         <select id="f-s"><option value="">Any status</option>${Object.keys(ST).map(k => `<option value="${k}"${f.status === k ? ' selected' : ''}>${ST[k][1]}</option>`).join('')}</select>
         <input id="f-q" placeholder="Search name / ID" value="${h(f.q)}" style="min-width:160px">
         <span style="flex:1"></span>
@@ -476,9 +481,9 @@
         <button class="fv-btn ghost" id="pp-csv" type="button">Download (CSV)</button>
       </div>
       <p class="fr-hint" style="margin:0 0 8px">${rows.length} shown · ${all.filter(p => p.status === 'active').length} active in total</p>
-      ${S ? `<div class="fr-tb" id="pp-bulk" style="display:none;background:#eef0fb;border-radius:10px;padding:8px 10px"><b id="pp-n">0</b> selected<span style="flex:1"></span><button class="fv-btn" id="pp-bedit" type="button">Edit selected</button><button class="fv-btn ghost" id="pp-bdel" type="button" style="color:#c0392b">Delete permanently</button><button class="fv-btn ghost" id="pp-bclr" type="button">Clear</button></div>` : ''}
-      <div class="fr-wrap"><table class="fv-table"><thead><tr>${S ? '<th style="width:28px"><input type="checkbox" id="pp-all" title="Select all shown"></th>' : ''}<th>Name</th><th>Employee ID</th><th>Region</th><th>City</th><th>Group</th><th>Vehicle</th><th>Login</th><th>Status</th>${S ? '<th></th>' : ''}</tr></thead><tbody>
-      ${rows.slice(0, 600).map(p => `<tr>${S ? `<td><input type="checkbox" data-sel="${h(p.id)}"${FR.sel && FR.sel.has(p.id) ? ' checked' : ''}${p.status === 'pending' ? ' disabled' : ''}></td>` : ''}<td>${h(p.full_name)}</td><td>${h(p.employee_id || '–')}</td><td>${h(nm(FR.d.regions, p.region_id))}</td><td>${h(nm(FR.d.cities, p.city_id) || '–')}</td><td>${h(nm(FR.d.groups, p.group_id) || '–')}</td><td>${h(nm(FR.d.vehicles, p.vehicle_type_id) || '–')}</td><td>${p.profile_id ? 'Yes' : '<span class="fr-hint">No</span>'}</td><td><span class="fr-pill ${ST[p.status][0]}">${ST[p.status][1]}</span></td>${S ? `<td style="text-align:right"><button class="fv-btn ghost" data-ed="${h(p.id)}" type="button">Edit</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${S ? 10 : 8}" class="fr-empty">${all.length ? 'Nobody matches these filters.' : S ? 'Nobody yet. Click "Add riders from roster" to start.' : 'Nobody in your regions yet.'}</td></tr>`}
+      ${S ? `<div class="fr-tb" id="pp-bulk" style="display:none;background:#eef0fb;border-radius:10px;padding:8px 10px"><b id="pp-n">0</b> selected<span style="flex:1"></span><button class="fv-btn" id="pp-bcat" type="button">Fleet / CRM…</button><button class="fv-btn" id="pp-bedit" type="button">Edit selected</button><button class="fv-btn ghost" id="pp-bdel" type="button" style="color:#c0392b">Delete permanently</button><button class="fv-btn ghost" id="pp-bclr" type="button">Clear</button></div>` : ''}
+      <div class="fr-wrap"><table class="fv-table"><thead><tr>${S ? '<th style="width:28px"><input type="checkbox" id="pp-all" title="Select all shown"></th>' : ''}<th>Name</th><th>Employee ID</th><th>Region</th><th>City</th><th>Group</th><th>Fleet / CRM</th><th>Vehicle</th><th>Login</th><th>Status</th>${S ? '<th></th>' : ''}</tr></thead><tbody>
+      ${rows.slice(0, 600).map(p => `<tr>${S ? `<td><input type="checkbox" data-sel="${h(p.id)}"${FR.sel && FR.sel.has(p.id) ? ' checked' : ''}${p.status === 'pending' ? ' disabled' : ''}></td>` : ''}<td>${h(p.full_name)}</td><td>${h(p.employee_id || '–')}</td><td>${h(nm(FR.d.regions, p.region_id))}</td><td>${h(nm(FR.d.cities, p.city_id) || '–')}</td><td>${h(nm(FR.d.groups, p.group_id) || '–')}</td><td>${cat[p.id] ? `<span class="fr-pill ${cat[p.id] === 'Fleet' ? '' : 'g'}">${h(cat[p.id])}</span>` : '<span class="fr-hint">–</span>'}</td><td>${h(nm(FR.d.vehicles, p.vehicle_type_id) || '–')}</td><td>${p.profile_id ? 'Yes' : '<span class="fr-hint">No</span>'}</td><td><span class="fr-pill ${ST[p.status][0]}">${ST[p.status][1]}</span></td>${S ? `<td style="text-align:right"><button class="fv-btn ghost" data-ed="${h(p.id)}" type="button">Edit</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${S ? 11 : 9}" class="fr-empty">${all.length ? 'Nobody matches these filters.' : S ? 'Nobody yet. Click "Add riders from roster" to start.' : 'Nobody in your regions yet.'}</td></tr>`}
       </tbody></table></div>${rows.length > 600 ? '<p class="fr-hint">Showing the first 600 — use the filters to narrow down.</p>' : ''}`;
     const redraw = () => pagePeople(main);
     if (S) {
@@ -488,6 +493,16 @@
       main.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { if (c.checked) FR.sel.add(c.dataset.sel); else FR.sel.delete(c.dataset.sel); upd(); });
       main.querySelector('#pp-all').onchange = (e) => { main.querySelectorAll('[data-sel]:not([disabled])').forEach(c => { c.checked = e.target.checked; if (c.checked) FR.sel.add(c.dataset.sel); else FR.sel.delete(c.dataset.sel); }); upd(); };
       main.querySelector('#pp-bclr').onclick = () => { FR.sel.clear(); redraw(); };
+      main.querySelector('#pp-bcat').onclick = () => {
+        closeModal && document.getElementById('active-modal') && closeModal();
+        openModal(`<h2>Fleet / CRM</h2><p class="hint">Who manages these ${FR.sel.size} people. Shown in the month-end review only (not in Fuel Trends).</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" data-k="Fleet" type="button">Fleet</button><button class="btn-primary" data-k="CRM" type="button" style="background:#2e7d4f">CRM</button><button class="btn outline" data-k="" type="button">Clear</button></div>`);
+        document.querySelectorAll('#active-modal [data-k]').forEach(b => b.onclick = async () => {
+          const { data, error } = await sb.rpc('fr_info_category', { p_person_ids: [...FR.sel], p_category: b.dataset.k });
+          if (error) { say(/fr_info_category|schema cache/i.test(error.message) ? 'Please run migration_93.sql in Supabase first.' : errText(error)); return; }
+          closeModal(); say(`${data} set to ${b.dataset.k || 'no category'}`); FR.sel.clear(); redraw();
+        });
+      };
       main.querySelector('#pp-bedit').onclick = () => bulkEditModal([...FR.sel], () => { FR.sel.clear(); redraw(); });
       main.querySelector('#pp-bdel').onclick = () => bulkDeleteModal([...FR.sel], all, () => { FR.sel.clear(); redraw(); });
       upd();
@@ -495,10 +510,12 @@
     main.querySelector('#f-r').onchange = (e) => { f.region = e.target.value; redraw(); };
     main.querySelector('#f-g').onchange = (e) => { f.group = e.target.value; redraw(); };
     main.querySelector('#f-s').onchange = (e) => { f.status = e.target.value; redraw(); };
+    main.querySelector('#f-k').onchange = (e) => { f.cat = e.target.value; redraw(); };
+    main.querySelector('#f-o').onchange = (e) => { f.src = e.target.value; redraw(); };
     let tq; main.querySelector('#f-q').oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { f.q = e.target.value; redraw(); }, 350); };
     main.querySelector('#pp-csv').onclick = () => {
       if (!rows.length) { say('Nothing to download'); return; }
-      downloadCSV('fuel-people.csv', toCSV(rows.map(p => ({ Name: p.full_name, 'Employee ID': p.employee_id || '', Region: nm(FR.d.regions, p.region_id), City: nm(FR.d.cities, p.city_id), Group: nm(FR.d.groups, p.group_id), Vehicle: nm(FR.d.vehicles, p.vehicle_type_id), Login: p.profile_id ? 'Yes' : 'No', Status: ST[p.status][1] }))));
+      downloadCSV('fuel-people.csv', toCSV(rows.map(p => ({ Name: p.full_name, 'Employee ID': p.employee_id || '', Region: nm(FR.d.regions, p.region_id), City: nm(FR.d.cities, p.city_id), Group: nm(FR.d.groups, p.group_id), 'Fleet / CRM': cat[p.id] || '', Vehicle: nm(FR.d.vehicles, p.vehicle_type_id), Login: p.profile_id ? 'Yes' : 'No', Status: ST[p.status][1] }))));
     };
     const add = main.querySelector('#pp-add'); if (add) add.onclick = () => personModal(null, myRegions, redraw);
     main.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => personModal(all.find(p => p.id === b.dataset.ed), myRegions, redraw));
@@ -550,7 +567,7 @@
       <div class="fr-f" style="margin:8px 0"><label>Vehicle type</label><select id="m-v">${opts(FR.d.vehicles.filter(v => v.active || v.id === p.vehicle_type_id), p.vehicle_type_id, '—')}</select></div></div>
       ${!isNew && S ? `<div class="fr-f" style="margin:8px 0"><label>Status</label><select id="m-s"><option value="active">Active</option><option value="inactive"${p.status === 'inactive' ? ' selected' : ''}>Inactive (stops claiming; history kept)</option></select></div>
         <div class="fr-f" style="margin:8px 0"><label>Reason for this change (kept in the log)</label><input id="m-why"></div>` : ''}
-      ${S || isNew ? `<div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Bike no</label><input id="m-bk" placeholder="${p.profile_id ? 'from the rider\'s profile' : 'e.g. LEA-1234'}"></div>
+      ${S || isNew ? `<div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Bike no${isNew ? ' *' : ''}</label><input id="m-bk" placeholder="${p.profile_id ? 'from the rider\'s profile' : 'e.g. LEA-1234'}"></div>
       <div class="fr-f" style="margin:8px 0"><label>HOD / RM name</label><input id="m-hd" placeholder="empty = from Staff access"></div></div>
       <div class="fr-f" style="margin:8px 0"><label>Category (Home Sampling) — only shown in the month-end review</label><select id="m-ct"><option value="">—</option><option>Fleet</option><option>CRM</option></select></div>` : ''}
       <div class="fr-f" style="margin:8px 0"><label>Note</label><input id="m-o" value="${h(p.note || '')}" placeholder="${S ? '' : 'e.g. new courier, joined 1 Dec'}"></div>
@@ -567,6 +584,13 @@
       if (!q.region_id) { say('Please choose the region'); return; }
       if (!q.group_id) { say('Please choose the group'); return; }
       const info = document.getElementById('m-bk') ? { bike_no: g('m-bk'), hod_name: g('m-hd'), category: g('m-ct') } : null;
+      // v200: bike number is required for a new person, like ABC-1234 (the Super Admin may save another format as an exception)
+      if (info && isNew) {
+        const bf = typeof fhBikeFmt === 'function' ? fhBikeFmt(info.bike_no) : info.bike_no.trim();
+        if (!info.bike_no.trim()) { say('Bike number is required'); return; }
+        if (!bf) { if (!S) { say('Bike number must be like ABC-1234 (1 to 3 letters, a dash, 1 to 4 digits)'); return; } if (!confirm(`"${info.bike_no.trim().toUpperCase()}" is not like ABC-1234. Save it anyway as an exception?`)) return; }
+        else info.bike_no = bf;
+      } else if (info && info.bike_no.trim() && typeof fhBikeFmt === 'function' && fhBikeFmt(info.bike_no)) info.bike_no = fhBikeFmt(info.bike_no);
       const res = await rpc('fr_save_person', { p: q }, isNew && !S ? 'Request sent to the Super Admin' : 'Saved');
       if (res.ok) {
         const pid = p.id || res.data;
@@ -1235,7 +1259,7 @@
     let tq; main.querySelector('#b-q').oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { f.q = e.target.value; redraw(); }, 400); };
     main.querySelector('#b-m').onchange = (e) => { f.miss = e.target.checked; redraw(); };
     main.querySelector('#b-csv').onclick = () => downloadCSV('bike-numbers.csv', toCSV(rows.map(r => ({ Name: r.full_name, 'Employee ID': r.employee_id || '', Region: r.region || '', 'Bike number': r.bike_number || '', 'Last changed': r.bike_updated_at ? new Date(r.bike_updated_at).toLocaleDateString('en-GB') : '' }))));
-    main.querySelectorAll('[data-ed]').forEach(b => b.onclick = async () => { const r = all.find(x => x.id === b.dataset.ed); const v = prompt(`Bike number for ${r.full_name}:`, r.bike_number || ''); if (v === null || !v.trim()) return; if ((await rpc('fr_set_bike_number', { p_user: r.id, p_number: v }, 'Saved')).ok) redraw(); });
+    main.querySelectorAll('[data-ed]').forEach(b => b.onclick = async () => { const r = all.find(x => x.id === b.dataset.ed); const v = prompt(`Bike number for ${r.full_name} (like ABC-1234):`, r.bike_number || ''); if (v === null || !v.trim()) return; if (typeof fhBikeFmt === 'function' && !fhBikeFmt(v) && !confirm(`"${v.trim().toUpperCase()}" is not like ABC-1234. Save it anyway as an exception?`)) return; if ((await rpc('fr_set_bike_number', { p_user: r.id, p_number: v }, 'Saved')).ok) redraw(); });
     main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const r = all.find(x => x.id === b.dataset.del); if (!confirm(`Delete the bike number of ${r.full_name}?\n\nHe will be asked to add it again when he opens FieldHub.`)) return; if ((await rpc('fr_set_bike_number', { p_user: r.id, p_number: '' }, 'Deleted')).ok) redraw(); });
   }
 
@@ -1385,7 +1409,18 @@
     if (typeof state === 'undefined' || !state.profile || typeof FH_BADGES === 'undefined' || !(window.frNavViews() || []).includes('fr_review')) return;
     if (!force && Date.now() - TB.at < 120000) { if (typeof fhApplyNavBadges === 'function') fhApplyNavBadges(); return; }
     TB.at = Date.now();
-    try { const { data, error } = await sb.rpc('fr_review_todo'); if (error) return; FH_BADGES.fr_review = data || 0; if (typeof fhApplyNavBadges === 'function') fhApplyNavBadges(); } catch (_e) {}
+    try {
+      // v200: the list behind the number, so the menu tooltip says what it is
+      let list = null; const t = await sb.rpc('fr_review_todo_list');
+      if (!t.error) list = t.data || [];
+      let n = 0;
+      if (list) {
+        n = list.length; const back = list.filter(x => x.status === 'sent_back').length, rev = n - back;
+        window.FH_BADGE_TITLES = window.FH_BADGE_TITLES || {};
+        window.FH_BADGE_TITLES.fr_review = [back ? `${back} sent back to you — fix and Approve again` : '', rev ? `${rev} approved by HOD — waiting for your final review` : ''].filter(Boolean).join(' · ') || 'Nothing waiting';
+      } else { const { data, error } = await sb.rpc('fr_review_todo'); if (error) return; n = data || 0; }
+      FH_BADGES.fr_review = n; if (typeof fhApplyNavBadges === 'function') fhApplyNavBadges();
+    } catch (_e) {}
   }
   window.frTodoBadge = todoBadge;
   setInterval(() => todoBadge(false), 30000);
