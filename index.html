@@ -182,7 +182,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
           <span class="field-hint">Enter without dashes or spaces</span>
         </label>
         <label>Email (optional)<input type="email" id="signup-email"></label>
-        <label id="signup-bike-wrap">Bike Number<input type="text" id="signup-bike" placeholder="e.g. LEA-1234"></label>
+        <label id="signup-bike-wrap">Bike Number *<input type="text" id="signup-bike" placeholder="e.g. LEA-1234" maxlength="20" autocapitalize="characters"></label>
         <label>Password
           <div class="password-field">
             <input type="password" id="signup-password" required autocomplete="new-password" minlength="8">
@@ -284,8 +284,8 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script><!-- v175: pinned + integrity check (was @2, any version) -->
 <script src="config.js"></script>
 <script src="offline.js?v=1"></script>
-<script src="app.js?v=127"></script>
-<script src="pos.js?v=9"></script>
+<script src="app.js?v=129"></script>
+<script src="pos.js?v=10"></script>
 <script src="printers.js?v=3"></script>
 <script src="region-close.js?v=1"></script>
 <script src="roster-ai.js?v=2"></script>
@@ -294,8 +294,12 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="assistant.js?v=7"></script>
 <script src="biometric.js?v=2"></script>
 <script src="fuel-sec.js?v=6"></script>
-<script src="fuel-reimb.js?v=10"></script>
-<script src="fuel-review.js?v=1"></script>
+<script src="fuel-reimb.js?v=11"></script>
+<script src="fuel-review.js?v=3"></script>
+<script src="profiles-plus.js?v=1"></script>
+<script src="queries.js?v=2"></script>
+<script src="dash-cards.js?v=1"></script>
+<script src="resigned-plus.js?v=1"></script>
 <script src="acks.js?v=2"></script>
 <script src="rq-plus.js?v=2"></script>
 <script src="reissue.js?v=1"></script>
@@ -314,7 +318,7 @@ html.fhs-early #auth-screen .auth-left::before{display:none!important}
 <script src="fh-tidy.js?v=4"></script>
 <script src="fh-multi.js?v=1"></script>
 <script src="roster-req.js?v=2"></script>
-<script src="ebike.js?v=2"></script>
+<script src="ebike.js?v=3"></script>
 <script src="fh-pills.js?v=1"></script>
 <script src="dash-plus.js?v=2"></script>
 <script src="access-plus.js?v=2"></script>
