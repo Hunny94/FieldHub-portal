@@ -13,6 +13,7 @@
     none: ['x', 'Not started'], draft: ['', 'Saved (not approved)'], sent_back: ['r', 'Sent back'],
     submitted: ['o', 'Approved by region (old step) — waiting review'], approved: ['o', 'Approved by HOD — waiting review'], final: ['g', 'Final']
   };
+  const ST2 = { none: 'Not started', draft: 'Saved', sent_back: 'Sent back', submitted: 'By region (old)', approved: 'Approved by HOD', final: 'Final' };
   let X = null;   // helpers handed over by fuel-reimb.js
   const h = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s));
   const say = (m) => { try { toast(m); } catch (_e) { alert(m); } };
@@ -28,23 +29,43 @@
     if (document.getElementById('frv-css')) return;
     const st = document.createElement('style'); st.id = 'frv-css';
     st.textContent = `
-      .frv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 12px}
-      .frv-kpi{background:var(--card,#fff);border:1px solid #e6e8f2;border-radius:12px;padding:10px 12px}
-      .frv-kpi b{display:block;font-size:19px;color:#1E2A6E;font-variant-numeric:tabular-nums}.frv-kpi span{font-size:11.5px;color:#6b7290}
-      .frv-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#f6f7fc;border:1px solid #e6e8f2;border-radius:12px;padding:8px 10px;margin-bottom:10px}
-      .frv-bar .lbl{font-size:12px;font-weight:700;color:#4a5170;margin-right:4px}
-      .frv-t{font-size:12.5px;white-space:nowrap}.frv-t th{position:sticky;top:0;background:#f6f7fc;z-index:1;white-space:normal;min-width:62px;font-size:11px}
-      .frv-t td{padding:7px 8px}.frv-t td.w{white-space:normal;min-width:150px}
-      .frv-in{width:76px;padding:5px 6px;border:1px solid #d6daec;border-radius:8px;text-align:right;font:inherit;background:#fff}
-      .frv-in.rv{border-color:#d9b26b;background:#fffaf0}.frv-in.bad{border-color:#c0392b;background:#fdeceb}
-      .frv-miss{cursor:pointer;border:0}.frv-miss:hover{filter:brightness(.92)}
-      .frv-lock{background:#fff3df;border:1px solid #f0d3a4;color:#7a4e14;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13px}
+      .frv-how{font-size:12.5px;color:#4a5170;margin:0 0 8px}.frv-how summary{cursor:pointer;font-weight:600}.frv-how p{margin:6px 0 0}
+      .frv-todo{display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#fff4e5;border:1px solid #f0d3a4;border-radius:10px;padding:7px 10px;margin-bottom:8px;font-size:12.5px;color:#7a4e14}
+      .frv-todo.ok{background:#eaf6ee;border-color:#bfe2cb;color:#25603d}
+      .frv-chip{border:1px solid #e2b877;background:#fff;color:#7a4e14;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}.frv-chip:hover{background:#ffe9c7}
+      .frv-regs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+      .frv-reg{border:1px solid #e1e4f2;background:var(--card,#fff);border-radius:10px;padding:5px 9px;font-size:12px;cursor:pointer;display:flex;gap:5px;align-items:center;color:#1E2A6E}
+      .frv-reg.on{border-color:#1E2A6E;box-shadow:0 0 0 2px rgba(30,42,110,.15)}.frv-reg span{color:#6b7290}
+      .frv-reg i{font-style:normal;font-size:11px;border-radius:999px;padding:1px 7px;background:#eef0f7;color:#4a5170}.frv-reg i.g{background:#e3f3e8;color:#25603d}.frv-reg i.o{background:#fff0dc;color:#9a5b12}.frv-reg i.r{background:#fde4e1;color:#a5281b}.frv-reg i.x{background:#f1f2f5;color:#777}
+      .frv-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 8px}
+      .frv-kpi{background:var(--card,#fff);border:1px solid #e6e8f2;border-radius:10px;padding:6px 10px}
+      .frv-kpi b{display:block;font-size:16px;color:#1E2A6E;font-variant-numeric:tabular-nums}.frv-kpi span{font-size:11px;color:#6b7290}
+      @media(max-width:900px){.frv-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      .frv-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;background:#f6f7fc;border:1px solid #e6e8f2;border-radius:10px;padding:6px 8px;margin-bottom:6px}
+      .frv-bar select,.frv-bar input:not([type=checkbox]){padding:4px 28px 4px 10px!important;font-size:12.5px!important;min-height:0!important;height:32px!important}.frv-bar input:not([type=checkbox]){padding:4px 10px!important}
+      .frv-bar .fv-btn{padding:5px 9px;font-size:12px}.frv-sep{width:1px;height:22px;background:#d6daec;margin:0 3px}
+      .frv-selbar{background:#eef0fb}
+      .frv-wrap{max-height:calc(100vh - 150px);overflow:auto}
+      .frv-t{font-size:12px;width:100%;table-layout:auto}.frv-t th{position:sticky;top:0;background:#f6f7fc;z-index:1;font-size:10.5px;line-height:1.25;padding:6px 5px;white-space:nowrap}
+      .frv-t th small{font-weight:500;text-transform:none;letter-spacing:0}
+      .frv-t td{padding:4px 5px;vertical-align:middle;line-height:1.3}.frv-t td.c,.frv-t th.c{width:22px;padding-left:6px}
+      .frv-t td.w{min-width:120px;max-width:200px;white-space:normal}.frv-t .s{font-size:11px;color:#6b7290;white-space:nowrap}.frv-t td.w .s{white-space:normal}
+      .frv-t td.st{white-space:nowrap}.frv-t .fr-pill{font-size:10.5px;padding:1px 7px}
+      .frv-t input.frv-in{width:62px!important;height:26px!important;min-height:0!important;padding:2px 5px!important;border:1px solid #d6daec;border-radius:7px!important;text-align:right;font-size:12px!important;background:#fff;box-shadow:none}
+      .frv-t input.frv-in.rv{border-color:#d9b26b;background:#fffaf0}.frv-t input.frv-in.bad{border-color:#c0392b;background:#fdeceb}
+      .frv-ic{display:inline-flex;gap:2px;margin-left:4px;vertical-align:middle}.frv-ic button{border:1px solid #e1e4f2;background:#fff;border-radius:7px;padding:1px 5px;font-size:12px;cursor:pointer;line-height:1.4}
+      .frv-ic button[data-rem]:not(.on){border-color:transparent;background:transparent;filter:grayscale(1);opacity:.4}.frv-ic button[data-rem]:not(.on):hover{opacity:.8}
+      .frv-ic button.on{border-color:#e0a020;background:#ffd76a;box-shadow:0 0 0 2px rgba(224,160,32,.25)}.frv-ic sup{font-size:10px;font-weight:800;color:#7a4e14;margin-left:1px}
+      .frv-miss{cursor:pointer;border:0;margin-top:2px}.frv-miss:hover{filter:brightness(.92)}
+      .frv-lock{background:#fff3df;border:1px solid #f0d3a4;color:#7a4e14;border-radius:10px;padding:7px 10px;margin-bottom:8px;font-size:12.5px}
       .frv-sum td,.frv-sum th{padding:6px 8px;font-size:13px}
-      .frv-selbar{background:#eef0fb;border-radius:10px;padding:8px 10px}html.fh-dark .frv-selbar{background:#1b2350}
       .frv-modal-wide{max-width:min(980px,96vw)!important;width:96vw}
-      html.fh-dark .frv-kpi,html.fh-dark .frv-bar{background:#161c3a;border-color:#2a3260}html.fh-dark .frv-kpi b{color:#cdd3ff}
-      html.fh-dark .frv-t th{background:#1b2350}html.fh-dark .frv-in{background:#10152e;color:#e6e9ff;border-color:#2f3870}
-      html.fh-dark .frv-in.rv{background:#2a2410;border-color:#7a6430}html.fh-dark .frv-lock{background:#2a2410;border-color:#7a6430;color:#f3d9a8}`;
+      html.fh-dark .frv-kpi,html.fh-dark .frv-bar,html.fh-dark .frv-reg{background:#161c3a;border-color:#2a3260}html.fh-dark .frv-kpi b,html.fh-dark .frv-reg{color:#cdd3ff}
+      html.fh-dark .frv-selbar{background:#1b2350}html.fh-dark .frv-t th{background:#1b2350}html.fh-dark .frv-in,html.fh-dark .frv-ic button{background:#10152e;color:#e6e9ff;border-color:#2f3870}
+      html.fh-dark .frv-ic button.on{background:#7a5a10;border-color:#e0a020}html.fh-dark .frv-ic sup{color:#ffe7a8}
+      html.fh-dark .frv-in.rv{background:#2a2410;border-color:#7a6430}html.fh-dark .frv-lock,html.fh-dark .frv-todo{background:#2a2410;border-color:#7a6430;color:#f3d9a8}
+      html.fh-dark .frv-todo.ok{background:#12301f;border-color:#2c6b45;color:#bfe8cf}html.fh-dark .frv-chip{background:#10152e;color:#f3d9a8;border-color:#7a6430}
+      html.fh-dark .frv-how{color:#b8bfe6}`;
     document.head.appendChild(st);
   }
   const wide = () => { const m = document.querySelector('#active-modal .modal'); if (m) m.classList.add('frv-modal-wide'); };
@@ -113,21 +134,20 @@
     const board = {}; all.forEach(r => { const k = r.region_name || '—'; const b = board[k] = board[k] || { n: 0 }; b[r.status === 'submitted' ? 'approved' : r.status] = (b[r.status === 'submitted' ? 'approved' : r.status] || 0) + 1; b.n++; });
     const T = { tot: 0, per: 0, off: 0, apr: 0, fin: 0 }; rows.forEach(r => { const c = calc(r); T.tot += c.tot || 0; T.per += +r.personal || 0; T.off += c.off || 0; T.apr += c.apr || 0; T.fin += c.fin || 0; });
     const nEdits = Object.keys(RV.edits).length;
-    main.innerHTML = `<p class="fv-sub">Cycle ${h(X.cycLabel(RV.cycle))}. <b>Total</b> = Official + Personal. <b>Personal</b> = overnight KM (one day's Closing → next day's Opening). <b>Approved by HOD</b> = Official − HOD deduction. ${S ? '<b>Approved after review</b> = Approved by HOD − deduction after review (or type it / fill it from visits × per-visit KM) — never more than Total.' : 'After you <b>Approve</b>, the Super Admin does the final review.'}</p>
+    let todo = []; try { const t = await sb.rpc('fr_review_todo_list'); if (!t.error) todo = t.data || []; } catch (_e) {}
+    RV.todo = todo;
+    const remN = (r) => { const e = RV.edits[r.person_id] || {}; return ((e.rem != null ? e.rem : r.remark) ? 1 : 0) + ((e.rrem != null ? e.rrem : r.review_remark) ? 1 : 0) + (r.back_comment ? 1 : 0); };
+    const todoBy = {}; todo.forEach(t => { const k = t.cycle + '|' + t.status; (todoBy[k] = todoBy[k] || { cycle: t.cycle, status: t.status, why: t.why, n: 0, regions: new Set() }).n++; todoBy[k].regions.add(t.region || '—'); });
+    main.innerHTML = `
+      <details class="frv-how"><summary>ⓘ How the figures are worked out — cycle ${h(X.cycLabel(RV.cycle))}</summary><p><b>Total</b> = Official + Personal. <b>Personal</b> = overnight KM (one day's Closing → next day's Opening). <b>Approved by HOD</b> = Official − HOD deduction. <b>Approved after review</b> = Approved by HOD − deduction after review (or typed by the Super Admin, or visits × per-visit KM) — never more than Total. <b>Amount</b> = Approved after review × fuel price per KM.</p></details>
+      ${todo.length ? `<div class="frv-todo"><b>🔔 ${todo.length} waiting for you</b>${Object.values(todoBy).map(g => `<button class="frv-chip" type="button" data-todo="${h(g.cycle)}|${h(g.status)}">${g.n} × ${h(g.why)} · ${h(X.cycLabel(g.cycle))} · ${h([...g.regions].join(', '))} →</button>`).join('')}</div>`
+        : `<div class="frv-todo ok">✓ Nothing is waiting for you. (The number on the menu shows only work that needs you.)</div>`}
       ${hr ? `<div class="frv-lock">📄 <b>Final Sheet for HR is closed</b>${cy.hr_final_at ? ' on ' + h(new Date(cy.hr_final_at).toLocaleString('en-GB')) : ''}${cy.hr_final_by_name ? ' by ' + h(cy.hr_final_by_name) : ''} (version ${h(cy.hr_version)}). Nothing can change until the Super Admin reopens it with a reason.</div>`
         : locked ? `<div class="frv-lock">🔒 <b>This cycle is locked</b>${cy.pushed_at ? ` — pushed to Fuel Trends on ${h(new Date(cy.pushed_at).toLocaleString('en-GB'))} (${h(cy.pushed_rows)} rows)` : ''}. ${S ? 'You can still change figures (a reason is asked) and push again.' : 'Only the Super Admin can change it now.'}</div>` : ''}
-      <div class="fr-grid" style="margin-bottom:12px">${Object.keys(board).sort().map(k => { const b = board[k]; return `<div class="fr-card" style="margin:0;padding:12px"><b style="color:#1E2A6E">${h(k)}</b><div class="fr-hint" style="margin-top:4px">${b.n} ${b.n === 1 ? 'person' : 'people'}</div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${b.final ? `<span class="fr-pill g">${b.final} final</span>` : ''}${b.approved ? `<span class="fr-pill o">${b.approved} approved by HOD</span>` : ''}${b.draft ? `<span class="fr-pill">${b.draft} saved</span>` : ''}${b.sent_back ? `<span class="fr-pill r">${b.sent_back} sent back</span>` : ''}${b.none ? `<span class="fr-pill x">${b.none} not started</span>` : ''}</div></div>`; }).join('') || '<div class="fr-card fr-empty">Nobody in your regions for this cycle.</div>'}</div>
-      <div class="frv-kpis"><div class="frv-kpi"><b>${num(T.tot)}</b><span>Total covered KM</span></div><div class="frv-kpi"><b>${num(T.per)}</b><span>Personal (overnight) KM</span></div><div class="frv-kpi"><b>${num(T.off)}</b><span>Official KM</span></div>
-        <div class="frv-kpi"><b>${num(T.apr)}</b><span>Approved by HOD</span></div><div class="frv-kpi"><b>${num(T.fin)}</b><span>Approved after review</span></div></div>
-      ${S ? `<div class="frv-bar"><span class="lbl">Cycle tools</span>
-        <button class="fv-btn ghost" id="v-up" type="button">⬆ Upload visits</button>
-        <button class="fv-btn ghost" id="v-rates" type="button">⚙ Per-visit KM</button>
-        <button class="fv-btn ghost" id="v-push" type="button"${hr ? ' disabled' : ''}>⛽ Push to Fuel Trends</button>
-        <button class="fv-btn ghost" id="v-lock" type="button"${hr ? ' disabled' : ''}>${locked ? '🔓 Unlock' : '🔒 Lock'}</button>
-        <button class="fv-btn ghost" id="v-hr" type="button">📄 Final Sheet for HR${hr ? ' ✓' : ''}</button>
-        <button class="fv-btn ghost" id="v-clean" type="button" style="color:#c0392b">🧹 Remove test data</button></div>` : ''}
-      <div class="fr-tb">
+      <div class="frv-regs">${Object.keys(board).sort().map(k => { const b = board[k], id = (regions.find(x => x[1] === k) || [])[0] || ''; return `<button class="frv-reg${RV.region && RV.region === id ? ' on' : ''}" type="button" data-reg="${h(id)}"><b>${h(k)}</b> <span>${b.n}</span>${b.final ? `<i class="g">${b.final} final</i>` : ''}${b.approved ? `<i class="o">${b.approved} by HOD</i>` : ''}${b.draft ? `<i>${b.draft} saved</i>` : ''}${b.sent_back ? `<i class="r">${b.sent_back} sent back</i>` : ''}${b.none ? `<i class="x">${b.none} not started</i>` : ''}</button>`; }).join('') || '<span class="fr-hint">Nobody in your regions for this cycle.</span>'}</div>
+      <div class="frv-kpis"><div class="frv-kpi"><b>${num(T.tot)}</b><span>Total KM</span></div><div class="frv-kpi"><b>${num(T.per)}</b><span>Personal KM</span></div><div class="frv-kpi"><b>${num(T.off)}</b><span>Official KM</span></div>
+        <div class="frv-kpi"><b>${num(T.apr)}</b><span>Approved by HOD</span></div><div class="frv-kpi"><b>${num(T.fin)}</b><span>Approved after review</span></div><div class="frv-kpi"><b>${rows.length}</b><span>People shown</span></div></div>
+      <div class="frv-bar">
         <select id="rv-c">${cycles.map(c => `<option value="${c}"${c === RV.cycle ? ' selected' : ''}>${h(X.cycLabel(c))}${c === cur ? ' (running)' : ''}</option>`).join('')}</select>
         <select id="rv-r"><option value="">All regions</option>${regions.map(([id, n]) => `<option value="${h(id)}"${id === RV.region ? ' selected' : ''}>${h(n)}</option>`).join('')}</select>
         <select id="rv-g"><option value="">All groups</option>${groups.map(([id, n]) => `<option value="${h(id)}"${id === RV.group ? ' selected' : ''}>${h(n)}</option>`).join('')}</select>
@@ -135,40 +155,37 @@
         <select id="rv-s"><option value="">Any status</option>${['none', 'draft', 'sent_back', 'approved', 'final'].map(k => `<option value="${k}"${RV.status === k ? ' selected' : ''}>${ST[k][1]}</option>`).join('')}</select>
         <input id="rv-q" placeholder="Search name / ID / bike / city" value="${h(RV.q)}">
         <span style="flex:1"></span>
-        <button class="fv-btn ghost" id="rv-mall" type="button">⬇ Missing days</button>
-        <button class="fv-btn ghost" id="rv-xl" type="button">⬇ Download (Excel)</button>
+        <button class="fv-btn ghost" id="rv-mall" type="button" title="Missing days of the people shown (or ticked)">⬇ Missing days</button>
+        <button class="fv-btn ghost" id="rv-xl" type="button">⬇ Excel</button>
+        ${S ? `<span class="frv-sep"></span><button class="fv-btn ghost" id="v-up" type="button" title="Visits per person (Excel / CSV)">⬆ Visits</button><button class="fv-btn ghost" id="v-rd" type="button" title="Missing daily readings of many riders (Excel)">⬆ Readings</button><button class="fv-btn ghost" id="v-rates" type="button">⚙ Per-visit KM</button>
+          <button class="fv-btn ghost" id="v-push" type="button"${hr ? ' disabled' : ''}>⛽ Push to Trends</button><button class="fv-btn ghost" id="v-lock" type="button"${hr ? ' disabled' : ''}>${locked ? '🔓 Unlock' : '🔒 Lock'}</button><button class="fv-btn ghost" id="v-hr" type="button">📄 HR sheet${hr ? ' ✓' : ''}</button>` : ''}
       </div>
-      <div class="fr-tb frv-selbar">
-        <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="rv-all"> Select all shown</label><b id="rv-n" style="font-size:13px">${RV.sel.size} selected</b>
-        ${canHod && !hr ? `<button class="fv-btn ghost" id="rv-fill" type="button" title="The same HOD deduction for every selected person">Same HOD deduction…</button>` : ''}
-        ${S && !hr ? `<button class="fv-btn ghost" id="rv-fill2" type="button">Same review deduction…</button><button class="fv-btn ghost" id="rv-vis" type="button" title="Approved after review = visits × per-visit KM (never more than Approved by HOD)">🧮 Visits × KM</button><button class="fv-btn ghost" id="rv-cat" type="button">Fleet / CRM…</button>` : ''}
+      <div class="frv-bar frv-selbar">
+        <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" id="rv-all"> All shown</label><b id="rv-n" style="font-size:12.5px">${RV.sel.size} selected</b>
+        ${canHod && !hr ? `<button class="fv-btn ghost" id="rv-fill" type="button" title="The same HOD deduction for every selected person">Same HOD deduction</button>` : ''}
+        ${S && !hr ? `<button class="fv-btn ghost" id="rv-fill2" type="button">Same review deduction</button><button class="fv-btn ghost" id="rv-vis" type="button" title="Approved after review = visits × per-visit KM (never more than Approved by HOD)">🧮 Visits × KM</button><button class="fv-btn ghost" id="rv-cat" type="button">Fleet / CRM</button>` : ''}
         <span style="flex:1"></span>
         ${canHod && !hr ? `<button class="fv-btn" id="rv-save" type="button">💾 Save${nEdits ? ' (' + nEdits + ')' : ''}</button>` : ''}
-        ${canHod && !hr ? `<button class="fv-btn" id="rv-ok" type="button" style="background:#2e7d4f" title="HOD step: sends the selected people to the Super Admin for review">✓ Approve selected</button>` : ''}
-        ${S && !hr ? `<button class="fv-btn" id="rv-fin" type="button" style="background:#1E2A6E">★ Final selected</button><button class="fv-btn ghost" id="rv-back" type="button" style="color:#c0392b">↩ Send back selected</button>` : ''}
+        ${canHod && !hr ? `<button class="fv-btn" id="rv-ok" type="button" style="background:#2e7d4f" title="HOD step: sends the selected people to the Super Admin for review">✓ Approve</button>` : ''}
+        ${S && !hr ? `<button class="fv-btn" id="rv-fin" type="button" style="background:#1E2A6E">★ Final</button><button class="fv-btn ghost" id="rv-back" type="button" style="color:#c0392b">↩ Send back</button>` : ''}
       </div>
-      <div class="fr-wrap" style="max-height:70vh"><table class="fv-table frv-t"><thead><tr><th style="min-width:28px"></th><th>Name / ID</th><th>Region / City</th><th>HOD / RM</th><th>Bike no</th>
-        <th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">Total KM</th><th class="fr-n" title="Overnight: one day's Closing → next day's Opening">Personal KM</th><th class="fr-n">Official KM</th><th class="fr-n">Days</th><th class="fr-n">Visits</th>
-        <th class="fr-n">HOD deduction</th><th class="fr-n">Approved by HOD</th>${S ? '<th class="fr-n">Deduction after review</th>' : ''}<th class="fr-n">Approved after review</th><th>Remark</th><th>Status</th>${S ? '<th></th>' : ''}</tr></thead><tbody>
-      ${rows.slice(0, 1500).map(r => { const c = calc(r), ho = hodOpen(r), ro = revOpen(r); return `<tr data-p="${h(r.person_id)}">
-        <td><input type="checkbox" data-sel="${h(r.person_id)}"${RV.sel.has(r.person_id) ? ' checked' : ''}></td>
-        <td class="w"><b>${h(r.full_name)}</b>${r.category ? ` <span class="fr-pill ${r.category === 'Fleet' ? '' : 'g'}">${h(r.category)}</span>` : ''}<div class="fr-hint" style="margin:0">${h(r.employee_id || '')}${r.group_name ? ' · ' + h(r.group_name) : ''}</div></td>
-        <td class="w">${h(r.region_label || '–')}<div class="fr-hint" style="margin:0">${h(r.city_label || '–')}</div></td>
-        <td class="w">${h(r.hod_name || '–')}</td><td>${h(r.bike_no || '–')}</td>
-        <td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td>
-        <td class="fr-n"><b>${r.official == null ? '<span class="fr-pill r">no readings</span>' : num(c.tot)}</b></td>
-        <td class="fr-n">${r.source === 'monthly' ? '<span class="fr-hint">monthly</span>' : num(r.personal)}</td>
-        <td class="fr-n">${num(r.official)}</td>
-        <td class="fr-n">${r.source === 'monthly' ? '–' : `${h(r.days_full)}${r.days_missing ? ` <button class="fr-pill r frv-miss" data-miss="${h(r.person_id)}" type="button" title="Show the dates">${h(r.days_missing)} missing</button>` : ''}`}</td>
-        <td class="fr-n">${r.visits == null ? '–' : num(r.visits)}${r.visit_rate != null ? `<div class="fr-hint" style="margin:0" title="per-visit KM">× ${num(r.visit_rate)}${r.visits != null ? ' = ' + num(c.auto) : ' KM'}</div>` : ''}</td>
+      <div class="fr-wrap frv-wrap"><table class="fv-table frv-t"><thead><tr><th class="c"></th><th>Rider</th><th>HOD · Bike</th><th class="fr-n">Opening<br>Closing</th><th class="fr-n" title="Total = Official + Personal (overnight)">KM<br><small>personal · official</small></th><th class="fr-n">Days</th><th class="fr-n">Visits</th>
+        <th class="fr-n">HOD<br>deduction</th><th class="fr-n">Approved<br>by HOD</th>${S ? '<th class="fr-n">Review<br>deduction</th>' : ''}<th class="fr-n">Approved<br>after review</th><th>Status</th></tr></thead><tbody>
+      ${rows.slice(0, 1500).map(r => { const c = calc(r), ho = hodOpen(r), ro = revOpen(r), rn = remN(r); return `<tr data-p="${h(r.person_id)}">
+        <td class="c"><input type="checkbox" data-sel="${h(r.person_id)}"${RV.sel.has(r.person_id) ? ' checked' : ''}></td>
+        <td class="w"><b>${h(r.full_name)}</b>${r.category ? ` <span class="fr-pill ${r.category === 'Fleet' ? '' : 'g'}">${h(r.category)}</span>` : ''}<div class="s">${h(r.employee_id || '')} · ${h(r.region_label || '–')}${r.city_label ? ' · ' + h(r.city_label) : ''}</div></td>
+        <td class="w">${h(r.hod_name || '–')}<div class="s">${r.bike_no ? '🏍 ' + h(r.bike_no) : '<span style="color:#c0392b">no bike no</span>'}</div></td>
+        <td class="fr-n">${num(r.opening) || '–'}<div class="s">${num(r.closing) || '–'}</div></td>
+        <td class="fr-n">${r.official == null ? '<span class="fr-pill r">no readings</span>' : `<b>${num(c.tot)}</b><div class="s">${r.source === 'monthly' ? 'monthly' : num(r.personal)} · ${num(r.official)}</div>`}</td>
+        <td class="fr-n">${r.source === 'monthly' ? '–' : `${h(r.days_full)}${r.days_missing ? `<div><button class="fr-pill r frv-miss" data-miss="${h(r.person_id)}" type="button" title="Show the dates">${h(r.days_missing)} missing</button></div>` : ''}`}</td>
+        <td class="fr-n">${r.visits == null ? '–' : num(r.visits)}${r.visit_rate != null ? `<div class="s" title="per-visit KM">×${num(r.visit_rate)}${r.visits != null ? '=' + num(c.auto) : ''}</div>` : ''}</td>
         <td class="fr-n">${ho ? `<input class="frv-in${c.bad.hod ? ' bad' : ''}" type="number" min="0" step="0.1" data-hod="${h(r.person_id)}" value="${h(c.dedS)}" placeholder="0">` : num(r.hod_deduction_km)}</td>
         <td class="fr-n"><b data-apr="${h(r.person_id)}">${num(c.apr)}</b></td>
         ${S ? `<td class="fr-n">${ro ? `<input class="frv-in rv${c.bad.rd ? ' bad' : ''}" type="number" min="0" step="0.1" data-rd="${h(r.person_id)}" value="${h(isNum(c.finS) ? '' : c.rdS)}" placeholder="${h(c.rd == null ? '0' : c.rd)}">` : num(c.rd)}</td>` : ''}
-        <td class="fr-n">${ro ? `<input class="frv-in rv${c.bad.fin ? ' bad' : ''}" type="number" min="0" step="0.1" data-fin="${h(r.person_id)}" value="${h(c.finS)}" placeholder="${h(c.fin == null ? (c.apr == null ? '' : c.apr) : c.fin)}" title="Type only to set it yourself (max ${h(num(c.tot))} = total)">${r.final_src === 'visits' ? '<div class="fr-hint" style="margin:0">from visits</div>' : r.final_src === 'typed' ? '<div class="fr-hint" style="margin:0">typed</div>' : ''}` : `<b>${r.status === 'final' || S ? num(r.final_km) : ''}</b>`}</td>
-        <td class="w">${ho ? `<input data-rem="${h(r.person_id)}" value="${h((RV.edits[r.person_id] || {}).rem != null ? RV.edits[r.person_id].rem : (r.remark || ''))}" placeholder="HOD remark" style="width:120px;padding:5px;border:1px solid #d6daec;border-radius:8px">` : h(r.remark || '')}
-          ${ro ? `<input data-rrem="${h(r.person_id)}" value="${h((RV.edits[r.person_id] || {}).rrem != null ? RV.edits[r.person_id].rrem : (r.review_remark || ''))}" placeholder="Review remark" style="width:120px;padding:5px;border:1px solid #d9b26b;border-radius:8px;margin-top:3px">` : (r.review_remark ? `<div class="fr-hint" style="margin:2px 0 0">Review: ${h(r.review_remark)}</div>` : '')}</td>
-        <td class="w"><span class="fr-pill ${ST[r.status][0]}">${h(S || r.status !== 'approved' ? ST[r.status][1] : 'Approved — with Super Admin')}</span>${r.back_comment ? `<div class="fr-hint" style="margin:2px 0 0;color:#c0392b">"${h(r.back_comment)}"</div>` : ''}${r.status === 'final' && r.reviewed_by_name ? `<div class="fr-hint" style="margin:2px 0 0">by ${h(r.reviewed_by_name)}</div>` : (r.submitted_by_name && (r.status === 'approved' || r.status === 'submitted') ? `<div class="fr-hint" style="margin:2px 0 0">by ${h(r.submitted_by_name)}</div>` : '')}</td>
-        ${S ? `<td><button class="fv-btn ghost" data-info="${h(r.person_id)}" type="button" title="Category, bike no, HOD, region, city">✎</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${S ? 19 : 17}" class="fr-empty">Nobody matches.</td></tr>`}
+        <td class="fr-n">${ro ? `<input class="frv-in rv${c.bad.fin ? ' bad' : ''}" type="number" min="0" step="0.1" data-fin="${h(r.person_id)}" value="${h(c.finS)}" placeholder="${h(c.fin == null ? (c.apr == null ? '' : c.apr) : c.fin)}" title="Type only to set it yourself (max ${h(num(c.tot))} = total)">${r.final_src === 'visits' ? '<div class="s">from visits</div>' : r.final_src === 'typed' ? '<div class="s">typed</div>' : ''}` : `<b>${r.status === 'final' || S ? num(r.final_km) : ''}</b>`}</td>
+        <td class="st"><span class="fr-pill ${ST[r.status][0]}" title="${h(r.back_comment ? 'Sent back: ' + r.back_comment : '')}">${h(S || r.status !== 'approved' ? ST2[r.status] : 'With Super Admin')}</span>
+          <span class="frv-ic"><button type="button" data-rem="${h(r.person_id)}" class="${rn ? 'on' : ''}" title="Remarks${rn ? ' (' + rn + ')' : ''}">💬${rn ? '<sup>' + rn + '</sup>' : ''}</button>${S ? `<button type="button" data-info="${h(r.person_id)}" title="Category, bike no, HOD, region, city">✎</button>` : ''}</span>
+          ${r.status === 'final' && r.reviewed_by_name ? `<div class="s">by ${h(r.reviewed_by_name)}</div>` : (r.submitted_by_name && (r.status === 'approved' || r.status === 'submitted') ? `<div class="s">by ${h(r.submitted_by_name)}</div>` : '')}</td></tr>`; }).join('') || `<tr><td colspan="${S ? 12 : 11}" class="fr-empty">Nobody matches.</td></tr>`}
       </tbody></table></div>
       ${rows.length > 1500 ? `<p class="fr-hint">Showing 1500 of ${rows.length}. Use the filters.</p>` : ''}
       ${nEdits ? `<p class="fr-hint" style="color:#a0672b">You have ${nEdits} unsaved change(s) — press Save.</p>` : ''}`;
@@ -184,8 +201,6 @@
       put('hod', 'hod', r => r.hod_deduction_km == null ? '' : String(r.hod_deduction_km));
       put('rd', 'rd', r => r.final_src === 'auto' && r.review_ded_km != null ? String(r.review_ded_km) : '');
       put('fin', 'fin', r => (r.final_src === 'typed' || r.final_src === 'visits') && r.final_km != null ? String(r.final_km) : '');
-      put('rem', 'rem', r => r.remark || '');
-      put('rrem', 'rrem', r => r.review_remark || '');
     };
     const leave = (fn) => () => { keepEdits(); fn(); redraw(); };
     main.querySelector('#rv-c').onchange = (e) => { keepEdits(); if (Object.keys(RV.edits).length && !confirm('You have unsaved changes. Change cycle anyway?')) { e.target.value = RV.cycle; return; } RV.edits = {}; RV.sel.clear(); RV.cycle = e.target.value; redraw(); };
@@ -216,6 +231,26 @@
     main.querySelector('#rv-mall').onclick = () => { const list = (RV.sel.size ? rows.filter(r => RV.sel.has(r.person_id)) : rows).filter(r => r.days_missing > 0); if (!list.length) { say('No missing days for the people shown'); return; } missingModal(list); };
     main.querySelector('#rv-xl').onclick = () => download(rows, false);
     main.querySelectorAll('[data-info]').forEach(b => b.onclick = () => infoModal(find(b.dataset.info), redraw));
+    main.querySelectorAll('[data-reg]').forEach(b => b.onclick = leave(() => { RV.region = RV.region === b.dataset.reg ? '' : b.dataset.reg; }));
+    main.querySelectorAll('[data-todo]').forEach(b => b.onclick = () => { const [cyc, st] = b.dataset.todo.split('|'); keepEdits(); if (cyc !== RV.cycle && Object.keys(RV.edits).length && !confirm('You have unsaved changes. Open that cycle anyway?')) return; if (cyc !== RV.cycle) { RV.edits = {}; RV.sel.clear(); } RV.cycle = cyc; RV.status = st === 'submitted' ? 'approved' : st; RV.region = ''; redraw(); });
+    main.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => { keepEdits(); remarkModal(find(b.dataset.rem)); });
+    const remarkModal = (r) => {
+      const e = RV.edits[r.person_id] || {}, ho = P.hodOpen(r), ro = P.revOpen(r);
+      const hv = e.rem != null ? e.rem : (r.remark || ''), rv = e.rrem != null ? e.rrem : (r.review_remark || '');
+      closeAll();
+      openModal(`<h2>💬 Remarks — ${h(r.full_name)}</h2>
+        ${r.back_comment ? `<div class="frv-lock" style="margin-top:8px">↩ <b>Sent back:</b> ${h(r.back_comment)}</div>` : ''}
+        <div class="fr-f" style="margin:10px 0"><label>HOD remark</label>${ho ? `<textarea id="rm-h" rows="3" style="width:100%">${h(hv)}</textarea>` : `<p>${h(hv || '—')}</p>`}</div>
+        ${S || rv ? `<div class="fr-f" style="margin:10px 0"><label>Review remark (Super Admin)</label>${ro ? `<textarea id="rm-r" rows="3" style="width:100%">${h(rv)}</textarea>` : `<p>${h(rv || '—')}</p>`}</div>` : ''}
+        ${ho || ro ? '<button class="btn-primary" id="rm-s" type="button">Save remarks</button>' : ''}`);
+      const sv = document.getElementById('rm-s');
+      if (sv) sv.onclick = async () => {
+        const ed = RV.edits[r.person_id] = RV.edits[r.person_id] || {};
+        const a = document.getElementById('rm-h'), b2 = document.getElementById('rm-r');
+        if (a) ed.rem = a.value.trim(); if (b2) ed.rrem = b2.value.trim();
+        closeAll(); const res = await save(); if (res) { if (res.saved) say('Remarks saved'); redraw(); }
+      };
+    };
 
     // ---- save
     const save = async () => {
@@ -306,7 +341,7 @@
       const res = await call('fr_cycle_set', { p_cycle: RV.cycle, p_what: 'lock', p_on: !locked, p_reason: reason }); if (res.ok) { say(locked ? 'Unlocked' : 'Locked'); redraw(); }
     };
     if (b('v-hr')) b('v-hr').onclick = () => hrModal(all, cy, redraw);
-    if (b('v-clean')) b('v-clean').onclick = () => cleanModal(all, redraw);
+    if (b('v-rd')) b('v-rd').onclick = () => readingsModal(redraw);
   }
 
   // ---------------------------------------------------------------- HOD summary after Save
@@ -343,8 +378,8 @@
     openModal(`<h2>Missing days${list.length === 1 ? ' — ' + h(list[0].full_name) : ''}</h2><p class="hint">Cycle ${h(X.cycLabel(RV.cycle))}, up to yesterday. ${days.length} missing day(s) for ${Object.keys(by).length} ${Object.keys(by).length === 1 ? 'person' : 'people'}.</p>
       <div style="max-height:56vh;overflow:auto">${Object.keys(by).map(pid => { const p = by[pid]; return `<div class="fr-card" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${h(p.name)} <span class="fr-hint">${h(p.emp || '')} · ${h(p.region || '')}</span></b><span class="fr-pill r">${p.days.length}</span>${list.length > 1 ? `<button class="fv-btn ghost" data-one="${h(pid)}" type="button">⬇</button>` : ''}</div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${p.days.map(d => `<span class="fr-pill ${d.what === 'No reading' ? 'x' : 'o'}" title="${h(d.what)}">${h(fmt(d.day))}${d.what !== 'No reading' ? ' · ' + h(d.what.replace('No ', 'no ')) : ''}</span>`).join('')}</div></div>`; }).join('') || '<p class="fr-empty">No missing days.</p>'}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" id="md-x" type="button">⬇ Download ${list.length === 1 ? '' : 'all '}(Excel)</button></div>`);
-    const rowsFor = (pids) => days.filter(d => !pids || pids.includes(d.person_id)).map(d => ({ 'Employee ID': d.employee_id || '', Name: d.name, Region: d.region || '', Date: d.day, Day: new Date(d.day + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' }), Missing: d.what }));
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" id="md-x" type="button">⬇ Download ${list.length === 1 ? '' : 'all '}(Excel)</button></div>${(RV.data || {}).super ? '<p class="fr-hint">The file has empty Opening / Closing columns: fill them and upload with <b>⬆ Readings</b>.</p>' : ''}`);
+    const rowsFor = (pids) => days.filter(d => !pids || pids.includes(d.person_id)).map(d => ({ 'Employee ID': d.employee_id || '', Name: d.name, Region: d.region || '', Date: d.day, Day: new Date(d.day + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' }), Missing: d.what, Opening: '', Closing: '' }));
     document.getElementById('md-x').onclick = () => saveXlsx([['Missing days', rowsFor(null)]], `fuel-missing-days-${list.length === 1 ? (list[0].employee_id || 'rider') + '-' : ''}${RV.cycle}.xlsx`);
     document.querySelectorAll('[data-one]').forEach(b => b.onclick = () => saveXlsx([['Missing days', rowsFor([b.dataset.one])]], `fuel-missing-days-${by[b.dataset.one].emp || 'rider'}-${RV.cycle}.xlsx`));
   }
@@ -358,7 +393,7 @@
         Opening: r.opening == null ? '' : +r.opening, Closing: r.closing == null ? '' : +r.closing, 'Total KM': r.total == null ? '' : +r.total, 'Personal (overnight) KM': r.source === 'monthly' ? '' : +r.personal || 0, 'Official KM': r.official == null ? '' : +r.official,
         'Days complete': r.source === 'monthly' ? 'monthly' : r.days_full, 'Days missing': r.source === 'monthly' ? '' : r.days_missing, Visits: r.visits == null ? '' : +r.visits, 'Per-visit KM': r.visit_rate == null ? '' : +r.visit_rate,
         'HOD deduction': r.hod_deduction_km == null ? '' : +r.hod_deduction_km, 'Approved by HOD': r.approved_km == null ? '' : +r.approved_km, 'Deduction after review': r.review_ded_km == null ? '' : +r.review_ded_km, 'Approved after review': fin == null ? '' : fin };
-      if (hr) Object.assign(o, { 'KM per litre': kmpl, Litres: r.liters != null ? +r.liters : (fin == null ? '' : Math.round(fin / kmpl * 100) / 100), 'Fuel price (Rs/litre)': price == null ? '' : +price, 'Amount (Rs)': r.amount != null ? +r.amount : (fin == null || price == null ? '' : Math.round(fin / kmpl * price)) });
+      if (hr) Object.assign(o, { 'KM per litre': kmpl, Litres: r.liters != null ? +r.liters : (fin == null ? '' : Math.round(fin / kmpl * 100) / 100), 'Fuel price per KM (Rs)': price == null ? '' : +price, 'Amount (Rs)': r.amount != null ? +r.amount : (fin == null || price == null ? '' : Math.round(fin * price)) });
       return Object.assign(o, { 'HOD remark': r.remark || '', 'Review remark': r.review_remark || '', Status: ST[r.status][1] });
     });
   }
@@ -424,18 +459,18 @@
     const defMonth = (cy.trends_month || RV.cycle).slice(0, 7);
     const km = fin.reduce((s, r) => s + (+r.final_km || 0), 0);
     closeAll();
-    openModal(`<h2>Push to Fuel Trends</h2><p class="hint">Cycle ${h(X.cycLabel(RV.cycle))}. Only <b>final</b> people are pushed. Litres = Approved after review ÷ KM per litre of the vehicle (bike = 40, change it in Fuel Settings → Vehicle types). Amount = Litres × fuel price. Pushing again replaces the earlier push of this cycle only — uploaded Excel data is not touched. The cycle is locked after pushing.</p>
+    openModal(`<h2>Push to Fuel Trends</h2><p class="hint">Cycle ${h(X.cycLabel(RV.cycle))}. Only <b>final</b> people are pushed. <b>Amount = Approved after review (KM) × fuel price per KM.</b> Litres = KM ÷ KM per litre of the vehicle (bike = 40, change it in Fuel Settings → Vehicle types). Pushing again replaces the earlier push of this cycle only — uploaded Excel data is not touched. The cycle is locked after pushing.</p>
       <div class="frv-kpis"><div class="frv-kpi"><b>${fin.length}</b><span>Final — will be pushed</span></div><div class="frv-kpi"><b>${open}</b><span>Not final yet — left out</span></div><div class="frv-kpi"><b>${none}</b><span>Not started</span></div><div class="frv-kpi"><b>${num(km)}</b><span>KM to push</span></div></div>
       <div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Fuel Trends month</label><input type="month" id="pu-m" value="${h(defMonth)}"></div>
-      <div class="fr-f" style="margin:8px 0"><label>Fuel price (Rs per litre) *</label><input type="number" id="pu-p" min="1" step="0.01" value="${h(cy.fuel_price || '')}"></div></div>
+      <div class="fr-f" style="margin:8px 0"><label>Fuel price per KM (Rs) *</label><input type="number" id="pu-p" min="1" step="0.01" value="${h(cy.fuel_price || '')}"></div></div>
       <p class="fr-hint" id="pu-e"></p>
       ${cy.pushed_at ? `<p class="fr-hint">Last pushed ${h(new Date(cy.pushed_at).toLocaleString('en-GB'))}${cy.pushed_by_name ? ' by ' + h(cy.pushed_by_name) : ''} — ${h(cy.pushed_rows)} rows.</p>` : ''}
       <button class="btn-primary" id="pu-s" type="button"${fin.length ? '' : ' disabled'}>⛽ Push ${fin.length} to Fuel Trends</button>`);
-    const est = () => { const p = +document.getElementById('pu-p').value; document.getElementById('pu-e').innerHTML = p > 0 ? `About <b>${num(fin.reduce((s, r) => s + (+r.final_km || 0) / (+r.km_per_litre || 40), 0))}</b> litres · <b>Rs ${num(fin.reduce((s, r) => s + Math.round((+r.final_km || 0) / (+r.km_per_litre || 40) * p), 0))}</b>` : ''; };
+    const est = () => { const p = +document.getElementById('pu-p').value; document.getElementById('pu-e').innerHTML = p > 0 ? `About <b>${num(fin.reduce((s, r) => s + (+r.final_km || 0) / (+r.km_per_litre || 40), 0))}</b> litres · Amount <b>Rs ${num(fin.reduce((s, r) => s + Math.round((+r.final_km || 0) * p), 0))}</b>` : ''; };
     document.getElementById('pu-p').oninput = est; est();
     document.getElementById('pu-s').onclick = async () => {
       const m = document.getElementById('pu-m').value, p = +document.getElementById('pu-p').value;
-      if (!m) { say('Choose the month'); return; } if (!(p > 0)) { say('Enter the fuel price'); return; }
+      if (!m) { say('Choose the month'); return; } if (!(p > 0)) { say('Enter the fuel price per KM'); return; }
       if (open && !confirm(`${open} people are not final and will be left out. Push anyway?`)) return;
       const res = await call('fr_push_trends', { p_cycle: RV.cycle, p_month: m + '-01', p_price: p }); if (!res.ok) return;
       closeAll(); say(`${res.data.pushed} rows pushed to Fuel Trends${res.data.replaced ? ' (replaced ' + res.data.replaced + ' from the earlier push)' : ''}. Cycle locked.`); redraw();
@@ -448,12 +483,12 @@
     closeAll();
     openModal(`<h2>📄 Final Sheet for HR</h2><p class="hint">Cycle ${h(X.cycLabel(RV.cycle))}. ${cy.hr_final ? `<b>Closed</b> (version ${h(cy.hr_version)})${cy.hr_final_at ? ' on ' + h(new Date(cy.hr_final_at).toLocaleString('en-GB')) : ''}${cy.hr_final_by_name ? ' by ' + h(cy.hr_final_by_name) : ''}. Nothing can change until you reopen it with a reason. Every reopen is logged and the next closing becomes a new version.` : `Not closed yet. When you close it, the review is frozen (nobody can change it, not even you, until you reopen it with a reason).`}</p>
       ${!cy.hr_final && notFinal ? `<p class="fr-hint" style="color:#c0392b">${notFinal} people are not final yet.</p>` : ''}
-      ${!cy.pushed_at ? '<p class="fr-hint" style="color:#a0672b">This cycle has not been pushed to Fuel Trends yet (litres and amount use the fuel price entered when pushing).</p>' : ''}
+      ${!cy.pushed_at ? '<p class="fr-hint" style="color:#a0672b">This cycle has not been pushed to Fuel Trends yet (the amount uses the fuel price per KM entered when pushing).</p>' : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="btn outline" id="hr-d" type="button">⬇ Download HR sheet (Excel)</button>
         ${cy.hr_final ? '<button class="btn outline" id="hr-o" type="button" style="color:#c0392b">Reopen (with reason)</button>' : '<button class="btn-primary" id="hr-c" type="button">Close as Final Sheet for HR</button>'}</div>`);
     document.getElementById('hr-d').onclick = () => saveXlsx([['HR sheet', sheetRows(rows.filter(r => r.status === 'final').concat(rows.filter(r => r.status !== 'final')), true),
-      [[`Fuel reimbursement — Final Sheet for HR`], [`Cycle ${X.cycLabel(RV.cycle)}`], [cy.hr_final ? `Closed, version ${cy.hr_version}${cy.hr_final_at ? ', ' + new Date(cy.hr_final_at).toLocaleString('en-GB') : ''}` : 'DRAFT — not closed yet'], [`Fuel price: ${cy.fuel_price == null ? 'not entered' : 'Rs ' + cy.fuel_price + ' per litre'}`]]]],
+      [[`Fuel reimbursement — Final Sheet for HR`], [`Cycle ${X.cycLabel(RV.cycle)}`], [cy.hr_final ? `Closed, version ${cy.hr_version}${cy.hr_final_at ? ', ' + new Date(cy.hr_final_at).toLocaleString('en-GB') : ''}` : 'DRAFT — not closed yet'], [`Fuel price: ${cy.fuel_price == null ? 'not entered' : 'Rs ' + cy.fuel_price + ' per KM'}`], ['Amount = Approved after review (KM) × fuel price per KM']]]],
       `fuel-HR-sheet-${RV.cycle}${cy.hr_final ? '-v' + cy.hr_version : '-draft'}.xlsx`);
     const c = document.getElementById('hr-c');
     if (c) c.onclick = async () => {
@@ -469,24 +504,48 @@
     };
   }
 
-  // ---------------------------------------------------------------- remove test data
-  function cleanModal(all, redraw) {
-    const sel = [...RV.sel];
+  // ---------------------------------------------------------------- Super Admin: missing readings of many riders from Excel
+  function readingsModal(redraw) {
     closeAll();
-    openModal(`<h2>🧹 Remove test data</h2><p class="hint">Cycle <b>${h(X.cycLabel(RV.cycle))}</b>. This deletes for good (Super Admin only) and is logged. Pictures in Google Drive are not deleted. People stay on the fuel list (make them Inactive in Fuel People if needed).</p>
-      <div class="fr-f" style="margin:10px 0"><label>Whose data</label><select id="cl-w">${sel.length ? `<option value="sel">The ${sel.length} people ticked in the list</option>` : ''}<option value="all">Everyone in this cycle</option></select></div>
-      <div class="fr-f" style="margin:10px 0"><label>What</label>
-        ${[['readings', 'Daily readings of this cycle', true], ['monthly', 'Monthly entries of this cycle', true], ['claims', 'Month-end review rows', true], ['visits', 'Uploaded visits', true], ['trends', 'Rows pushed to Fuel Trends from this cycle', true]].map(([k, l, on]) => `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-cw="${k}"${on ? ' checked' : ''}> ${l}</label>`).join('')}</div>
-      <div class="fr-f" style="margin:10px 0"><label>Type DELETE to confirm</label><input id="cl-c" autocomplete="off"></div>
-      <button class="btn-primary" id="cl-s" type="button" style="background:#c0392b">Delete</button>`);
-    document.getElementById('cl-s').onclick = async () => {
-      const what = {}; document.querySelectorAll('[data-cw]').forEach(c => { what[c.dataset.cw] = c.checked; });
-      if (!Object.values(what).some(Boolean)) { say('Tick what to delete'); return; }
-      const who = document.getElementById('cl-w').value;
-      const res = await call('fr_cleanup_test', { p_cycle: RV.cycle, p_person_ids: who === 'sel' ? sel : null, p_what: what, p_confirm: document.getElementById('cl-c').value });
-      if (!res.ok) return; const d = res.data;
-      closeAll(); RV.sel.clear(); RV.edits = {};
-      alert(`Deleted:\n• ${d.readings} daily readings\n• ${d.monthly} monthly entries\n• ${d.reviews} review rows\n• ${d.visits} visit rows\n• ${d.trends_rows} Fuel Trends rows`); redraw();
+    openModal(`<h2>⬆ Upload missing readings</h2><p class="hint">Excel or CSV with <b>Employee ID</b>, <b>Date</b>, <b>Opening</b>, <b>Closing</b> — many riders and days in one file. Tip: <b>⬇ Missing days</b> gives a file with exactly the missing dates; fill Opening / Closing and upload it here.<br>Empty day → added. Day with only Opening or only Closing → the missing side is filled. Complete day → skipped (unless you tick "replace"). Every change is logged. The file itself is not stored.</p>
+      <div class="fr-f" style="margin:10px 0"><input type="file" id="ru-f" accept=".xlsx,.xls,.csv"></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="ru-o"> Replace readings of days that are already complete</label>
+      <div class="fr-f" style="margin:8px 0"><label>Reason (kept in the log)</label><input id="ru-w" placeholder="e.g. rider phone broken — readings from the logbook"></div>
+      <div id="ru-p" class="fr-hint"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" id="ru-s" type="button" disabled>Save readings</button><button class="btn outline" id="ru-t" type="button">⬇ Template</button></div>`);
+    let parsed = [];
+    const isoDay = (v) => {
+      if (v == null || v === '') return '';
+      if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+      const t = String(v).trim(); let m;
+      if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      if ((m = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;   // day/month/year
+      const d = new Date(t); return isNaN(d) ? '' : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    };
+    document.getElementById('ru-t').onclick = () => saveXlsx([['Readings', [{ 'Employee ID': '', Name: '', Date: 'YYYY-MM-DD', Opening: '', Closing: '' }]]], 'fuel-readings-template.xlsx');
+    document.getElementById('ru-f').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const rows = await X.readSheet(f);
+        parsed = rows.map(r => ({ employee_id: X.pick(r, ['employee id', 'emp id', 'employeeid', 'emp code', 'employee code', 'code', 'id']), date: isoDay(X.pick(r, ['date', 'day', 'reading date'])), opening: X.pick(r, ['opening', 'opening reading', 'open', 'start']), closing: X.pick(r, ['closing', 'closing reading', 'close', 'end']) }))
+          .filter(r => r.employee_id && (String(r.opening).trim() !== '' || String(r.closing).trim() !== ''));
+        const noDate = parsed.filter(r => !r.date).length;
+        document.getElementById('ru-p').innerHTML = `<b>${parsed.length}</b> reading row(s) for <b>${new Set(parsed.map(r => r.employee_id)).size}</b> rider(s).${noDate ? ` <span style="color:#c0392b">${noDate} without a valid date.</span>` : ''} Rows with no Opening and no Closing are ignored.`;
+        document.getElementById('ru-s').disabled = !parsed.length;
+      } catch (err) { say('Could not read the file: ' + em(err)); }
+    };
+    document.getElementById('ru-s').onclick = async () => {
+      const over = document.getElementById('ru-o').checked, why = document.getElementById('ru-w').value.trim();
+      if (over && !confirm('Replace readings of days that are already complete?')) return;
+      const t = { added: 0, filled: 0, replaced: 0, skipped: 0 }, warns = [];
+      for (let i = 0; i < parsed.length; i += 400) {
+        const res = await call('fr_readings_bulk', { p_rows: parsed.slice(i, i + 400), p_overwrite: over, p_reason: why || null }); if (!res.ok) return;
+        Object.keys(t).forEach(k => { t[k] += res.data[k] || 0; }); (res.data.warnings || []).forEach(w => warns.push({ msg: (w.row ? 'Row ' + (w.row + i) + ': ' : '') + w.msg }));
+      }
+      closeAll();
+      alert(`Readings saved:\n• ${t.added} days added\n• ${t.filled} days completed (missing side filled)\n• ${t.replaced} days replaced\n• ${t.skipped} skipped (already complete)` + (warns.length ? `\n\nNot saved (${warns.length}):\n` + warns.slice(0, 30).map(w => w.msg).join('\n') + (warns.length > 30 ? `\n… and ${warns.length - 30} more` : '') : ''));
+      redraw();
     };
   }
 
