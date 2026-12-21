@@ -1094,7 +1094,7 @@
       <div class="eb-tw"><table class="eb-t"><thead><tr><th>Date</th><th>Type</th><th>Bike</th><th>Company</th><th class="n">Amount</th><th>Note</th><th></th></tr></thead>
       <tbody>${list.map((x) => { const b = x.bike_id ? d.bikeById.get(x.bike_id) : null; const c = b ? coOf(b) : d.coById.get(x.company_id) || {}; const w = b ? canWrite(b) : full();
         return `<tr><td>${fd(x.exp_date)}</td><td>${esc(x.kind)}</td><td>${b ? `<b>${esc(b.reg_no || b.chassis_no || '')}</b>` : '<span class="eb-sub">General</span>'}</td><td>${c.name ? logo(c, 20) : '—'}</td><td class="n">${n0(x.amount)}</td><td class="w">${esc(x.note || '')}</td>
-        <td>${w ? `<button class="btn small outline" type="button" data-xe="${x.id}">✎</button><button class="btn small outline" type="button" data-xd="${x.id}">✕</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="hint" style="padding:18px">No expenses yet.</td></tr>'}</tbody></table></div>`;
+        <td>${w ? `<button class="btn small outline" type="button" data-xe="${x.id}">✎</button>${isSuperAdmin() ? `<button class="btn small outline" type="button" data-xd="${x.id}">✕</button>` : ''}` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="hint" style="padding:18px">No expenses yet.</td></tr>'}</tbody></table></div>`;
     wireBar(() => expenses());
     box.querySelectorAll('[data-xe]').forEach((x) => { x.onclick = () => expForm(d.exps.find((e) => e.id === x.dataset.xe)); });
     box.querySelectorAll('[data-xd]').forEach((x) => { x.onclick = async () => { if (!confirm('Delete this expense?')) return; const { error } = await sb.from('ebike_expenses').delete().eq('id', x.dataset.xd); if (error) { toast(err(error)); return; } toast('Deleted'); await load(true); expenses(); }; });
