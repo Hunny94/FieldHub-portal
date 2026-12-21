@@ -2352,14 +2352,16 @@ function getAllowedViews(){
   if (!viewerOnly && state.profile.role !== 'rider' && base.includes('roster')) { extra.push('roster_ai'); if (state.profile.role !== 'coordinator' || isAdmin()) extra.push('resigned'); if (isAdmin() || state.profile.role === 'regional_poc') extra.push('roster_log'); }
   // any page can be switched on for one person (Settings > Access Control)
   Object.keys(NAV_LABEL).forEach(v => { if (!v.startsWith('ft_') && !v.startsWith('pos_') && !v.startsWith('eb_') && v !== 'rc_requests' && v !== 'my_pos' && v !== 'dashboard' && !base.includes(v) && hasPermission('page:' + v)) extra.push(v); });
-  if (isAdmin()) return [...base, ...extra];
+  // v202: the Super Admin can switch a role's page OFF for one person ("page_off:<page>" in Access Control)
+  const fhOff = (list) => isSuperAdmin() ? list : list.filter(v => v === 'dashboard' || !(state.myPermissions && state.myPermissions.has('page_off:' + v) && !(state.myPermExp && state.myPermExp['page_off:' + v] && state.myPermExp['page_off:' + v] <= Date.now())));
+  if (isAdmin()) return fhOff([...base, ...extra]);
   if (!base.includes('settings') && [...state.myPermissions].some(k => k.startsWith('settings:') && hasPermission(k))) extra.push('settings');
   const settingsKeys = ['categories_add','categories_edit','categories_remove','manage_types','circular_categories_manage'];
   const regionsKeys = ['regions_add','regions_edit','regions_remove'];
   if (!base.includes('settings') && !extra.includes('settings') && settingsKeys.some(k => hasPermission(k))) extra.push('settings');
   if (!base.includes('regions') && !extra.includes('regions') && regionsKeys.some(k => hasPermission(k))) extra.push('regions');
   if (!base.includes('reports') && !extra.includes('reports') && hasPermission('export_active_employees')) extra.push('reports');
-  { const out = [...base, ...extra]; return out.length ? out : ['dashboard']; }
+  { const out = fhOff([...base, ...extra]); return out.length ? out : ['dashboard']; }
 }
 const NAV_LABEL = {
   dashboard:'Dashboard', circulars:'Circulars', tasks:'Tasks', requests:'Requests',
@@ -3345,7 +3347,11 @@ function rqEnsureStyle(){
 .rq-bar input[type=search]{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:14px}
 .rq-qrow{display:flex;gap:8px}.rq-qrow .rq-idq{flex:0 0 190px;width:190px!important;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600}.rq-qrow #req-q{flex:1;min-width:0}
 @media (max-width:560px){.rq-qrow .rq-idq{flex-basis:130px;width:130px!important}}
-.rq-chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;-webkit-overflow-scrolling:touch}
+.rq-chips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 0 4px}
+.rq-openwrap{position:relative;display:inline-flex}.rq-openmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid #dfe3ee;border-radius:12px;padding:6px;box-shadow:0 12px 30px -10px rgba(20,28,80,.35);min-width:220px}
+.rq-openmenu[hidden]{display:none}.rq-openmenu button{text-align:left;justify-content:space-between;display:flex}
+html.fh-dark .rq-openmenu{background:#171e46;border-color:#2a3260}
+.card.rq{cursor:pointer}.rq-no{white-space:nowrap}
 .rq-chips button{flex:0 0 auto;border:1px solid #dfe3ee;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;color:#46506e;cursor:pointer;white-space:nowrap}
 .rq-chips button b{background:#eef0f9;border-radius:999px;padding:1px 7px;margin-left:4px;font-size:11px;color:#1E2A6E}
 .rq-chips button.on{background:#1E2A6E;border-color:#1E2A6E;color:#fff}.rq-chips button.on b{background:rgba(255,255,255,.22);color:#fff}
@@ -3396,15 +3402,18 @@ async function renderRequests(){
   const handlers = new Map(); const cats = new Set();
   requests.forEach(r => { handlers.set(r.assigned_poc_id || 'none', r.poc ? (r.poc.full_name + (r.poc.employee_id ? ' (' + r.poc.employee_id + ')' : '')) : 'Unassigned'); if (r.category) cats.add(r.category); });
   const rqStore = (r) => !!r.store_pending && ['open', 'in_progress'].includes(r.status);   // v129: waiting for the store
-  const rqActive = (r) => ['open', 'in_progress'].includes(r.status);
-  const cnt = (st) => requests.filter(r => !st || (st === 'store' ? rqStore(r) : st === 'nostore' ? (rqActive(r) && !r.store_pending) : st === 'active' ? rqActive(r) : r.status === st)).length;
-  // v200: Open + In progress together, and the ones NOT waiting for the store
-  const chips = [['', 'All'], ['active', 'Open + In progress'], ['open', 'Open'], ['in_progress', 'In progress'], ['store', '⏸ Pending from Store'], ['nostore', 'Open — not from Store'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
+  // v202: "Open" has a small menu: all open · open + pending from store · open without pending from store
+  if (RQ.st === 'active' || RQ.st === 'nostore') RQ.st = 'open';
+  const cnt = (st) => requests.filter(r => !st || (st === 'store' ? rqStore(r) : st === 'open_store' ? (r.status === 'open' && !!r.store_pending) : st === 'open_nostore' ? (r.status === 'open' && !r.store_pending) : r.status === st)).length;
+  const openSub = { open: 'Open', open_store: 'Open · ⏸ from Store', open_nostore: 'Open · not from Store' };
+  const chips = [['', 'All'], ['open', 'Open'], ['in_progress', 'In progress'], ['store', '⏸ Pending from Store'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['cancelled', 'Cancelled']];
   const showHandler = state.profile.role !== 'rider';
   main.innerHTML = `
     <div class="rq-bar">
       <div class="rq-qrow"><input type="search" id="req-id" class="rq-idq" placeholder="Request ID, e.g. 428" inputmode="search" autocomplete="off" title="Finds only the request with this ID number (HEL-0428, 0428 or 428)" value="${escapeHtml(RQ.id || '')}"><input type="search" id="req-q" placeholder="Search name, Employee ID, item or text…" autocomplete="off" value="${escapeHtml(RQ.q)}"></div>
-      <div class="rq-chips" id="req-chips">${chips.map(([v, l]) => `<button type="button" data-st="${v}" class="${RQ.st === v ? 'on' : ''}">${l} <b>${cnt(v)}</b></button>`).join('')}</div>
+      <div class="rq-chips" id="req-chips">${chips.map(([v, l]) => v === 'open'
+        ? `<span class="rq-openwrap"><button type="button" data-st="${openSub[RQ.st] ? RQ.st : 'open'}" data-openmenu="1" class="${openSub[RQ.st] ? 'on' : ''}" title="Open requests — click to choose: all open, open + pending from store, or open without pending from store">${openSub[RQ.st] || 'Open'} <b>${cnt(openSub[RQ.st] ? RQ.st : 'open')}</b> ▾</button><span class="rq-openmenu" hidden>${Object.entries(openSub).map(([k, t]) => `<button type="button" data-st="${k}" data-sub="1" class="${RQ.st === k ? 'on' : ''}">${t === 'Open' ? 'All open' : t} <b>${cnt(k)}</b></button>`).join('')}</span></span>`
+        : `<button type="button" data-st="${v}" class="${RQ.st === v ? 'on' : ''}">${l} <b>${cnt(v)}</b></button>`).join('')}</div>
       <div class="rq-grid">
         <label>Item / category<select id="req-cat"><option value="">All items</option>${[...cats].sort().map(c => `<option ${RQ.c === c ? 'selected' : ''} value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select></label>
         ${showHandler ? `<label>Handler<select id="req-h"><option value="">All handlers</option>${[...handlers].sort((x, y) => x[1].localeCompare(y[1])).map(([k, n]) => `<option ${RQ.h === k ? 'selected' : ''} value="${escapeHtml(k)}">${escapeHtml(n)}</option>`).join('')}</select></label>` : ''}
@@ -3459,16 +3468,31 @@ async function renderRequests(){
       const d = c.dataset;
       const okId = !RQ.id || (idNum !== '' && d.no === idNum);
       const okQ = !RQ.q || d.txt.includes(RQ.q);   // v183: the main box is plain text search again; IDs have their own box
-      const ok = okId && okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : RQ.st === 'nostore' ? (d.store !== '1' && (d.st === 'open' || d.st === 'in_progress')) : RQ.st === 'active' ? (d.st === 'open' || d.st === 'in_progress') : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
+      const ok = okId && okQ && (!RQ.st || (RQ.st === 'store' ? d.store === '1' : RQ.st === 'open_store' ? (d.st === 'open' && d.store === '1') : RQ.st === 'open_nostore' ? (d.st === 'open' && d.store !== '1') : d.st === RQ.st)) && (!RQ.c || d.cat === RQ.c) && (!RQ.h || d.h === RQ.h) && (!RQ.from || d.day >= RQ.from) && (!RQ.to || d.day <= RQ.to);
       c.style.display = ok ? '' : 'none'; if (ok) n++;
     });
     document.getElementById('req-count').textContent = `Showing ${n} of ${reqCards.length} request${reqCards.length === 1 ? '' : 's'}`;
     document.getElementById('req-none').style.display = n ? 'none' : '';
-    main.querySelectorAll('#req-chips button').forEach(b => b.classList.toggle('on', b.dataset.st === RQ.st));
+    main.querySelectorAll('#req-chips button:not([data-openmenu])').forEach(b => b.classList.toggle('on', b.dataset.st === RQ.st));
+    const ob = main.querySelector('#req-chips [data-openmenu]');
+    if (ob) { const sub = openSub[RQ.st]; ob.classList.toggle('on', !!sub); ob.dataset.st = sub ? RQ.st : 'open'; ob.innerHTML = `${sub || 'Open'} <b>${cnt(sub ? RQ.st : 'open')}</b> ▾`; }
   };
   ['req-q', 'req-id'].forEach(i => document.getElementById(i).oninput = reqFilter);
   ['req-cat', 'req-h', 'req-from', 'req-to'].forEach(i => { const e = document.getElementById(i); if (e) e.onchange = reqFilter; });
-  main.querySelectorAll('#req-chips button').forEach(b => b.onclick = () => { RQ.st = b.dataset.st; reqFilter(); });
+  main.querySelectorAll('#req-chips button').forEach(b => b.onclick = (ev) => {
+    const menu = main.querySelector('#req-chips .rq-openmenu');
+    if (b.dataset.openmenu) { ev.stopPropagation(); if (menu) menu.hidden = !menu.hidden; if (!openSub[RQ.st]) { RQ.st = 'open'; reqFilter(); } return; }
+    if (menu) menu.hidden = true;
+    RQ.st = b.dataset.st; reqFilter();
+  });
+  document.addEventListener('click', (ev) => { const m = document.querySelector('#req-chips .rq-openmenu'); if (m && !m.hidden && !ev.target.closest('.rq-openwrap')) m.hidden = true; });
+  // v202: tap anywhere on a request card (not on a button, box or link) to open its details
+  const rlist = document.getElementById('req-list');
+  if (rlist) rlist.addEventListener('click', (ev) => {
+    if (ev.target.closest('button, a, input, select, textarea, label, form, .rq-more, [data-tick]')) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    const card = ev.target.closest('.card.rq'); const o = card && card.querySelector('[data-rq-open]'); if (o) o.click();
+  });
   document.getElementById('req-clear').onclick = () => { RQ.id = ''; document.getElementById('req-id').value = ''; RQ.q = ''; RQ.st = ''; RQ.c = ''; RQ.h = ''; RQ.from = ''; RQ.to = ''; document.getElementById('req-q').value = ''; document.getElementById('req-cat').value = ''; const h = document.getElementById('req-h'); if (h) h.value = ''; document.getElementById('req-from').value = ''; document.getElementById('req-to').value = ''; reqFilter(); };
   main.querySelectorAll('[data-rq-open]').forEach(b => b.onclick = () => {
     const card = b.closest('.rq'), more = card.querySelector('.rq-more'), open = more.hasAttribute('hidden');
@@ -5282,6 +5306,7 @@ async function renderSettings(){
       ['shortcuts','Keyboard Shortcuts', () => isSuperAdmin()],
       ['chatbot','Chatbot (quick questions & log)', () => isSuperAdmin()],
       ['health','Health, Backup & Privacy', () => isSuperAdmin()],
+      ['logs','🕘 Logs — all changes & errors', () => isSuperAdmin() || (typeof fhLogAny === 'function' && fhLogAny())],
     ]}
   ];
   const visibleGroups = groups
@@ -5341,6 +5366,7 @@ async function renderSettings(){
   else if (settingsTab === 'shortcuts') await renderShortcutsSettings(body);
   else if (settingsTab === 'chatbot') await renderChatbotSettings(body);
   else if (settingsTab === 'health') await renderHealthSettings(body);
+  else if (settingsTab === 'logs') { if (typeof fhLogsCentre === 'function') await fhLogsCentre(body); else body.innerHTML = '<p class="hint">Please upload logs.js.</p>'; }
   else if (settingsTab === 'posfaults') await renderPosFaultsSettings(body);
   else if (settingsTab === 'welcome') await renderWelcomeSettings(body);
   } finally { main.style.minHeight = ''; _restore(); setTimeout(_restore, 120); }
