@@ -356,7 +356,7 @@
       D.ins('region_close_log', { region_id: reg.id, action: 'reopened', effective_date: today() });
       return null;
     },
-    fh_set_bike_number: (a, c) => { const v = String(a.p_number || '').trim().toUpperCase(); D.upd('profiles', [c.me], { bike_number: v }); return v; },
+    fh_set_bike_number: (a, c) => { const m = String(a.p_number || '').trim().toUpperCase().match(/^([A-Z]{1,3})[\s-]*(\d{1,4})$/); if (!m) return err('Please type the bike number like ABC-1234 (1 to 3 letters, a dash, 1 to 4 digits).'); const v = m[1] + '-' + m[2]; D.upd('profiles', [c.me], { bike_number: v }); return v; },
     fr_set_bike_number: (a) => { const p = prof(a.p_user || a.p_profile); const v = String(a.p_number || '').trim().toUpperCase(); if (p) D.upd('profiles', [p], { bike_number: v || null }); return v; },
     fr_bike_list: () => T('profiles').filter((p) => p.role === 'rider' && p.status === 'active').map((p) => { const e = T('roster_entries').find((x) => x.rider_id === p.id && x.status !== 'removed'); const r = D.find('regions', e ? e.region_id : p.region_id); return { id: p.id, profile_id: p.id, full_name: p.full_name, employee_id: p.employee_id, bike_number: p.bike_number, region_id: r && r.id, region_name: r && r.name, region: r && r.name, phone: p.phone }; }),
     fr_pending_count: () => T('fr_people').filter((x) => x.status === 'pending').length,
@@ -533,8 +533,20 @@
         if ((a.p_person_ids || []).length > T('fr_claims').filter((cl) => cl.cycle_start === st && a.p_person_ids.includes(cl.person_id)).length) warns.push({ msg: 'Some people have nothing saved yet — Save their HOD deduction first (blank = 0)' });
         return { done: n, warnings: warns };
       },
-      fr_review_todo: (a, c) => { const prev = cStart(addD(cStart(pkToday()), -1));
-        return T('fr_claims').filter((cl) => cl.cycle_start >= prev && !cycRow(cl.cycle_start).hr_final && ((['submitted', 'approved'].includes(cl.status) && rights(c, cl.region_id, cl.group_id).approve) || (cl.status === 'sent_back' && cl.sent_back_by !== c.uid && rights(c, cl.region_id, cl.group_id).edit))).length; },
+      fr_review_todo_list: (a, c) => { const prev = cStart(addD(cStart(pkToday()), -1));
+        return T('fr_claims').filter((cl) => cl.cycle_start >= prev && !cycRow(cl.cycle_start).hr_final && ((['submitted', 'approved'].includes(cl.status) && rights(c, cl.region_id, cl.group_id).approve) || (cl.status === 'sent_back' && cl.sent_back_by && cl.sent_back_by !== c.uid && rights(c, cl.region_id, cl.group_id).edit)))
+          .map((cl) => { const x = frPerson(cl.person_id) || {}; return { cycle: cl.cycle_start, person_id: cl.person_id, name: x.full_name, employee_id: x.employee_id, region: nm('regions', cl.region_id), status: cl.status, comment: cl.back_comment, why: cl.status === 'sent_back' ? 'Sent back to you — fix and Approve again' : 'Approved by HOD — waiting for your final review' }; }); },
+      fr_review_todo: (a, c) => R.fr_review_todo_list(a, c).length,
+      fr_readings_bulk: (a, c) => { const t = { added: 0, filled: 0, replaced: 0, skipped: 0, warnings: [] };
+        (a.p_rows || []).forEach((r, i) => { const e = String(r.employee_id || '').trim().toLowerCase(), x = e && T('fr_people').find((p) => (p.employee_id || '').toLowerCase() === e && !['rejected', 'pending'].includes(p.status)), W = (m) => t.warnings.push({ row: i + 1, msg: m });
+          if (!x) return W((r.employee_id || 'no ID') + ': not on the fuel list'); const d = String(r.date || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > pkToday()) return W(x.full_name + ': date missing or in the future');
+          const o = String(r.opening ?? '').trim() === '' ? null : +r.opening, cl = String(r.closing ?? '').trim() === '' ? null : +r.closing; if (o == null && cl == null) return W(x.full_name + ' ' + d + ': no reading'); if (o != null && cl != null && cl < o) return W(x.full_name + ' ' + d + ': Closing is less than Opening');
+          const ex = T('fr_readings').find((y) => y.person_id === x.id && y.day === d);
+          if (!ex) { D.ins('fr_readings', { person_id: x.id, day: d, opening: o, closing: cl, status: 'ok', entered_by: c.uid }); t.added++; }
+          else if (ex.opening != null && ex.closing != null) { if (!a.p_overwrite) { t.skipped++; return; } D.upd('fr_readings', [ex], { opening: o ?? ex.opening, closing: cl ?? ex.closing }); t.replaced++; }
+          else { D.upd('fr_readings', [ex], { opening: ex.opening ?? o, closing: ex.closing ?? cl }); t.filled++; }
+          log(c, 'reading', 'added (Excel)', { person: x.full_name, day: d, opening: o, closing: cl }, a.p_reason); });
+        return t; },
       fr_missing_days: (a, c) => { const st = cStart(a.p_cycle), last = [cEnd(st), addD(pkToday(), -1)].sort()[0], out = [];
         T('fr_people').filter((x) => x.profile_id && !['pending', 'rejected'].includes(x.status) && (!a.p_person_ids || a.p_person_ids.includes(x.id)) && sees(c, x.region_id, x.group_id)).forEach((x) => {
           for (let d = st; d <= last; d = addD(d, 1)) { const r = T('fr_readings').find((y) => y.person_id === x.id && y.day === d); if (!r || r.opening == null || r.closing == null) out.push({ person_id: x.id, name: x.full_name, employee_id: x.employee_id, region: nm('regions', x.region_id), day: d, what: !r ? 'No reading' : r.opening == null ? 'No opening' : 'No closing' }); } });
@@ -559,7 +571,7 @@
         return { done: n, warnings: warns }; },
       fr_push_trends: (a, c) => { const st = cStart(a.p_cycle), cy = cycRow(st); if (cy.hr_final) return err('The Final Sheet for HR of this cycle is closed. Reopen it (with a reason) first.'); if (!(+a.p_price > 0)) return err('Please enter the fuel price (Rs per litre).');
         const old = T('fuel_records').filter((r) => r.fr_cycle === st); D.del('fuel_records', old); let n = 0;
-        T('fr_claims').filter((cl) => cl.cycle_start === st && cl.status === 'final').forEach((cl) => { const x = frPerson(cl.person_id), vt = D.find('fr_vehicle_types', x.vehicle_type_id) || {}, kpl = +vt.km_per_litre || 40, lit = Math.round(cl.final_km / kpl * 100) / 100, amt = Math.round(cl.final_km / kpl * a.p_price);
+        T('fr_claims').filter((cl) => cl.cycle_start === st && cl.status === 'final').forEach((cl) => { const x = frPerson(cl.person_id), vt = D.find('fr_vehicle_types', x.vehicle_type_id) || {}, kpl = +vt.km_per_litre || 40, lit = Math.round(cl.final_km / kpl * 100) / 100, amt = Math.round(cl.final_km * a.p_price);
           D.upd('fr_claims', [cl], { liters: lit, amount: amt }); const info = T('fr_person_info').find((i) => i.person_id === x.id) || {}, vis = T('fr_visits').find((v) => v.person_id === x.id && v.cycle_start === st);
           const city = info.city_label || nm('sub_regions', x.city_id) || nm('regions', cl.region_id);
           D.ins('fuel_records', { month: String(a.p_month).slice(0, 7) + '-01', employee_id: x.employee_id, rider_name: x.full_name, lead_name: info.hod_name || hodName(cl.region_id, cl.group_id), region_name: info.region_label || nm('regions', cl.region_id), city, location: city, category: nm('fr_groups', cl.group_id) || 'Uncategorised', approved_liters: lit, amount: amt, km: cl.final_km, visits: vis ? vis.visits : 0, fr_cycle: st }); n++; });
@@ -570,14 +582,141 @@
         else { if (a.p_on && T('fr_claims').some((cl) => cl.cycle_start === st && cl.status !== 'final') && !String(a.p_reason || '').trim()) return err('Some people are not final yet. Make them final, or write a reason to close the HR sheet anyway.');
           putCyc(st, a.p_on ? { hr_final: true, hr_final_at: now(), hr_final_by: c.uid, hr_version: (cy.hr_version || 0) + 1, locked: true } : { hr_final: false }); }
         log(c, 'cycle', a.p_what === 'lock' ? (a.p_on ? 'locked' : 'unlocked') : (a.p_on ? 'HR sheet final' : 'HR sheet reopened'), { cycle: st }, a.p_reason); return cycRow(st); },
-      fr_cleanup_test: (a, c) => { if (String(a.p_confirm || '').trim().toUpperCase() !== 'DELETE') return err('Type DELETE to confirm.'); const st = cStart(a.p_cycle), end = cEnd(st), w = a.p_what || {}, who = (pid) => !a.p_person_ids || a.p_person_ids.includes(pid); const out = { readings: 0, monthly: 0, reviews: 0, visits: 0, trends_rows: 0 };
-        const go = (t, f, k) => { const rows = T(t).filter(f); D.del(t, rows); out[k] = rows.length; };
-        if (w.readings) go('fr_readings', (r) => r.day >= st && r.day <= end && who(r.person_id), 'readings'); if (w.monthly) go('fr_monthly', (r) => r.cycle_start === st && who(r.person_id), 'monthly');
-        if (w.claims) go('fr_claims', (r) => r.cycle_start === st && who(r.person_id), 'reviews'); if (w.visits) go('fr_visits', (r) => r.cycle_start === st && who(r.person_id), 'visits');
-        if (w.trends) { const emps = a.p_person_ids ? a.p_person_ids.map((id) => (frPerson(id) || {}).employee_id).filter(Boolean) : null; go('fuel_records', (r) => r.fr_cycle === st && (!emps || emps.includes(r.employee_id)), 'trends_rows'); if (!a.p_person_ids) D.del('fr_cycles', T('fr_cycles').filter((x) => x.cycle_start === st)); }
-        log(c, 'cleanup', 'test data removed', Object.assign({ cycle: st }, out)); return out; },
       fr_set_region_hod: (a, c) => { const ex = T('fr_region_cfg').find((x) => x.region_id === a.p_region); if (ex) D.upd('fr_region_cfg', [ex], { hod_user: a.p_user || null }); else D.ins('fr_region_cfg', { region_id: a.p_region, reviewer: 'super_admin', hod_user: a.p_user || null }, { noStamp: true }); log(c, 'region_hod', 'changed', { hod_user: a.p_user }); return null; }
     });
+  })();
+  // ---------------- v200: Rider Queries (demo copy of migration_95)
+  (function () {
+    const QT = () => T('hq_queries'), MT = () => T('hq_messages');
+    const ref = (n) => 'Q-' + String(n).padStart(6, '0');
+    const handler = (c) => isSuper(c) || T('custom_permissions').some((x) => x.profile_id === c.uid && x.permission_key === 'queries_manage');
+    const sees = (c, q) => handler(c) || q.raised_by === c.uid || q.assigned_to === c.uid || MT().some((m) => m.query_id === q.id && m.author_id === c.uid);
+    const handlers = () => T('profiles').filter((p) => p.role === 'super_admin' && p.status !== 'disabled').map((p) => p.id);
+    const note = (c, u, title, body) => { if (!u || u === c.uid) return; D.ins('expiry_notices', { user_id: u, kind: 'query', title, body: body || '', read_at: null }); };
+    const msg = (c, q, kind, body) => D.ins('hq_messages', { query_id: q.id, author_id: c.uid, kind, body, created_at: now() });
+    const waitAdd = (q) => (q.status === 'waiting_rider' && q.wait_started_at ? Math.round((Date.now() - new Date(q.wait_started_at)) / 1000) : 0);
+    const getQ = (c, id) => { const q = QT().find((x) => x.id === id); return q && sees(c, q) ? q : null; };
+    const T_ = (s) => String(s || '').trim();
+    const U = (q, p) => D.upd('hq_queries', [q], Object.assign({ updated_at: now() }, p));
+    Object.assign(R, {
+      hq_todo: (a, c) => { const m = QT().filter((q) => q.raised_by === c.uid && (q.status === 'waiting_rider' || (q.last_by === 'staff' && q.status !== 'resolved' && (!q.rider_seen_at || q.updated_at > q.rider_seen_at)))).length;
+        const as = QT().filter((q) => q.assigned_to === c.uid && q.status === 'assigned').length;
+        const hh = handler(c) ? QT().filter((q) => ['new', 'team_done'].includes(q.status) || (q.status === 'open' && q.last_by === 'rider')).length : 0;
+        return { mine: m, assigned: as, handle: hh, total: m + as + hh }; },
+      hq_list: (a, c) => { if (a.p_scope === 'all' && !handler(c)) return err('Only the query handlers can see all queries.'); const since = Date.now() - (a.p_days || 120) * 864e5;
+        return QT().filter((q) => (q.status !== 'resolved' || new Date(q.resolved_at) > since) && (a.p_scope === 'mine' ? q.raised_by === c.uid : a.p_scope === 'assigned' ? q.assigned_to === c.uid : true)).map((q) => {
+          const p = prof(q.raised_by) || {}, cat = D.find('hq_categories', q.category_id) || {}, w = (q.wait_secs || 0) + waitAdd(q);
+          return Object.assign({}, q, { ref: ref(q.ref_no), raised_name: p.full_name, raised_emp: p.employee_id, raised_role: p.role, region: (D.find('regions', q.region_id) || {}).name || null, category: cat.name, first_reply_hours: cat.first_reply_hours, tat_hours: cat.tat_hours,
+            assigned_name: (prof(q.assigned_to) || {}).full_name || null, assigned_by_name: (prof(q.assigned_by) || {}).full_name || null, resolved_by_name: (prof(q.resolved_by) || {}).full_name || null,
+            due_at: new Date(new Date(q.created_at).getTime() + (cat.tat_hours || 72) * 36e5 + w * 1000).toISOString(), msgs: MT().filter((m) => m.query_id === q.id && m.kind === 'msg').length,
+            unread: q.raised_by === c.uid ? (q.last_by === 'staff' && (!q.rider_seen_at || q.updated_at > q.rider_seen_at)) : (q.last_by === 'rider' && (!q.staff_seen_at || q.updated_at > q.staff_seen_at)) });
+        }).sort((x, y) => (x.updated_at < y.updated_at ? 1 : -1)); },
+      hq_get: (a, c) => { const q = getQ(c, a.p_id); if (!q) return err('Query not found.'); const st = handler(c) || q.assigned_to === c.uid;
+        return { staff: st, handler: handler(c), messages: MT().filter((m) => m.query_id === q.id && (m.kind !== 'internal' || st)).sort((x, y) => (x.created_at < y.created_at ? -1 : 1)).map((m) => { const p = prof(m.author_id) || {}; return Object.assign({}, m, { author: p.full_name, author_role: p.role, mine: m.author_id === c.uid }); }) }; },
+      hq_seen: (a, c) => { const q = getQ(c, a.p_id); if (!q) return null; D.upd('hq_queries', [q], q.raised_by === c.uid ? { rider_seen_at: now() } : { staff_seen_at: now() }, { noStamp: true }); return null; },
+      hq_create: (a, c) => { const cat = D.find('hq_categories', a.p_category); if (!cat || !cat.active) return err('Please choose a category.'); if (!T_(a.p_subject)) return err('Please write a short subject.'); if (T_(a.p_body).length < 10) return err('Please explain your query (at least a full sentence).');
+        const no = QT().reduce((m, q) => Math.max(m, q.ref_no || 0), 0) + 1;
+        const q = D.ins('hq_queries', [{ ref_no: no, raised_by: c.uid, region_id: c.me.region_id, category_id: cat.id, subject: T_(a.p_subject).slice(0, 150), priority: a.p_priority === 'urgent' ? 'urgent' : 'normal', status: 'new', last_by: 'rider', wait_secs: 0, reopen_count: 0, rider_seen_at: now(), created_at: now(), updated_at: now() }])[0];
+        msg(c, q, 'msg', T_(a.p_body)); handlers().forEach((u) => note(c, u, 'New query ' + ref(no) + ' — ' + cat.name, c.me.full_name + ': ' + q.subject)); return { id: q.id, ref: ref(no) }; },
+      hq_reply: (a, c) => { const q = getQ(c, a.p_id); if (!q) return err('Query not found.'); if (!T_(a.p_body)) return err('Please write something.'); if (q.status === 'resolved') return err('This query is resolved. Use "Not solved" to reopen it.');
+        if (q.raised_by === c.uid) { msg(c, q, 'msg', T_(a.p_body)); const back = q.status === 'waiting_rider'; U(q, { last_by: 'rider', rider_seen_at: now(), status: back ? (q.assigned_to ? 'assigned' : 'open') : q.status, wait_secs: (q.wait_secs || 0) + waitAdd(q), wait_started_at: back ? null : q.wait_started_at });
+          (q.assigned_by ? [q.assigned_by] : handlers()).forEach((u) => note(c, u, ref(q.ref_no) + ': ' + c.me.full_name + ' replied', T_(a.p_body))); return null; }
+        if (!(handler(c) || q.assigned_to === c.uid)) return err('You cannot reply to this query.');
+        msg(c, q, a.p_mode === 'internal' ? 'internal' : 'msg', T_(a.p_body));
+        if (a.p_mode === 'internal') { U(q, { staff_seen_at: now() }); return null; }
+        U(q, { last_by: 'staff', staff_seen_at: now(), first_reply_at: q.first_reply_at || now(), status: a.p_mode === 'ask' ? 'waiting_rider' : q.status === 'new' ? 'open' : q.status, wait_started_at: a.p_mode === 'ask' && q.status !== 'waiting_rider' ? now() : q.wait_started_at });
+        note(c, q.raised_by, ref(q.ref_no) + (a.p_mode === 'ask' ? ': more details needed' : ': reply to your query'), T_(a.p_body)); return null; },
+      hq_assign: (a, c) => { if (!handler(c)) return err('Only the query handlers can assign.'); const q = getQ(c, a.p_id), u = prof(a.p_user); if (!q || !u) return err('Choose an active team member.');
+        U(q, { assigned_to: u.id, assigned_by: c.uid, assigned_at: now(), status: q.status === 'waiting_rider' ? q.status : 'assigned' }); msg(c, q, 'event', 'Assigned to ' + u.full_name); if (T_(a.p_note)) msg(c, q, 'internal', T_(a.p_note));
+        note(c, u.id, ref(q.ref_no) + ' assigned to you', q.subject); return null; },
+      hq_team_done: (a, c) => { const q = getQ(c, a.p_id); if (!q || q.assigned_to !== c.uid) return err('This query is not assigned to you.'); if (!T_(a.p_note)) return err('Please write what was done.');
+        msg(c, q, 'internal', T_(a.p_note)); U(q, { status: 'team_done', wait_secs: (q.wait_secs || 0) + waitAdd(q), wait_started_at: null }); msg(c, q, 'event', c.me.full_name + ' marked it resolved and sent it back for checking'); note(c, q.assigned_by, ref(q.ref_no) + ': resolved by ' + c.me.full_name + ' — please check', T_(a.p_note)); return null; },
+      hq_team_back: (a, c) => { if (!handler(c)) return err('Only the query handlers can do this.'); const q = getQ(c, a.p_id); if (!q || q.status !== 'team_done') return err('Nothing to send back.'); msg(c, q, 'internal', T_(a.p_note)); U(q, { status: 'assigned' }); msg(c, q, 'event', 'Sent back to the team member'); note(c, q.assigned_to, ref(q.ref_no) + ': sent back to you', T_(a.p_note)); return null; },
+      hq_resolve: (a, c) => { if (!handler(c)) return err('Only the query handlers can resolve.'); const q = getQ(c, a.p_id); if (!q) return err('Query not found.'); if (q.status === 'resolved') return err('Already resolved.'); if (!T_(a.p_answer)) return err('Please write the final answer for the rider.');
+        msg(c, q, 'msg', T_(a.p_answer)); U(q, { status: 'resolved', resolved_at: now(), resolved_by: c.uid, resolution: T_(a.p_answer), first_reply_at: q.first_reply_at || now(), last_by: 'staff', staff_seen_at: now(), wait_secs: (q.wait_secs || 0) + waitAdd(q), wait_started_at: null });
+        msg(c, q, 'event', 'Resolved — query closed'); note(c, q.raised_by, ref(q.ref_no) + ' resolved', T_(a.p_answer)); return null; },
+      hq_reopen: (a, c) => { const q = getQ(c, a.p_id); if (!q || q.status !== 'resolved') return err('It is not resolved.'); if (!T_(a.p_reason)) return err('Please write why it is not solved.');
+        if (!handler(c) && (q.raised_by !== c.uid || Date.now() - new Date(q.resolved_at) > 3 * 864e5)) return err('It was resolved more than 3 days ago. Please raise a new query.');
+        msg(c, q, 'msg', T_(a.p_reason)); U(q, { status: q.assigned_to ? 'assigned' : 'open', reopen_count: (q.reopen_count || 0) + 1, resolved_at: null, resolved_by: null, rating: null, rating_note: null, last_by: q.raised_by === c.uid ? 'rider' : 'staff' }); msg(c, q, 'event', 'Reopened (not solved)');
+        handlers().forEach((u) => note(c, u, ref(q.ref_no) + ' reopened', T_(a.p_reason))); return null; },
+      hq_rate: (a, c) => { const q = QT().find((x) => x.id === a.p_id && x.raised_by === c.uid && x.status === 'resolved'); if (!q) return err('You can rate only your own resolved query.'); U(q, { rating: a.p_rating, rating_note: a.p_note || null }); return null; },
+      hq_staff: (a, c) => (handler(c) ? T('profiles').filter((p) => p.role !== 'rider' && p.status !== 'disabled').map((p) => ({ id: p.id, name: p.full_name, role: p.role, employee_id: p.employee_id, regions: T('profile_regions').filter((r) => r.profile_id === p.id).map((r) => r.region_id).concat(p.region_id ? [p.region_id] : []) })) : []),
+      hq_cat_save: (a, c) => { if (!isSuper(c)) return err('You cannot change query categories.'); const p = a.p || {}; if (!T_(p.name)) return err('Please write the category name.');
+        const v = { name: T_(p.name), first_reply_hours: +p.first_reply_hours || 24, tat_hours: +p.tat_hours || 72, hint: T_(p.hint) || null, active: p.active !== false, sort: +p.sort || 100, updated_at: now() };
+        const ex = p.id && D.find('hq_categories', p.id); if (ex) { D.upd('hq_categories', [ex], v); return ex.id; } return D.ins('hq_categories', Object.assign({ created_at: now() }, v))[0].id; }
+    });
+  })();
+  // ---------------- v200 round 2 (demo copy of migration_96)
+  (function () {
+    const todayD = () => new Date().toLocaleDateString('sv-SE');
+    const dd = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
+    const addM = (iso, m) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
+    const canExit = (c) => isSuper(c) || ['admin', 'inventory_coordinator'].includes(c.me.role);
+    const canDue = (c) => isSuper(c) || c.me.role === 'inventory_coordinator';
+    const activeRoster = (rid) => T('roster_entries').find((e) => e.rider_id === rid && e.status !== 'removed');
+    const nm = (t, id) => (D.find(t, id) || {}).name || null;
+    const RX = { uniform: /(uniform|shirt)/, helmet: /helmet/, large_bag: /large\s*bag/, small_bag: /small\s*bag/, thermopore: /therm/, barcode: /(barcode|printer)/, pos: /(^|[^a-z])pos([^a-z]|$)/, bike: /bike/ };
+    const hqH = (c) => isSuper(c) || T('custom_permissions').some((x) => x.profile_id === c.uid && x.permission_key === 'queries_manage');
+    const overdue = (q) => { const cat = D.find('hq_categories', q.category_id) || {}; return q.status !== 'resolved' && !q.wait_started_at && new Date(q.created_at).getTime() + (cat.tat_hours || 72) * 36e5 + (q.wait_secs || 0) * 1000 < Date.now(); };
+    const prevCreate = R.hq_create, prevResolve = R.hq_resolve, prevCat = R.hq_cat_save;
+    Object.assign(R, {
+      hq_create: (a, c) => {
+        const out = prevCreate(a, c); if (!out || out.error || !out.id) return out;
+        const cat = D.find('hq_categories', a.p_category) || {}; let to = null;
+        if (cat.route === 'region_lead') { const reg = (activeRoster(c.uid) || {}).region_id || c.me.region_id; to = T('profiles').find((p) => p.role === 'team_lead' && p.status !== 'disabled' && (T('profile_regions').some((r) => r.profile_id === p.id && r.region_id === reg) || p.region_id === reg)); }
+        else if (cat.route === 'person') to = prof(cat.route_user);
+        if (to && to.id !== c.uid) { const q = D.find('hq_queries', out.id); D.upd('hq_queries', [q], { assigned_to: to.id, assigned_at: now(), status: 'assigned' }); D.ins('hq_messages', { query_id: q.id, author_id: null, kind: 'event', body: 'Assigned automatically to ' + to.full_name + ' (category rule)', created_at: now() }); out.assigned_to = to.full_name; }
+        return out; },
+      hq_resolve: (a, c) => { const q = D.find('hq_queries', a.p_id); if (q && q.assigned_to === c.uid && !hqH(c)) { const me = c.me; c.me = Object.assign({}, me, { role: 'super_admin' }); const r = prevResolve(a, c); c.me = me; return r; } return prevResolve(a, c); },
+      hq_cat_save: (a, c) => { const id = prevCat(a, c); if (id && !id.error) { const cat = D.find('hq_categories', id); if (cat) D.upd('hq_categories', [cat], { route: (a.p || {}).route || 'me', route_user: (a.p || {}).route === 'person' ? (a.p || {}).route_user || null : null }); } return id; },
+      hq_dash: (a, c) => { const Q = T('hq_queries'), H = hqH(c);
+        const out = { handler: H, mine_reply: Q.filter((q) => q.raised_by === c.uid && (q.status === 'waiting_rider' || (q.last_by === 'staff' && q.status !== 'resolved' && (!q.rider_seen_at || q.updated_at > q.rider_seen_at)))).length,
+          mine_open: Q.filter((q) => q.raised_by === c.uid && q.status !== 'resolved').length, assigned_open: Q.filter((q) => q.assigned_to === c.uid && !['resolved', 'team_done'].includes(q.status)).length };
+        if (H) { const wk = Date.now() - 7 * 864e5; const by = {}; Q.filter((q) => q.assigned_to && ['assigned', 'team_done', 'open', 'waiting_rider'].includes(q.status)).forEach((q) => { const b = by[q.assigned_to] = by[q.assigned_to] || { name: (prof(q.assigned_to) || {}).full_name, n: 0, late: 0 }; b.n++; if (overdue(q)) b.late++; });
+          Object.assign(out, { todo: Q.filter((q) => ['new', 'team_done'].includes(q.status) || (q.status === 'open' && q.last_by === 'rider')).length, open: Q.filter((q) => q.status !== 'resolved').length, waiting: Q.filter((q) => q.status === 'waiting_rider').length,
+            with_team: Q.filter((q) => ['assigned', 'team_done'].includes(q.status)).length, overdue: Q.filter(overdue).length, resolved_7: Q.filter((q) => q.status === 'resolved' && new Date(q.resolved_at) > wk).length,
+            by_team_7: Q.filter((q) => q.status === 'resolved' && new Date(q.resolved_at) > wk && q.assigned_to && q.resolved_by === q.assigned_to).length, people: Object.values(by).sort((x, y) => y.n - x.n).slice(0, 6) }); }
+        return out; },
+      fh_reissue_due: (a, c) => { if (!canDue(c)) return []; const lim = addDaysIso(todayD(), a.p_days == null ? 7 : a.p_days), last = new Map();
+        T('tool_issuances').forEach((i) => { const k = i.rider_id + '|' + i.tool_type_id, o = last.get(k); if (!o || i.issued_date > o.issued_date) last.set(k, i); });
+        const out = [];
+        last.forEach((i) => { const t = D.find('tool_types', i.tool_type_id); if (!t || !['months', 'years'].includes(t.reissue_basis) || !(t.interval_months > 0) || i.recovered_on) return;
+          const p = prof(i.rider_id), ro = activeRoster(i.rider_id); if (!p || p.status === 'disabled' || !ro) return;
+          const due = i.next_due_date || addM(i.issued_date, t.reissue_basis === 'years' ? 12 * t.interval_months : t.interval_months); if (due > lim) return;
+          const links = T('request_category_tools').filter((k) => k.tool_type_id === t.id).map((k) => k.category_id);
+          const rq = T('requests').filter((r) => r.rider_id === i.rider_id && links.includes(r.category_id) && !r.deleted_at && ['open', 'in_progress'].includes(r.status)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1))[0];
+          out.push({ rider_id: i.rider_id, rider_name: p.full_name, employee_id: p.employee_id, region: nm('regions', ro.region_id), sub_region: nm('sub_regions', ro.sub_region_id), tool_type_id: t.id, tool_name: t.name, issued_date: i.issued_date, due_date: due, days_left: dd(due, todayD()),
+            open_request: rq ? { id: rq.id, status: rq.status, store: !!rq.store_pending, at: rq.created_at } : null, has_category: links.length > 0 }); });
+        return out.sort((x, y) => (x.due_date < y.due_date ? -1 : x.due_date > y.due_date ? 1 : String(x.rider_name).localeCompare(y.rider_name))); },
+      fh_reissue_request: (a, c) => { if (!canDue(c)) return err('Not allowed.'); const t = D.find('tool_types', a.p_tool_type) || {};
+        const link = T('request_category_tools').find((k) => k.tool_type_id === a.p_tool_type), cat = link && D.find('categories', link.category_id);
+        if (!cat) return err('Link "' + (t.name || 'this tool') + '" to a request category first (Settings → Request Categories → Linked tools).');
+        const ex = T('requests').find((r) => r.rider_id === a.p_rider && r.category_id === cat.id && !r.deleted_at && ['open', 'in_progress'].includes(r.status));
+        if (ex) { D.upd('requests', [ex], { store_pending: true, store_pending_at: now(), store_pending_by: c.uid, store_note: a.p_note || 'Re-issue due — asked from the store' }); return { request_id: ex.id, existing: true }; }
+        const rider = prof(a.p_rider) || {};
+        const r = D.ins('requests', [{ rider_id: a.p_rider, region_id: ((activeRoster(a.p_rider) || {}).region_id) || rider.region_id, category: cat.name, category_id: cat.id, assigned_poc_id: a.p_handler || null, status: 'open', description: a.p_note || (t.name + ' re-issue is due. Raised by ' + c.me.full_name + ' from "Tools due for re-issue".'),
+          store_pending: true, store_pending_at: now(), store_pending_by: c.uid, store_note: 'Re-issue due — asked from the store', created_at: now(), updated_at: now() }])[0];
+        return { request_id: r.id, existing: false }; },
+      fh_exit_data: (a, c) => { if (!canExit(c)) return err('Not allowed.'); const out = {};
+        (a.p_riders || []).forEach((rid) => { const chk = {}; T('fh_exit_checklist').filter((x) => x.rider_id === rid).forEach((x) => { chk[x.item] = { status: x.status, note: x.note, at: x.done_at, by: (prof(x.done_by) || {}).full_name }; });
+          out[rid] = { pos: T('pos_machines').filter((m) => m.rider_id === rid && ['issued', 'in_repair'].includes(m.status)).map((m) => ({ id: m.id, sn: m.sn, charger: m.charger_given, status: m.status })),
+            printers: T('prn_printers').filter((p) => p.rider_id === rid && p.status === 'issued').map((p) => ({ id: p.id, sn: p.sn, charger: p.charger_given })),
+            bikes: T('ebike_issues').filter((i) => !i.returned_date && (i.holder1_id === rid || i.holder2_id === rid)).map((i) => ({ id: i.id, bike_id: i.bike_id, reg_no: (D.find('ebikes', i.bike_id) || {}).reg_no, since: i.issued_date })), check: chk }; });
+        return out; },
+      fh_exit_set: (a, c) => { if (!canExit(c)) return err('Only the Super Admin, Admin or Inventory Coordinator can update the exit checklist.'); let done = '';
+        const ex = T('fh_exit_checklist').find((x) => x.rider_id === a.p_rider && x.item === a.p_item);
+        if (a.p_status === 'clear') { if (ex) D.del('fh_exit_checklist', [ex]); return { ok: true }; }
+        if (a.p_status === 'received') {
+          if (a.p_item === 'pos') T('pos_machines').filter((m) => m.rider_id === a.p_rider && m.status === 'issued').forEach((m) => { R.fh_pos_take_back_v2({ p_machine: m.id, p_reason: 'Rider resigned / left', p_remark: a.p_note || 'Exit checklist', p_charger: a.p_charger !== false }, c); done += 'POS ' + m.sn + ' back in stock. '; });
+          if (a.p_item === 'barcode') T('prn_printers').filter((p) => p.rider_id === a.p_rider && p.status === 'issued').forEach((p) => { D.upd('prn_printers', [p], { status: 'in_stock', rider_id: null, rider_name: null, employee_id: null, city: null, issued_date: null, charger_given: false, remark: 'Rider resigned / left' }); done += 'Barcode printer back in stock. '; });
+          if (a.p_item === 'bike') T('ebike_issues').filter((i) => !i.returned_date && (i.holder1_id === a.p_rider || i.holder2_id === a.p_rider)).forEach((i) => { D.upd('ebike_issues', [i], { returned_date: todayD(), return_note: 'Rider resigned / left', returned_by: c.uid }); const b = D.find('ebikes', i.bike_id); if (b) D.upd('ebikes', [b], { status: 'in_stock' }); done += 'E-bike back in stock. '; });
+          const rx = RX[a.p_item]; if (rx) { const ids = T('tool_issuances').filter((i) => i.rider_id === a.p_rider && !i.recovered_on && rx.test(String((D.find('tool_types', i.tool_type_id) || {}).name || '').toLowerCase())).map((i) => i.id);
+            if (ids.length) { R.fh_tool_mark_recovered({ p_ids: ids, p_date: todayD(), p_note: a.p_note || 'Exit checklist', p_undo: false }, c); done += ids.length + ' tool record(s) marked recovered. '; } } }
+        const v = { status: a.p_status, note: a.p_note || null, done_by: c.uid, done_at: now() };
+        if (ex) D.upd('fh_exit_checklist', [ex], v); else D.ins('fh_exit_checklist', Object.assign({ rider_id: a.p_rider, item: a.p_item }, v));
+        return { ok: true, done: done.trim() || null }; }
+    });
+    function addDaysIso(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   })();
   D.rpc = R;
 
