@@ -23,7 +23,10 @@
   const h = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s));
   const css = `
   /* ---- 1. grid of request cards ---- */
-  body #main-content #req-list{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:stretch}
+  body #main-content #req-list{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}
+  body #main-content #req-list>.card.rq .rq-top{flex-wrap:wrap;row-gap:4px}
+  body #main-content #req-list>.card.rq .rq-title{white-space:nowrap;flex:1 0 auto!important}
+  body #main-content #req-list>.card.rq .rq-top>span{margin-left:auto}
   body #main-content #req-list>.card.rq{margin:0!important;display:flex;flex-direction:column;min-width:0}
   body #main-content #req-list>.card.rq .rq-btns{margin-top:auto;padding-top:10px}
   body #main-content #req-list>.card.rq .rq-desc{flex:0 0 auto}
@@ -89,7 +92,7 @@
   .rq-bar.rqp.stuck .rq-grid label{font-size:0!important;gap:0!important}
   .rq-bar.rqp.stuck .rq-grid label>*{font-size:13px}
   .rqp-r2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .rqp-r2 .rq-chips{flex:1 1 520px;padding:0!important;min-width:0}
+  .rqp-r2 .rq-chips{flex:1 1 520px;padding:0!important;min-width:0;flex-wrap:wrap!important;overflow:visible!important}
   .rqp-r2 .rq-count{margin:0!important;font-size:12px;white-space:nowrap}
   .rqp-r2 .btn.small{height:32px;padding:0 12px!important;white-space:nowrap}
   .rq-bar.rqp .rq-bulk{position:static!important;margin:0!important;padding:6px 10px!important;box-shadow:none!important;border-radius:11px;background:rgba(30,42,110,.04)!important;border:1px dashed rgba(30,42,110,.16)!important;-webkit-backdrop-filter:none;backdrop-filter:none}
