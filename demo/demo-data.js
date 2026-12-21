@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 9;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 11;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -393,6 +393,18 @@ window.FHDEMO_SEED = function (todayIso) {
   add('fh_ack_settings', { id: 1, force_enabled: true, min_hours: 48, auto_enabled: false, auto_hours: 72, remind_enabled: true, remind_hours: 6, rider_prompt: true });
 
   // ---------- notifications for the demo logins
+  // ---------- v200: Rider Queries samples
+  { const cats = [['Salary / payment', 24, 72, 'Salary, deductions, allowances'], ['Fuel reimbursement', 24, 72, 'Fuel claim, readings, approved KM'], ['Tools / uniform', 24, 72, 'Helmet, bags, uniform, POS'], ['Roster / day off / shift', 12, 48, 'Day off, shift timing'], ['Leave', 12, 48, 'Leave request or balance'], ['Bike / E-bike', 12, 48, 'Bike problem, charging'], ['App / login problem', 8, 24, 'Cannot sign in, app not working'], ['Other', 24, 72, 'Anything else']]
+      .map(([n, f, t, hh], i) => add('hq_categories', { id: uid(), name: n, first_reply_hours: f, tat_hours: t, hint: hh, active: true, sort: (i + 1) * 10, route: i === 3 || i === 4 ? 'region_lead' : 'me', route_user: null, created_at: ts(60), updated_at: ts(60) }));
+    let no = 0; const hrsAgo = (x) => new Date(T0 - x * 36e5).toISOString();
+    const qq = (rider, cat, subject, body, ageH, extra, msgs) => { no++; const q = add('hq_queries', Object.assign({ id: uid(), ref_no: no, raised_by: rider.id, region_id: rider.region_id, category_id: cat.id, subject, priority: 'normal', status: 'new', last_by: 'rider', assigned_to: null, assigned_by: null, assigned_at: null, first_reply_at: null, wait_started_at: null, wait_secs: 0, resolved_at: null, resolved_by: null, resolution: null, reopen_count: 0, rating: null, rating_note: null, rider_seen_at: hrsAgo(ageH), staff_seen_at: null, created_at: hrsAgo(ageH), updated_at: hrsAgo(ageH) }, extra));
+      add('hq_messages', { id: uid(), query_id: q.id, author_id: rider.id, kind: 'msg', body, created_at: hrsAgo(ageH) }); (msgs || []).forEach(([a, k, b, hA]) => add('hq_messages', { id: uid(), query_id: q.id, author_id: a ? a.id : null, kind: k, body: b, created_at: hrsAgo(hA) })); return q; };
+    const r2 = riders[3] || me, r3 = riders[7] || me, r4 = riders[12] || me;
+    qq(me, cats[1], 'November fuel amount not received', 'My fuel claim for 16 Oct – 15 Nov is not in my account yet. Please check.', 30, { status: 'waiting_rider', last_by: 'staff', first_reply_at: hrsAgo(26), wait_started_at: hrsAgo(26), updated_at: hrsAgo(26) }, [[P.super, 'msg', 'Please share your bank account last 4 digits so accounts can check.', 26]]);
+    qq(r2, cats[2], 'Helmet strap broken', 'The strap of my helmet broke today. I need a new one.', 5);
+    qq(r3, cats[3], 'Day off change for Friday', 'I need Friday off this week instead of Sunday for a family event.', 52, { status: 'assigned', last_by: 'staff', first_reply_at: hrsAgo(48), assigned_to: P.ai.id, assigned_by: P.super.id, assigned_at: hrsAgo(48), updated_at: hrsAgo(48) }, [[P.super, 'event', 'Assigned to ' + P.ai.full_name, 48], [P.super, 'internal', 'Please check the roster and reply.', 48]]);
+    qq(r4, cats[6], 'Cannot sign in on new phone', 'I changed my phone and the app says invalid password.', 80, { status: 'resolved', last_by: 'staff', first_reply_at: hrsAgo(78), resolved_at: hrsAgo(70), resolved_by: P.super.id, resolution: 'Password reset done — please sign in with the new password sent by SMS.', rating: 5, updated_at: hrsAgo(70) }, [[P.super, 'msg', 'Password reset done — please sign in with the new password sent by SMS.', 70], [P.super, 'event', 'Resolved — query closed', 70]]);
+  }
   const notice = (u, kind, title, body, age) => add('expiry_notices', { id: uid(), user_id: u.id, kind, title, body, created_at: ts(age), read_at: null });
   notice(me, 'expiry', 'Driving Licence expires soon', 'Your Driving Licence expires in 12 days. Please renew it and share a copy with your Area Incharge.', 1);
   notice(me, 'pos_issued', 'POS machine issued', 'A POS machine was issued to you. Please keep it charged.', 6);
