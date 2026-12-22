@@ -960,9 +960,74 @@
   // ---------------------------------------------------------------- BILLING
   function pageBills() {
     const main = document.getElementById('main-content');
-    main.innerHTML = `<div class="eb-tabs">${[['entry', 'Monthly bills'], ['report', 'Billing report'], ['exp', 'Other expenses']].map(([k, t]) => `<button type="button" data-t="${k}" class="${E.btab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="eb-bb"></div>`;
+    main.innerHTML = `<div class="eb-tabs">${[['entry', 'Monthly bills'], ['report', 'Billing report'], ['exp', 'Other expenses'], ['sched', 'Charges schedule']].map(([k, t]) => `<button type="button" data-t="${k}" class="${E.btab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="eb-bb"></div>`;
     main.querySelectorAll('.eb-tabs button').forEach((x) => { x.onclick = () => { E.btab = x.dataset.t; pageBills(); }; });
-    if (E.btab === 'report') billReport(); else if (E.btab === 'exp') expenses(); else billEntry();
+    if (E.btab === 'report') billReport(); else if (E.btab === 'exp') expenses(); else if (E.btab === 'sched') chargesPage(); else billEntry();
+  }
+
+  // ---------------------------------------------------------------- v206: company charges schedule (ebike_settings key 'charges')
+  //   { companyId: [ { from: 'YYYY-MM', rent, free_km, bands: [ { from: 3001, to: 4000 | null, rate } ] } ] }
+  //   The version whose "from" month is the latest one up to the bill's month is used.
+  const charges = () => (E.d && E.d.set && E.d.set.charges) || {};
+  function schedFor(coId, ym) {
+    const v = (charges()[coId] || []).filter((x) => x && x.from && x.from <= ym).sort((a, b) => a.from.localeCompare(b.from));
+    return v[v.length - 1] || null;
+  }
+  // KM over the free limit and its charge, band by band
+  function overCalc(sc, km) {
+    km = +km || 0; if (!sc) return { over: 0, cost: 0 };
+    const free = sc.free_km == null || sc.free_km === '' ? 3000 : +sc.free_km, over = Math.max(0, km - free);
+    let cost = 0;
+    const bands = (sc.bands || []).filter((b) => b && b.rate !== '' && b.rate != null).map((b) => ({ from: +b.from || free + 1, to: b.to === '' || b.to == null ? Infinity : +b.to, rate: +b.rate || 0 })).sort((a, b) => a.from - b.from);
+    if (!bands.length) return { over, cost: 0 };
+    bands.forEach((b) => { const lo = Math.max(b.from - 1, free), hi = Math.min(b.to, km); if (hi > lo) cost += (hi - lo) * b.rate; });
+    return { over, cost: Math.round(cost) };
+  }
+  const schedText = (sc) => !sc ? 'No schedule' : `Rent Rs ${n0(sc.rent)} · first ${n0(sc.free_km == null || sc.free_km === '' ? 3000 : sc.free_km)} KM included${(sc.bands || []).length ? ' · then ' + sc.bands.map((b) => `${n0(b.from)}–${b.to === '' || b.to == null ? 'up' : n0(b.to)} KM: Rs ${n2(b.rate)}/KM`).join(', ') : ''}`;
+  function chargesPage() {
+    const d = E.d; const box = document.getElementById('eb-bb'); const top = document.getElementById('topbar-actions'); top.innerHTML = '';
+    const can = full(), C = charges();
+    box.innerHTML = `<div class="eb-note">The <b>schedule of charges</b> of each company: the monthly rent of one bike, how many KM a month are included, and the Rs per KM above that (in bands, if the rate changes). Monthly bills use it to work out the <b>over-mileage charge</b> automatically. When a company changes its rates, add a new version from that month — older bills keep the old rates.${can ? '' : ' Only the Super Admin or the Inventory Coordinator can change it.'}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px">${d.companies.map((c) => { const vs = (C[c.id] || []).slice().sort((a, b) => b.from.localeCompare(a.from)), cur = schedFor(c.id, thisYm());
+        return `<div class="eb-card"><h3 style="display:flex;align-items:center;gap:8px">${logo(c, 24)} ${esc(c.name)}${can ? `<span style="flex:1"></span><button class="btn small" type="button" data-sc="${c.id}">+ New rates</button>` : ''}</h3>
+          ${cur ? `<p style="margin:4px 0 8px"><b>Now:</b> ${esc(schedText(cur))}</p>` : '<p class="hint">No schedule yet — over-mileage is not worked out for this company.</p>'}
+          ${vs.length ? `<table class="eb-t"><thead><tr><th>From</th><th class="n">Rent</th><th class="n">Free KM</th><th>Above that</th>${can ? '<th></th>' : ''}</tr></thead><tbody>${vs.map((v, i) => `<tr><td>${ymLabel(v.from)}</td><td class="n">${n0(v.rent)}</td><td class="n">${n0(v.free_km == null || v.free_km === '' ? 3000 : v.free_km)}</td><td class="w">${(v.bands || []).map((b) => `${n0(b.from)}–${b.to === '' || b.to == null ? 'up' : n0(b.to)}: Rs ${n2(b.rate)}`).join('<br>') || '—'}</td>${can ? `<td style="white-space:nowrap"><button class="btn small outline" type="button" data-se="${c.id}|${v.from}" title="Change this version">✎</button> <button class="btn small outline" type="button" data-sd="${c.id}|${v.from}" title="Delete this version">✕</button></td>` : ''}</tr>`).join('')}</tbody></table>` : ''}
+          <p class="hint" style="margin:8px 0 0">Example with these rates: 3,500 KM → over-mileage ${cur ? 'Rs ' + n0(overCalc(cur, 3500).cost) : '—'} · 4,500 KM → ${cur ? 'Rs ' + n0(overCalc(cur, 4500).cost) : '—'}</p></div>`; }).join('') || '<p class="hint">No companies.</p>'}</div>`;
+    const save = async (next) => { const { error } = await sb.from('ebike_settings').upsert({ key: 'charges', value: next, updated_at: new Date().toISOString() }); if (error) { toast(err(error)); return false; } await load(true); toast('Schedule saved'); return true; };
+    box.querySelectorAll('[data-sc]').forEach((x) => { x.onclick = () => schedForm(x.dataset.sc, null, save); });
+    box.querySelectorAll('[data-se]').forEach((x) => { x.onclick = () => { const [co, f] = x.dataset.se.split('|'); schedForm(co, (charges()[co] || []).find((v) => v.from === f), save); }; });
+    box.querySelectorAll('[data-sd]').forEach((x) => { x.onclick = async () => { const [co, f] = x.dataset.sd.split('|'); if (!confirm(`Delete the rates from ${ymLabel(f)}? Bills already saved keep their amounts.`)) return; const next = JSON.parse(JSON.stringify(charges())); next[co] = (next[co] || []).filter((v) => v.from !== f); if (await save(next)) chargesPage(); }; });
+  }
+  function schedForm(coId, v, save) {
+    const c = E.d.coById.get(coId) || {}; const prev = schedFor(coId, thisYm());
+    const base = v || { from: thisYm(), rent: prev ? prev.rent : '', free_km: prev ? prev.free_km : 3000, bands: prev ? JSON.parse(JSON.stringify(prev.bands || [])) : [{ from: 3001, to: '', rate: '' }] };
+    openModal(`<h2 style="margin-top:0">${esc(c.name || 'Company')} — ${v ? 'change rates' : 'new rates'}</h2><form id="eb-scf">
+      <div class="two-col"><div class="form-row"><label>Rates apply from (month)</label><input type="month" id="sc-from" required value="${esc(base.from)}" ${v ? 'disabled' : ''}></div>
+        <div class="form-row"><label>Monthly rent of one bike (Rs)</label><input type="number" min="0" step="any" id="sc-rent" required value="${esc(base.rent ?? '')}"></div></div>
+      <div class="form-row"><label>KM included each month (no extra charge up to this)</label><input type="number" min="0" step="1" id="sc-free" required value="${esc(base.free_km ?? 3000)}"></div>
+      <label style="font-weight:600;font-size:13px">Rs per KM above that (add a band when the rate changes with distance; leave "to" empty for "and above")</label>
+      <table class="eb-t" style="margin-top:6px"><thead><tr><th>From KM</th><th>To KM</th><th>Rs per KM</th><th></th></tr></thead><tbody id="sc-b"></tbody></table>
+      <button class="btn small outline" type="button" id="sc-add" style="margin-top:6px">+ Add band</button>
+      <div class="eb-box" id="sc-prev" style="margin-top:10px;font-size:13px"></div>
+      <button class="btn-primary" type="submit" style="margin-top:12px">Save rates</button></form>`);
+    const $ = (id) => document.getElementById(id);
+    let bands = (base.bands || []).map((b) => ({ ...b }));
+    const read = () => { bands = [...$('sc-b').querySelectorAll('tr')].map((tr) => ({ from: tr.querySelector('[data-f]').value, to: tr.querySelector('[data-t]').value, rate: tr.querySelector('[data-r]').value })); };
+    const prevw = () => { read(); const sc = { rent: +$('sc-rent').value || 0, free_km: $('sc-free').value === '' ? 3000 : +$('sc-free').value, bands: bands.filter((b) => b.rate !== '') };
+      $('sc-prev').innerHTML = [2500, 3500, 4500, 6000].map((k) => { const o = overCalc(sc, k); return `${n0(k)} KM → rent ${n0(sc.rent)} + over-mileage ${n0(o.cost)} = <b>Rs ${n0(sc.rent + o.cost)}</b>`; }).join('<br>'); };
+    const draw = () => { $('sc-b').innerHTML = bands.map((b, i) => `<tr><td><input type="number" min="0" step="1" data-f value="${esc(b.from ?? '')}" style="width:110px"></td><td><input type="number" min="0" step="1" data-t value="${esc(b.to ?? '')}" placeholder="and above" style="width:110px"></td><td><input type="number" min="0" step="any" data-r value="${esc(b.rate ?? '')}" style="width:110px"></td><td><button class="btn small outline" type="button" data-x="${i}" title="Remove this band">✕</button></td></tr>`).join('');
+      $('sc-b').querySelectorAll('[data-x]').forEach((x) => { x.onclick = () => { read(); bands.splice(+x.dataset.x, 1); draw(); }; });
+      $('sc-b').querySelectorAll('input').forEach((x) => { x.oninput = prevw; }); prevw(); };
+    $('sc-add').onclick = () => { read(); const last = bands[bands.length - 1]; bands.push({ from: last && last.to ? +last.to + 1 : (+$('sc-free').value || 3000) + 1, to: '', rate: '' }); draw(); };
+    $('sc-rent').oninput = prevw; $('sc-free').oninput = prevw; draw();
+    $('eb-scf').onsubmit = async (e) => {
+      e.preventDefault(); read();
+      const from = v ? v.from : $('sc-from').value; if (!from) return;
+      const nv = { from, rent: +$('sc-rent').value || 0, free_km: $('sc-free').value === '' ? 3000 : +$('sc-free').value, bands: bands.filter((b) => b.rate !== '').map((b) => ({ from: +b.from || 0, to: b.to === '' ? null : +b.to, rate: +b.rate || 0 })) };
+      const next = JSON.parse(JSON.stringify(charges())); next[coId] = (next[coId] || []).filter((x) => x.from !== from).concat([nv]);
+      if (!v && (charges()[coId] || []).some((x) => x.from === from) && !confirm(`There are already rates from ${ymLabel(from)}. Replace them?`)) return;
+      if (await save(next)) { closeModal(); chargesPage(); }
+    };
   }
   function billEntry() {
     const d = E.d; const box = document.getElementById('eb-bb');
@@ -970,50 +1035,82 @@
     const ym = E.bym; const md = ym + '-01';
     const byBike = new Map(d.bills.filter((b) => String(b.month).slice(0, 7) === ym).map((b) => [b.bike_id, b]));
     const list = d.bikes.filter((b) => bikeMatch(b, { ...E.f, st: '' }) && (b.status !== 'retired' || byBike.has(b.id))).sort((a, b) => String(a.reg_no || '~').localeCompare(String(b.reg_no || '~')));
-    const tot = list.reduce((a, b) => { const x = byBike.get(b.id); return x ? { amt: a.amt + (+x.amount || 0), km: a.km + (+x.km || 0), n: a.n + 1, paid: a.paid + (x.paid ? +x.amount || 0 : 0) } : a; }, { amt: 0, km: 0, n: 0, paid: 0 });
+    // v206: a bill = monthly rent + over-mileage (KM above the free limit × the company's rates) + repair; "amount" = the total
+    const parts = (x) => { const has = x.rent != null || x.over_km_cost != null || x.repair_cost != null; return { rent: has ? +x.rent || 0 : +x.amount || 0, over: +x.over_km_cost || 0, rep: +x.repair_cost || 0 }; };
+    const tot = list.reduce((a, b) => { const x = byBike.get(b.id); if (!x) return a; const p = parts(x); return { amt: a.amt + (+x.amount || 0), km: a.km + (+x.km || 0), n: a.n + 1, paid: a.paid + (x.paid ? +x.amount || 0 : 0), rent: a.rent + p.rent, over: a.over + p.over, rep: a.rep + p.rep }; }, { amt: 0, km: 0, n: 0, paid: 0, rent: 0, over: 0, rep: 0 });
     const ww = list.some(canWrite);
+    const noSched = d.companies.filter((c) => list.some((b) => b.company_id === c.id) && !schedFor(c.id, ym));
     box.innerHTML = `
       ${filterBar(d, { search: true, extra: `<input type="month" id="eb-bm" value="${ym}" max="${thisYm()}">` })}
       <div class="eb-kpis"><div class="eb-k hero"><small>${ymLabel(ym)} — total bill</small><b>${rs(tot.amt)}</b><em>${tot.n} of ${list.length} bikes billed</em></div>
         <div class="eb-k"><small>KM used</small><b>${n0(tot.km)}</b><em>Rs ${n2(tot.km ? tot.amt / tot.km : 0)} per km</em></div>
+        <div class="eb-k"><small>Rent · over-mileage · repair</small><b style="font-size:15px">${n0(tot.rent)} · ${n0(tot.over)} · ${n0(tot.rep)}</b></div>
         <div class="eb-k good"><small>Paid</small><b>${rs(tot.paid)}</b></div><div class="eb-k ${tot.amt - tot.paid > 0 ? 'warn' : ''}"><small>Unpaid</small><b>${rs(tot.amt - tot.paid)}</b></div></div>
       <div class="eb-acts">${ww ? '<button class="btn" type="button" id="eb-bsave">💾 Save changes</button><button class="btn outline small" type="button" id="eb-bup">⬆ Upload bills (Excel)</button>' : ''}<button class="btn outline small" type="button" id="eb-bdl">⬇ Download Excel</button>
-        <span class="eb-sub" style="align-self:center">One bill per bike per month: amount and KM used.</span></div>
-      <div class="eb-tw"><table class="eb-t"><thead><tr><th>Company</th><th>Reg no</th><th>With</th><th>Used for</th><th>Bill no</th><th class="n">Amount (Rs)</th><th class="n">KM used</th><th class="n">Rs / km</th><th>Paid</th><th>Note</th></tr></thead>
-      <tbody>${list.map((b) => { const x = byBike.get(b.id) || {}; const w = canWrite(b); const i = d.openIssue.get(b.id);
-        const inp = (k, v, cls, type) => (w ? `<input data-b="${b.id}" data-k="${k}" class="${cls || ''}" ${type ? `type="${type}" min="0" step="any"` : ''} value="${esc(v ?? '')}">` : esc(v ?? '—'));
-        return `<tr><td>${logo(coOf(b), 20)}</td><td><b>${esc(b.reg_no || b.chassis_no || '—')}</b></td><td class="w">${esc(holders(i) || '—')}</td><td>${chip(USE, b.use_for)}</td><td>${inp('bill_no', x.bill_no, 'w')}</td><td class="n">${inp('amount', x.amount, '', 'number')}</td><td class="n">${inp('km', x.km, '', 'number')}</td>
-          <td class="n">${x.km ? n2((+x.amount || 0) / x.km) : '—'}</td><td>${w ? `<input type="checkbox" data-b="${b.id}" data-k="paid" ${x.paid ? 'checked' : ''} style="width:auto;height:auto">` : x.paid ? '✓' : '—'}</td><td>${inp('note', x.note, 'w')}</td></tr>`; }).join('') || '<tr><td colspan="10" class="hint" style="padding:18px">No bikes.</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="5">Total ${ymLabel(ym)}</td><td class="n">${n0(tot.amt)}</td><td class="n">${n0(tot.km)}</td><td class="n">${n2(tot.km ? tot.amt / tot.km : 0)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+        <span class="eb-sub" style="align-self:center">Type the <b>KM used</b> (and repair cost, if any). Rent and the over-mileage charge are filled from the company's <a href="#" id="eb-tosched">charges schedule</a> — you can change them.</span></div>
+      ${noSched.length ? `<div class="eb-note" style="border-color:#e0a02a">No charges schedule for ${noSched.map((c) => esc(c.name)).join(', ')} in ${ymLabel(ym)}, so rent and over-mileage are not filled automatically for these bikes. Add one in <b>Charges schedule</b>.</div>` : ''}
+      <div class="eb-tw"><table class="eb-t"><thead><tr><th>Company</th><th>Reg no</th><th>With</th><th>Used for</th><th>Bill no</th><th class="n">KM used</th><th class="n">Rent (Rs)</th><th class="n" title="KM above the free limit of the company's schedule">Over KM</th><th class="n" title="Worked out from the company's schedule; type a number to change it">Over-mileage (Rs)</th><th class="n">Repair (Rs)</th><th class="n">Total bill</th><th class="n">Rs / km</th><th>Paid</th><th>Note</th></tr></thead>
+      <tbody>${list.map((b) => { const x = byBike.get(b.id) || {}; const w = canWrite(b); const i = d.openIssue.get(b.id); const sc = schedFor(b.company_id, ym); const p = byBike.has(b.id) ? parts(x) : { rent: null, over: null, rep: null };
+        const hasP = x.rent != null || x.over_km_cost != null || x.repair_cost != null;
+        const inp = (k, v, cls, type, ph) => (w ? `<input data-b="${b.id}" data-k="${k}" class="${cls || ''}" ${type ? `type="${type}" min="0" step="any"` : ''} value="${esc(v ?? '')}" ${ph != null ? `placeholder="${esc(ph)}"` : ''}>` : esc(v ?? '—'));
+        const oc = overCalc(sc, x.km);
+        return `<tr data-row="${b.id}"><td>${logo(coOf(b), 20)}</td><td><b>${esc(b.reg_no || b.chassis_no || '—')}</b></td><td class="w">${esc(holders(i) || '—')}</td><td>${chip(USE, b.use_for)}</td><td>${inp('bill_no', x.bill_no, 'w')}</td>
+          <td class="n">${inp('km', x.km, '', 'number')}</td><td class="n">${inp('rent', byBike.has(b.id) ? p.rent : '', '', 'number', sc ? n0(sc.rent) : '')}</td>
+          <td class="n" data-ok="${b.id}">${x.km ? n0(x.over_km != null ? x.over_km : oc.over) : '—'}</td>
+          <td class="n">${inp('over_km_cost', hasP && x.over_km_cost != null && Math.round(+x.over_km_cost) !== oc.cost ? x.over_km_cost : '', '', 'number', x.km ? n0(oc.cost) : (sc ? 'auto' : ''))}</td>
+          <td class="n">${inp('repair_cost', x.repair_cost ? x.repair_cost : '', '', 'number', '0')}</td>
+          <td class="n"><b data-tot="${b.id}">${byBike.has(b.id) ? n0(x.amount) : '—'}</b></td>
+          <td class="n" data-rk="${b.id}">${x.km ? n2((+x.amount || 0) / x.km) : '—'}</td><td>${w ? `<input type="checkbox" data-b="${b.id}" data-k="paid" ${x.paid ? 'checked' : ''} style="width:auto;height:auto">` : x.paid ? '✓' : '—'}</td><td>${inp('note', x.note, 'w')}</td></tr>`; }).join('') || '<tr><td colspan="14" class="hint" style="padding:18px">No bikes.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="5">Total ${ymLabel(ym)}</td><td class="n">${n0(tot.km)}</td><td class="n">${n0(tot.rent)}</td><td></td><td class="n">${n0(tot.over)}</td><td class="n">${n0(tot.rep)}</td><td class="n">${n0(tot.amt)}</td><td class="n">${n2(tot.km ? tot.amt / tot.km : 0)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
     wireBar(() => billEntry());
     document.getElementById('eb-bm').onchange = (e) => { if (e.target.value) { E.bym = e.target.value; billEntry(); } };
+    const ts = document.getElementById('eb-tosched'); if (ts) ts.onclick = (e) => { e.preventDefault(); E.btab = 'sched'; pageBills(); };
+    // one row's numbers from its inputs (empty rent / over-mileage = from the schedule)
+    const calcRow = (id) => {
+      const g = (k) => box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); const b = d.bikeById.get(id); const sc = schedFor(b && b.company_id, ym);
+      const km = +g('km').value || 0, oc = overCalc(sc, km);
+      const rent = g('rent').value !== '' ? +g('rent').value || 0 : (sc ? +sc.rent || 0 : 0);
+      const over = g('over_km_cost').value !== '' ? +g('over_km_cost').value || 0 : oc.cost;
+      const rep = +g('repair_cost').value || 0;
+      return { km, rent, over, overKm: oc.over, rep, total: rent + over + rep, sc };
+    };
     const changed = new Set();
-    box.querySelectorAll('input[data-b]').forEach((x) => { x.addEventListener('input', () => { changed.add(x.dataset.b); x.classList.add('chg'); }); x.addEventListener('change', () => { changed.add(x.dataset.b); x.classList.add('chg'); }); });
+    const onEdit = (x) => {
+      const id = x.dataset.b; changed.add(id); x.classList.add('chg');
+      if (x.dataset.k === 'paid' || x.dataset.k === 'note' || x.dataset.k === 'bill_no') return;
+      const r = calcRow(id);
+      const ok = box.querySelector(`[data-ok="${id}"]`); if (ok) ok.textContent = r.km ? n0(r.overKm) : '—';
+      const oi = box.querySelector(`input[data-b="${id}"][data-k="over_km_cost"]`); if (oi) oi.placeholder = r.km ? n0(overCalc(r.sc, r.km).cost) : '';
+      const t = box.querySelector(`[data-tot="${id}"]`); if (t) t.textContent = (r.km || r.rent || r.rep) ? n0(r.total) : '—';
+      const rk = box.querySelector(`[data-rk="${id}"]`); if (rk) rk.textContent = r.km ? n2(r.total / r.km) : '—';
+    };
+    box.querySelectorAll('input[data-b]').forEach((x) => { x.addEventListener('input', () => onEdit(x)); x.addEventListener('change', () => onEdit(x)); });
     const sv = document.getElementById('eb-bsave');
     if (sv) sv.onclick = async () => {
       if (!changed.size) { toast('Nothing changed'); return; }
       const rows = [...changed].map((id) => {
-        const g = (k) => box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); const old = byBike.get(id) || {};
-        return { bike_id: id, month: md, bill_no: (g('bill_no').value || '').trim() || null, amount: +g('amount').value || 0, km: +g('km').value || 0, paid: g('paid').checked, paid_date: g('paid').checked ? (old.paid_date || today()) : null, note: (g('note').value || '').trim() || null, updated_at: new Date().toISOString() };
-      }).filter((r) => r.amount || r.km || r.bill_no || byBike.has(r.bike_id));
+        const g = (k) => box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); const old = byBike.get(id) || {}; const r = calcRow(id);
+        return { bike_id: id, month: md, bill_no: (g('bill_no').value || '').trim() || null, km: r.km, rent: r.rent, over_km: r.overKm, over_km_cost: r.over, repair_cost: r.rep, amount: r.total, paid: g('paid').checked, paid_date: g('paid').checked ? (old.paid_date || today()) : null, note: (g('note').value || '').trim() || null, updated_at: new Date().toISOString() };
+      }).filter((r) => r.km || r.repair_cost || r.bill_no || byBike.has(r.bike_id) || (r.rent && box.querySelector(`input[data-b="${r.bike_id}"][data-k="rent"]`).value !== ''));
+      if (!rows.length) { toast('Type the KM used first'); return; }
       sv.disabled = true;
       const { error } = await sb.from('ebike_bills').upsert(rows, { onConflict: 'bike_id,month' });
       sv.disabled = false;
-      if (error) { toast(err(error)); return; }
+      if (error) { toast(/rent|over_km|repair_cost|column/i.test(error.message || '') ? 'Please run migration_99.sql in Supabase first (new bill columns).' : err(error)); return; }
       toast(`${rows.length} bills saved for ${ymLabel(ym)}`); await load(true); billEntry();
     };
     document.getElementById('eb-bdl').onclick = async () => {
-      try { await ensureXLSX(); const rows = list.map((b) => { const x = byBike.get(b.id) || {}; return { Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', With: holders(d.openIssue.get(b.id)), 'Used for': USE[b.use_for][0], Region: placeName(b), City: b.city || '', 'Bill no': x.bill_no || '', Amount: +x.amount || 0, KM: +x.km || 0, 'Rs per km': x.km ? Math.round((x.amount / x.km) * 100) / 100 : '', Paid: x.paid ? 'Yes' : 'No', Note: x.note || '' }; });
-        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Bills ' + ym); XLSX.writeFile(wb, 'e-bike-bills-' + ym + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
+      try { await ensureXLSX(); const rows = list.map((b) => { const x = byBike.get(b.id) || {}; const p = byBike.has(b.id) ? parts(x) : { rent: '', over: '', rep: '' }; return { Month: ymLabel(ym), Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Chassis no': b.chassis_no || '', With: holders(d.openIssue.get(b.id)), 'Used for': USE[b.use_for][0], Region: placeName(b), City: b.city || '', 'Bill no': x.bill_no || '', KM: +x.km || 0, Rent: p.rent, 'Over KM': x.over_km != null ? +x.over_km : '', 'Over-mileage': p.over, Repair: p.rep, 'Total bill': +x.amount || 0, 'Rs per km': x.km ? Math.round((x.amount / x.km) * 100) / 100 : '', Paid: x.paid ? 'Yes' : 'No', Note: x.note || '' }; });
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Bills ' + ym); await fhSaveXlsx(wb, 'e-bike-bills-' + ym + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
     const bu = document.getElementById('eb-bup'); if (bu) bu.onclick = () => uploadBills(ym, list);
   }
   function uploadBills(ym, list) {
     openModal(`<h2 style="margin-top:0">Upload bills for ${ymLabel(ym)}</h2>
-      <p class="hint" style="margin-top:0">Columns: <b>Reg no</b> (or Chassis no), <b>Amount</b>, <b>KM</b>, Bill no, Paid (Yes/No), Note. Existing bills of this month for the same bikes are replaced. The file is not saved.</p>
+      <p class="hint" style="margin-top:0">Columns: <b>Reg no</b> (or Chassis no), <b>KM</b>, Rent, Repair, Over-mileage, Bill no, Paid (Yes/No), Note. Empty <b>Rent</b> or <b>Over-mileage</b> = from the company's charges schedule. (An old-style file with only <b>Amount</b> still works: Amount is then the whole bill.) Existing bills of this month for the same bikes are replaced. The file is not saved.</p>
       <div class="eb-acts"><button class="btn outline small" type="button" id="eb-btpl">⬇ Template with your bikes</button></div><input type="file" id="eb-bf2" accept=".xlsx,.xls,.csv"><div id="eb-bp" style="margin-top:10px"></div>`);
     const $ = (x) => document.getElementById(x);
-    $('eb-btpl').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Reg no', 'Chassis no', 'Amount', 'KM', 'Bill no', 'Paid', 'Note'], ...list.filter(canWrite).map((b) => [b.reg_no || '', b.chassis_no || '', '', '', '', 'No', ''])]), 'Bills'); XLSX.writeFile(wb, 'e-bike-bills-template-' + ym + '.xlsx'); } catch (e) { toast(String(e.message || e)); } };
+    $('eb-btpl').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Reg no', 'Chassis no', 'KM', 'Rent', 'Repair', 'Over-mileage', 'Bill no', 'Paid', 'Note'], ...list.filter(canWrite).map((b) => { const sc = schedFor(b.company_id, ym); return [b.reg_no || '', b.chassis_no || '', '', sc ? sc.rent : '', '', '', '', 'No', '']; })]), 'Bills'); XLSX.writeFile(wb, 'e-bike-bills-template-' + ym + '.xlsx'); } catch (e) { toast(String(e.message || e)); } };
     $('eb-bf2').onchange = async () => {
       const f = $('eb-bf2').files[0]; if (!f) return; let raw;
       try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); } catch (_e) { toast('Could not read the file'); return; }
@@ -1026,7 +1123,12 @@
         if (!canWrite(b)) { bad.push(`Row ${ix + 2}: no permission for ${reg || chs}`); return; }
         if (seen.has(b.id)) { bad.push(`Row ${ix + 2}: ${reg || chs} is twice in the file`); return; } seen.add(b.id);
         const num = (v) => +String(v || '0').replace(/[, ]/g, '') || 0;
-        ok.push({ bike_id: b.id, month: ym + '-01', amount: num(g(r, 'amount', 'bill', 'billamount')), km: num(g(r, 'km', 'kmused', 'kms')), bill_no: g(r, 'billno', 'invoiceno') || null, paid: /^y|paid|true|1/i.test(g(r, 'paid')), note: g(r, 'note', 'remark') || null, updated_at: new Date().toISOString() });
+        const km = num(g(r, 'km', 'kmused', 'kms')), sc = schedFor(b.company_id, ym), oc = overCalc(sc, km);
+        const rentS = g(r, 'rent', 'monthlyrent'), repS = g(r, 'repair', 'repaircost', 'repairs'), ovS = g(r, 'overmileage', 'overmileagecost', 'overkmcost', 'extrakm'), amtS = g(r, 'amount', 'bill', 'billamount');
+        const row = { bike_id: b.id, month: ym + '-01', km, bill_no: g(r, 'billno', 'invoiceno') || null, paid: /^y|paid|true|1/i.test(g(r, 'paid')), note: g(r, 'note', 'remark') || null, updated_at: new Date().toISOString() };
+        if (!rentS && !repS && !ovS && amtS && !sc) Object.assign(row, { amount: num(amtS) });   // old-style file: Amount = whole bill
+        else { const rent = rentS ? num(rentS) : (sc ? +sc.rent || 0 : num(amtS)), over = ovS ? num(ovS) : oc.cost, repc = num(repS); Object.assign(row, { rent, over_km: oc.over, over_km_cost: over, repair_cost: repc, amount: rent + over + repc }); }
+        ok.push(row);
       });
       ok.forEach((x) => { if (x.paid) x.paid_date = today(); });
       $('eb-bp').innerHTML = `<p><span class="eb-good">${ok.length} bills ready</span>${bad.length ? ` · <span class="eb-bad">${bad.length} problems</span>` : ''}</p>${bad.length ? `<div class="eb-box" style="max-height:150px;overflow:auto;font-size:12.5px">${bad.map(esc).join('<br>')}</div>` : ''}${ok.length ? `<button class="btn-primary" type="button" id="eb-bpgo">Save ${ok.length} bills for ${ymLabel(ym)}</button>` : ''}`;
@@ -1137,7 +1239,7 @@
     const save = T.fuel - T.bill;
     const maxV = Math.max(1, ...rows.map((x) => Math.max(x.fuel, x.bill)));
     main.innerHTML = `
-      <div class="eb-note">For each monthly bill: <b>fuel cost</b> = KM used × fuel Rs per km. ${cfg.mode === 'manual' ? 'Using the <b>typed rates per month</b> from E-Bike Access & Settings (see “Fuel rates used”).' : 'Rs per km comes from <b>Fuel Trends</b> for the same month (Home Sampling bikes use the Home Sampling category, courier bikes the Courier category; if that month is not uploaded yet, the latest earlier month is used).'} ${full() ? 'You can switch to a typed rate in E-Bike Access & Settings.' : ''}</div>
+      <div class="eb-note">For each monthly bill: <b>e-bike cost</b> = the total bill (rent + over-mileage + repair). <b>Fuel cost</b> = all KM used (including the KM above the free limit) × fuel Rs per km — no maintenance is added, because the fuel Rs per km already covers it. ${cfg.mode === 'manual' ? 'Using the <b>typed rates per month</b> from E-Bike Access & Settings (see “Fuel rates used”).' : 'Rs per km comes from <b>Fuel Trends</b> for the same month (Home Sampling bikes use the Home Sampling category, courier bikes the Courier category; if that month is not uploaded yet, the latest earlier month is used).'} ${full() ? 'You can switch to a typed rate in E-Bike Access & Settings.' : ''}</div>
       ${filterBar(d)}${rangeBar(o, 'eb-s')}
       <div class="eb-kpis"><div class="eb-k hero"><small>Saving ${ymLabel(o.from)} – ${ymLabel(o.to)}</small><b>${rs(save)}</b><em>${pct(save, T.fuel)}% less than fuel</em></div>
         <div class="eb-k"><small>KM on e-bikes</small><b>${n0(T.km)}</b></div><div class="eb-k"><small>E-bike bills</small><b>${rs(T.bill)}</b><em>Rs ${n2(T.km ? T.bill / T.km : 0)} per km</em></div>
@@ -1475,7 +1577,7 @@
       const ch = (list, cur, at) => list.map(([k, l]) => `<button type="button" class="btn small ${cur === k ? '' : 'outline'}" data-${at}="${k}">${esc(l)}</button>`).join(' ');
       const cfg = d.set.fuel_rate || {};
       b.innerHTML = `<h2 style="margin-top:0">🔋 E-bike savings <span class="eb-sub" style="font-weight:400;font-size:13px">· ${ymLabel(yms[0])} – ${ymLabel(last)}</span></h2>
-        <div class="eb-note">Same numbers as <b>E-Bike → Savings</b>: for each monthly bill, <b>fuel cost</b> = KM × fuel Rs per KM (${cfg.mode === 'manual' ? 'typed rates from E-Bike Access & Settings' : 'from Fuel Trends of the same month — Home Sampling bikes use Home Sampling, courier bikes the Courier categories'}). <b>Saving</b> = fuel cost − e-bike bill.</div>
+        <div class="eb-note">Same numbers as <b>E-Bike → Savings</b>: for each monthly bill, <b>e-bike cost</b> = the total bill (rent + over-mileage + repair) and <b>fuel cost</b> = all KM used × fuel Rs per KM, no maintenance added (${cfg.mode === 'manual' ? 'typed rates from E-Bike Access & Settings' : 'from Fuel Trends of the same month — Home Sampling bikes use Home Sampling, courier bikes the Courier categories'}). <b>Saving</b> = fuel cost − e-bike bill.</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0">${ch([['', 'Overall']].concat(uses.map((u) => [u, USE[u][0]])), P.use, 'spu')}<span style="width:14px"></span>${ch([['6', 'Last 6 months'], ['y', 'This year'], ['all', 'All months']], P.per, 'spp')}</div>
         <div class="eb-kpis"><div class="eb-k hero"><small>Saving</small><b>${rs(save)}</b><em>${pct(save, T.fuel)}% less than fuel bikes</em></div>
           <div class="eb-k"><small>KM on e-bikes</small><b>${n0(T.km)}</b><em>${(per.get(last) || { bikes: new Set() }).bikes.size} bikes billed in ${ymLabel(last)}</em></div>
