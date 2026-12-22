@@ -11198,7 +11198,7 @@ async function ftRenderCharts(host, specs) {
   await ftEnsurePlotly();
   specs.forEach((x) => { if (x && !x.__pol) { x.traces = ftPolish(x.traces); x.__pol = 1; } });
   if (window.Plotly) host.querySelectorAll('.ft-plot').forEach(d => { try { Plotly.purge(d); } catch (e) {} });
-  host.innerHTML = specs.map((s, i) => `<div class="ft-card ${s.wide ? 'wide' : ''}" style="--acc:${s.accent || '#1E2A6E'}"><div class="ft-ch"><button type="button" class="ft-hb" data-hide="${i}" title="Hide / show this graph">▾</button><h4 title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</h4><small>${escapeHtml(s.sub || '')}</small>${s.toggle ? `<button type="button" class="ft-tg ${s.toggle.on ? 'on' : ''}" data-tg="${i}" title="${escapeHtml(s.toggle.title || '')}">${escapeHtml(s.toggle.label)}</button>` : ''}${s.toggle2 ? `<button type="button" class="ft-tg ${s.toggle2.on ? 'on' : ''}" data-tg2="${i}" title="${escapeHtml(s.toggle2.title || '')}">${escapeHtml(s.toggle2.label)}</button>` : ''}<button type="button" data-png="${i}" title="Download as image">PNG</button><button type="button" data-csv="${i}" title="Download the numbers">CSV</button></div>${s.note ? `<div class="ft-cn" style="color:${s.noteColor || '#6b7390'}">${s.note}</div>` : ''}<div class="ft-plot" style="height:${s.h || 260}px"></div></div>`).join('') || '<div class="fv-note">No data for these filters.</div>';
+  host.innerHTML = specs.map((s, i) => `<div class="ft-card ${s.wide ? 'wide' : ''}" style="--acc:${s.accent || '#1E2A6E'}"><div class="ft-ch"><button type="button" class="ft-hb" data-hide="${i}" title="Hide / show this graph">▾</button><h4 title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</h4><small>${escapeHtml(s.sub || '')}</small>${s.toggle ? `<button type="button" class="ft-tg ${s.toggle.on ? 'on' : ''}" data-tg="${i}" title="${escapeHtml(s.toggle.title || '')}">${escapeHtml(s.toggle.label)}</button>` : ''}${s.toggle2 ? `<button type="button" class="ft-tg ${s.toggle2.on ? 'on' : ''}" data-tg2="${i}" title="${escapeHtml(s.toggle2.title || '')}">${escapeHtml(s.toggle2.label)}</button>` : ''}${s.toggle3 ? `<button type="button" class="ft-tg ${s.toggle3.on ? 'on' : ''}" data-tg3="${i}" title="${escapeHtml(s.toggle3.title || '')}">${escapeHtml(s.toggle3.label)}</button>` : ''}<button type="button" data-png="${i}" title="Download as image">PNG</button><button type="button" data-csv="${i}" title="Download the numbers">CSV</button></div>${s.note ? `<div class="ft-cn" style="color:${s.noteColor || '#6b7390'}">${s.note}</div>` : ''}<div class="ft-plot" style="height:${s.h || 260}px"></div></div>`).join('') || '<div class="fv-note">No data for these filters.</div>';
   host.classList.add('ft-charts');
   const plots = host.querySelectorAll('.ft-plot'), anim0 = !ftReduced();
   specs.forEach((s, i) => {
@@ -11225,6 +11225,7 @@ async function ftRenderCharts(host, specs) {
     host.querySelector(`[data-csv="${i}"]`).onclick = () => { if (!s.csv || !s.csv.length) { toast('Nothing to download'); return; } downloadCSV(s.id + '.csv', toCSV(s.csv)); };
     const tg = host.querySelector(`[data-tg="${i}"]`); if (tg && s.toggle && s.toggle.fn) tg.onclick = () => s.toggle.fn();
     const tg2 = host.querySelector(`[data-tg2="${i}"]`); if (tg2 && s.toggle2 && s.toggle2.fn) tg2.onclick = () => s.toggle2.fn();
+    const tg3 = host.querySelector(`[data-tg3="${i}"]`); if (tg3 && s.toggle3 && s.toggle3.fn) tg3.onclick = () => s.toggle3.fn();
   });
 }
 // ---- chart building blocks: every bar and point shows its number ----
@@ -11258,40 +11259,68 @@ function ftLaneSpec(ms, defs, id, title, csv) {
     layout: (narrow) => ({ margin: { l: 14, r: 14, t: 6, b: 36 }, hovermode: 'x unified', showlegend: false, shapes, annotations: ann, yaxis: { range: [0, 1], visible: false, fixedrange: true },
       xaxis: { type: 'category', gridcolor: '#f0f2f9', automargin: true, tickfont: { size: narrow ? 9 : 11 } } }) };
 }
-// one category: ONE combined chart (Litres, Visits, KM as lanes) + a separate chart for each
+// v204: short month labels on two lines (no slanted text): "Mar" or "Mar<br>’26" when the months cross a year
+function ftShortTicks(ms) {
+  const yrs = new Set(ms.map(m => String(m).slice(0, 4)));
+  return ms.map(m => { const l = ftMonthLabel(m).split(' '); return yrs.size > 1 ? `${l[0]}<br>’${l[1].slice(2)}` : l[0]; });
+}
+// v204: one small, easy-to-read graph per measure: latest month in full colour, short labels on every bar, a summary line on top
+function ftMiniSpec(o) {
+  const { ms, vals, k, id, title, d = 0, lim, colors, csv, line } = o, L = ms.map(ftMonthLabel), dark = document.documentElement.classList.contains('fh-dark');
+  const nn = vals.filter(v => v != null), col = FT_C[k] || o.color || '#1E2A6E';
+  let li = -1; for (let i = vals.length - 1; i >= 0; i--) if (vals[i] != null) { li = i; break; }
+  let pi = -1; for (let i = li - 1; i >= 0; i--) if (vals[i] != null) { pi = i; break; }
+  const fx = (v) => v == null ? '' : (d ? ftFmt(v, d) : ftCompact(v));
+  const tf = { size: 9, color: dark ? '#b9c3ee' : '#4f5878' };
+  const first = vals.findIndex(v => v != null), tr = ftTrend(vals).map((v, i) => i < first ? null : v);
+  const t = line
+    ? { type: 'scatter', mode: 'lines+markers+text', x: L, y: vals, name: title, text: vals.map(fx), textposition: 'top center', textfont: tf, cliponaxis: false, connectgaps: false, marker: { color: col, size: 6 }, line: { color: col, width: 2.4 }, hovertemplate: `%{x}<br><b>%{y:,.${d}f}</b><extra>${title}</extra>` }
+    : { type: 'bar', x: L, y: vals, name: title, text: vals.map(fx), textposition: 'outside', textangle: 0, cliponaxis: false, textfont: tf, marker: { color: colors || col, opacity: vals.map((v, i) => i === li ? 1 : 0.55) }, hovertemplate: `%{x}<br><b>%{y:,.${d}f}</b><extra>${title}</extra>` };
+  const traces = [t, { type: 'scatter', mode: 'lines', x: L, y: tr, name: 'Trend', line: { color: '#d9962b', width: 1.6, dash: 'dot' }, hoverinfo: 'skip', connectgaps: false, cliponaxis: false }];
+  let note = '';
+  if (li >= 0) {
+    const v = vals[li], p = pi >= 0 ? vals[pi] : null, avg = nn.reduce((a, x) => a + x, 0) / (nn.length || 1);
+    const hiI = vals.indexOf(Math.max(...nn)), loI = vals.indexOf(Math.min(...nn));
+    const cp = p ? (v - p) / p * 100 : 0;
+    const ch = !p ? '' : Math.abs(cp) < 0.05 ? `same as ${ftMonthLabel(ms[pi]).slice(0, 3)}` : `<span style="color:${cp > 0 ? '#c0532f' : '#2e7d4f'};font-weight:700">${cp > 0 ? '▲' : '▼'}${Math.abs(cp).toFixed(1)}%</span> vs ${ftMonthLabel(ms[pi]).slice(0, 3)}`;
+    note = `<b>${ftMonthLabel(ms[li])}: ${ftFmt(v, d)}</b> ${ch} · avg ${fx(avg)} · high ${ftMonthLabel(ms[hiI]).slice(0, 3)} ${fx(vals[hiI])} · low ${ftMonthLabel(ms[loI]).slice(0, 3)} ${fx(vals[loI])}`;
+  }
+  const over = lim ? nn.filter(v => v > lim).length : 0;
+  return { id, title, sub: lim ? `${over} of ${nn.length} months over the limit · dotted = trend` : 'dotted = trend', note, accent: col, h: 200, traces, csv,
+    layout: { showlegend: false, hovermode: 'closest', bargap: 0.34, uniformtext: { mode: false }, margin: { l: 38, r: 8, t: 14, b: 30 },
+      xaxis: { type: 'category', tickvals: L, ticktext: ftShortTicks(ms), tickangle: 0, tickfont: { size: 9 }, showgrid: false, showline: true, linecolor: dark ? '#2b3470' : '#e3e7f2', automargin: true, fixedrange: true },
+      yaxis: { range: [0, Math.max(1, ...nn, lim || 0) * (lim ? 1.4 : 1.3)], nticks: 4, gridcolor: dark ? '#262f62' : '#eef0f7', griddash: 'dot', zeroline: false, separatethousands: true, automargin: true, tickfont: { size: 9 }, fixedrange: true },
+      shapes: lim ? [ftLimShape(lim, 'y')] : [], annotations: lim ? [ftLimNote(lim, 'y')] : [] } };
+}
+// one category: ONE combined chart (Litres, Visits, KM as lanes; + Team members / Centers / Amount on request) + a small graph for each measure
 function ftCatSpecs(rows, ms, cat, tag) {
   const hs = isHS(cat), tots = ftByMonth(rows, ms), nat = ftNationwide(), lim = nat ? ftLimit(cat) : null;
-  const A = tots.map(t => Math.round(t.amount)), Lt = tots.map(t => Math.round(t.liters * 10) / 10), K = tots.map(t => Math.round(t.km)), V = tots.map(t => t.visits), P = tots.map(t => t.visits ? Math.round(t.liters / t.visits * 100) / 100 : null);
+  const has = new Set(rows.map(r => r.m)), nul = (arr) => arr.map((v, i) => has.has(ms[i]) ? v : null);   // v204: a month with no rows is a gap, not 0
+  const A = nul(tots.map(t => Math.round(t.amount))), Lt = nul(tots.map(t => Math.round(t.liters * 10) / 10)), K = nul(tots.map(t => Math.round(t.km))), V = nul(tots.map(t => t.visits)), P = tots.map(t => t.visits ? Math.round(t.liters / t.visits * 100) / 100 : null);
   const lcols = lim ? Lt.map(v => v > lim ? '#c0532f' : '#2e7d4f') : null;
   const limA = nat ? ftLim(cat, 'amount') : null, limK = nat ? ftLim(cat, 'km') : null, limP = (nat && hs) ? ftLim(cat, 'lpv') : null;
+  const memC = nul(ftMembersByMonth(rows, ms)), KPM = K.map((v, i) => v != null && memC[i] ? Math.round(v / memC[i]) : null);
   const lanes = [{ k: 'liters', label: 'Litres', vals: Lt, color: FT_C.liters }];
   if (hs) lanes.push({ k: 'visits', label: 'Visits', vals: V, color: FT_C.visits });
   lanes.push({ k: 'km', label: hs ? 'KM' : 'KM (mileage)', vals: K, color: FT_C.km });
-  const combTitle = `${cat} — ${lanes.map(l => l.label.split(' ')[0]).join(', ')} together`, withM = !!(FT.memOn && FT.memOn[tag]), memC = ftMembersByMonth(rows, ms);
+  const combTitle = `${cat} — ${lanes.map(l => l.label.split(' ')[0]).join(', ')} together`, withM = !!(FT.memOn && FT.memOn[tag]), withA = !!(FT.amtOn && FT.amtOn[tag]);
   const cen = ftCentersSeries(ms, cat), hasCen = cen.some(v => v != null), withC = !!(FT.cenOn && FT.cenOn[tag]);
+  if (withA) lanes.push({ k: 'amount', label: 'Amount (Rs)', vals: A, color: FT_C.amount });
   if (withM) lanes.push({ k: 'members', label: 'Team members', vals: memC, color: FT_C.mem });
   if (withC && hasCen) lanes.push({ k: 'centers', label: 'Centers', vals: cen, color: FT_C.cen });
-  const csvC = ftCsvMonths(ms, tots, hs ? ['liters', 'visits', 'km', 'amount'] : ['liters', 'km', 'amount']); if (withM) csvC.forEach((r, i) => { r['Team members'] = memC[i]; }); if (hasCen) csvC.forEach((r, i) => { r['Centers'] = cen[i] == null ? '' : cen[i]; });
+  const csvC = ftCsvMonths(ms, tots, hs ? ['liters', 'visits', 'km', 'amount'] : ['liters', 'km', 'amount']); csvC.forEach((r, i) => { r['Team members'] = memC[i] == null ? '' : memC[i]; if (!hs) r['KM per team member'] = KPM[i] == null ? '' : KPM[i]; }); if (hasCen) csvC.forEach((r, i) => { r['Centers'] = cen[i] == null ? '' : cen[i]; });
   const comb = ftLaneSpec(ms, lanes, `${tag}-combined`, combTitle, csvC);
   comb.toggle = { on: withM, label: withM ? '− Team members' : '+ Team members', title: withM ? 'Remove the Team members line from this graph' : 'Add the Team members count to this graph' };
   comb.toggle2 = { on: withC && hasCen, label: (withC && hasCen) ? '− Centers' : '+ Centers', title: hasCen ? 'Add or remove the Centers count on this graph' : 'No centre counts added yet: Fuel Trends > Limits & Rs/KM > Centers' };
-  const one = (k, title, vals, d, extra) => {
-    const lm = extra && extra.lim, L = ms.map(ftMonthLabel);
-    const t = k === 'lpv' ? ftLine(ms, vals, title, FT_C[k], d) : ftBar(ms, vals, title, FT_C[k], d, extra && extra.colors);
-    if (k !== 'lpv') { t.marker = Object.assign({}, t.marker, { opacity: 0.9 }); }
-    if (lm && k !== 'lpv') t.text = vals.map(v => v == null ? '' : `<b>${ftFmt(v, d || 0)}</b><br><span style="color:${v > lm ? '#c0532f' : '#2e7d4f'}">${v > lm ? '▲' : '▼'}${Math.abs((v - lm) / lm * 100).toFixed(0)}%</span>`);
-    const nn = vals.filter(v => v != null), over = lm ? nn.filter(v => v > lm).length : 0;
-    const sub = lm ? `${over} of ${nn.length} months over the limit · dotted = trend` : 'dotted = trend';
-    return { id: `${tag}-${k}`, title: `${cat} — ${title}`, sub, accent: FT_C[k], h: 280, traces: [t, ftTrendTrace(L, vals)],
-      layout: { showlegend: false, hovermode: 'closest', bargap: 0.4, yaxis: { range: [0, Math.max(1, ...nn, lm || 0) * (lm && k !== 'lpv' ? 1.42 : 1.25)], gridcolor: '#eef0f7', zeroline: false, separatethousands: true, automargin: true, tickfont: { size: 10 } },
-        shapes: lm ? [ftLimShape(lm, 'y')] : [], annotations: lm ? [ftLimNote(lm, 'y')] : [] }, csv: (extra && extra.csv) || ftCsvMonths(ms, tots, [k]) };
-  };
-  const out = [comb, one('liters', 'Litres', Lt, 0, { colors: lcols, lim })];
-  if (hs) out.push(one('visits', 'Visits', V, 0));
-  out.push(one('km', hs ? 'KM' : 'KM (mileage)', K, 0, { colors: limK ? K.map(v => v > limK ? '#c0532f' : '#2e7d4f') : null, lim: limK }));
-  if (hs) out.push(one('lpv', 'Litres per visit', P, 2, { lim: limP }));
-  if (hasCen) out.push(one('cen', 'Centers', cen, 0, { csv: ms.map((m, i) => ({ Month: ftMonthLabel(m), Centers: cen[i] == null ? '' : cen[i] })) }));
-  out.push(one('amount', 'Amount (Rs)', A, 0, { colors: limA ? A.map(v => v > limA ? '#c0532f' : '#2e7d4f') : null, lim: limA }));
+  comb.toggle3 = { on: withA, label: withA ? '− Amount' : '+ Amount', title: withA ? 'Remove the Amount (Rs) line from this graph' : 'Add the Amount (Rs) line to this graph' };
+  const mc = (k, m) => ftCsvMonths(ms, tots, [m || k]);
+  const out = [comb, ftMiniSpec({ ms, vals: Lt, k: 'liters', id: `${tag}-liters`, title: `${cat} — Litres`, colors: lcols, lim, csv: mc('liters') })];
+  if (hs) out.push(ftMiniSpec({ ms, vals: V, k: 'visits', id: `${tag}-visits`, title: `${cat} — Visits`, csv: mc('visits') }));
+  out.push(ftMiniSpec({ ms, vals: K, k: 'km', id: `${tag}-km`, title: `${cat} — ${hs ? 'KM' : 'KM (mileage)'}`, colors: limK ? K.map(v => v > limK ? '#c0532f' : '#2e7d4f') : null, lim: limK, csv: mc('km') }));
+  if (hs) out.push(ftMiniSpec({ ms, vals: P, k: 'lpv', id: `${tag}-lpv`, title: `${cat} — Litres per visit`, d: 2, lim: limP, line: true, csv: mc('lpv') }));
+  else out.push(ftMiniSpec({ ms, vals: KPM, k: 'km', color: '#2a8fa8', id: `${tag}-kpm`, title: `${cat} — KM per team member`, line: true, csv: ms.map((m, i) => ({ Month: ftMonthLabel(m), KM: K[i] == null ? '' : K[i], 'Team members': memC[i] == null ? '' : memC[i], 'KM per team member': KPM[i] == null ? '' : KPM[i] })) }));
+  if (hasCen) out.push(ftMiniSpec({ ms, vals: cen, k: 'cen', id: `${tag}-cen`, title: `${cat} — Centers`, csv: ms.map((m, i) => ({ Month: ftMonthLabel(m), Centers: cen[i] == null ? '' : cen[i] })) }));
+  out.push(ftMiniSpec({ ms, vals: A, k: 'amount', id: `${tag}-amount`, title: `${cat} — Amount (Rs)`, colors: limA ? A.map(v => v > limA ? '#c0532f' : '#2e7d4f') : null, lim: limA, csv: mc('amount') }));
   return out;
 }
 async function ftRenderCat(box, rows, ms, cat, tag) {
@@ -11301,7 +11330,7 @@ async function ftRenderCat(box, rows, ms, cat, tag) {
     ms.map((m, i) => { const t = tots[i], p = i ? tots[i - 1] : null; return `<tr><td>${ftMonthLabel(m)}</td><td class="n">${ftFmt(t.liters)}${p ? dl2(t.liters, p.liters) : ''}</td>${hs ? `<td class="n">${ftFmt(t.visits)}${p ? dl2(t.visits, p.visits) : ''}</td>` : ''}<td class="n">${ftFmt(t.km)}${p ? dl2(t.km, p.km) : ''}</td>${hs ? `<td class="n">${t.visits ? ftFmt(t.liters / t.visits, 2) : '–'}</td>` : ''}<td class="n">${ftFmt(t.amount)}${p ? dl2(t.amount, p.amount) : ''}</td><td class="n">${ftFmt(memC[i])}</td></tr>`; }).join('')
   }<tr class="tot"><td>Total</td><td class="n">${ftFmt(sum.liters)}</td>${hs ? `<td class="n">${ftFmt(sum.visits)}</td>` : ''}<td class="n">${ftFmt(sum.km)}</td>${hs ? `<td class="n">${sum.visits ? ftFmt(sum.liters / sum.visits, 2) : '–'}</td>` : ''}<td class="n">${ftFmt(sum.amount)}</td><td class="n">${ftFmt(new Set(rows.map(r => r.rk)).size)}</td></tr></tbody></table></div></details>`;
   box.innerHTML = `<div class="ft-cg"></div>${tbl}`;
-  const drawCg = async () => { const sp = ftCatSpecs(rows, ms, cat, tag); sp[0].toggle.fn = async () => { FT.memOn = FT.memOn || {}; FT.memOn[tag] = !FT.memOn[tag]; await drawCg(); }; sp[0].toggle2.fn = async () => { if (!ftCentersSeries(ms, cat).some(v => v != null)) { toast('No centre counts yet. Add them in Limits & Rs/KM > Centers.'); return; } FT.cenOn = FT.cenOn || {}; FT.cenOn[tag] = !FT.cenOn[tag]; await drawCg(); }; await ftRenderCharts(box.querySelector('.ft-cg'), sp); };
+  const drawCg = async () => { const sp = ftCatSpecs(rows, ms, cat, tag); sp[0].toggle.fn = async () => { FT.memOn = FT.memOn || {}; FT.memOn[tag] = !FT.memOn[tag]; await drawCg(); }; sp[0].toggle2.fn = async () => { if (!ftCentersSeries(ms, cat).some(v => v != null)) { toast('No centre counts yet. Add them in Limits & Rs/KM > Centers.'); return; } FT.cenOn = FT.cenOn || {}; FT.cenOn[tag] = !FT.cenOn[tag]; await drawCg(); }; sp[0].toggle3.fn = async () => { FT.amtOn = FT.amtOn || {}; FT.amtOn[tag] = !FT.amtOn[tag]; await drawCg(); }; await ftRenderCharts(box.querySelector('.ft-cg'), sp); };
   await drawCg();
 }
 // pie with a "thick" 3-D look: a darker copy sits just below the pie. The slice under the pointer slides out and a detail box shows its name, amount, share and rank.
@@ -11388,6 +11417,16 @@ function ftOverallSpecs(rows, ms, cats, redraw) {
   };
   out.push(mk('amount'), mk('liters'));
   ['Home Sampling', 'Home Care'].forEach(tp => { if (cats.some(c => ftVT(c) === tp)) { out.push(mk('visits', tp)); out.push(ftLpvOverall(rows, ms, tp)); } });
+  // v204: KM per team member for the categories without visits (couriers, maintenance …), one line each
+  const oth = cats.filter(c => !ftVT(c));
+  if (oth.length) {
+    const per = oth.map(c => { const rs = rows.filter(r => (r.category || 'Uncategorised') === c), t = ftByMonth(rs, ms), mem = ftMembersByMonth(rs, ms); return [c, t.map((x, j) => mem[j] ? Math.round(x.km / mem[j]) : null)]; });
+    const traces = per.map(([c, v]) => { const col = FT_COLORS[cats.indexOf(c) % FT_COLORS.length]; return { type: 'scatter', mode: 'lines+markers', x: L, y: v, name: c, connectgaps: false, marker: { color: col, size: 6 }, line: { color: col, width: 2.4 }, hovertemplate: `${c}: <b>%{y:,.0f}</b> KM<extra></extra>` }; });
+    const lastTxt = per.map(([c, v]) => { let i = v.length - 1; while (i >= 0 && v[i] == null) i--; let j = i - 1; while (j >= 0 && v[j] == null) j--; const q = j >= 0 && v[j] ? (v[i] - v[j]) / v[j] * 100 : null; return i < 0 ? '' : `${c} ${ftFmt(v[i])}${q == null ? '' : Math.abs(q) < 0.5 ? ' (same)' : ` (${q > 0 ? '▲' : '▼'}${Math.abs(q).toFixed(0)}%)`}`; }).filter(Boolean).join(' · ');
+    out.push({ id: 'all-kpm', title: 'KM per team member by month — other categories', sub: 'KM divided by team members, for categories other than Home Sampling / Home Care', note: lastTxt ? `Latest: ${escapeHtml(lastTxt)}` : '', accent: FT_C.km, wide: true, h: 290, traces,
+      csv: ms.map((m, j) => { const o = { Month: L[j] }; per.forEach(([c, v]) => { o[c] = v[j] == null ? '' : v[j]; }); return o; }),
+      layout: { showlegend: true, legend: { orientation: 'h', y: -0.22, x: 0, font: { size: 11 } }, hovermode: 'x unified', yaxis: { range: [0, Math.max(1, ...per.flatMap(x => x[1]).filter(v => v != null)) * 1.2], gridcolor: '#eef0f7', zeroline: false, separatethousands: true, automargin: true, tickfont: { size: 10 } }, margin: { l: 50, r: 14, t: 14, b: 54 } } });
+  }
   const cenAll = ftCentersSeries(ms, null);
   if (cenAll.some(v => v != null)) {
     const rg = (FT.f.region || []).length ? FT.f.region.join(', ') : 'all regions', nn = cenAll.filter(v => v != null), last = cenAll.length - 1;
@@ -11473,7 +11512,10 @@ const ftPop = (el) => { el.classList.remove('ft-pop'); void el.offsetWidth; el.c
 async function ftPageTrend(host) {
   const all = await ftLoadAll(); await ftLoadSettings(); await ftLoadCats().catch(() => {});
   if (!all.length) { host.innerHTML = `<div class="empty-state"><p>No fuel data yet.</p><button class="fv-btn" type="button" onclick="navigateTo('ft_upload')">Upload the first Excel file</button></div>`; return; }
-  if (!['summary', 'compare', 'rates', 'table'].includes(FT.tab)) FT.tab = 'summary';
+  const XT = (window.FT_TABS || []).filter(t => { try { return !t.show || t.show(); } catch (_e) { return false; } });   // v204: extra tabs from add-ons (ft-plus.js)
+  const TABS = [['summary', 'Summary'], ['compare', 'Compare'], ['pies', 'Month pies'], ['rates', 'Limits & Rs/KM'], ['table', 'Table & download']];
+  XT.forEach(t => { const i = TABS.findIndex(x => x[0] === t.after); TABS.splice(i < 0 ? TABS.length : i + 1, 0, [t.k, t.label]); });
+  if (!TABS.some(x => x[0] === FT.tab)) FT.tab = 'summary';
   const allMs = ftMonthsRange(all);
   const FILT = [['month', 'Month'], ['cat', 'Category'], ['region', 'Region'], ['lead', 'Regional Lead / HOD'], ['location', 'Location / Centre'], ['city', 'City'], ['rider', 'Team member / ID']];
   const D = {}; Object.keys(FT.f).forEach(k => D[k] = FT.f[k].slice());
@@ -11486,7 +11528,7 @@ async function ftPageTrend(host) {
     <div class="ft-bar" id="ft-bar">${FILT.map(([k]) => `<div class="fv-fg" data-d="${k}"></div>`).join('')}
       <div class="fv-fg ft-act"><label id="ft-dirty">&nbsp;</label><div class="ft-btns"><button class="fv-btn" id="ft-apply" type="button">Apply</button><button class="fv-btn ghost" id="ft-clear" type="button">Clear</button></div></div></div>
     <div id="ft-scope" class="ft-scope"></div><div class="ft-kpis" id="ft-kpis"></div><div id="ft-alerts"></div>
-    <div class="ft-tabs" id="ft-tabs">${[['summary', 'Summary'], ['compare', 'Compare'], ['pies', 'Month pies'], ['rates', 'Limits & Rs/KM'], ['table', 'Table & download']].map(([k, l]) => `<button type="button" data-t="${k}" class="${FT.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span style="flex:1"></span><button type="button" class="ft-tt" id="ft-hall">Hide all graphs</button><button type="button" class="ft-tt" id="ft-sall">Show all</button></div>
+    <div class="ft-tabs" id="ft-tabs">${TABS.map(([k, l]) => `<button type="button" data-t="${k}" class="${FT.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span style="flex:1"></span><button type="button" class="ft-tt" id="ft-hall">Hide all graphs</button><button type="button" class="ft-tt" id="ft-sall">Show all</button></div>
     <div id="ft-res"></div>`;
   const drops = [];
   const collapseAll = (flag) => { res.querySelectorAll('.ft-card').forEach(c => { c.classList.toggle('collapsed', flag); const t = c.querySelector('.ft-ch h4'); if (t) { FT.hid = FT.hid || new Set(); flag ? FT.hid.add(t.title) : FT.hid.delete(t.title); } if (!flag) { const pl = c.querySelector('.ft-plot'); setTimeout(() => { ftResize(pl); }, 40); } }); res.querySelectorAll('details.ft-det,details.ft-mt').forEach(d => { d.open = !flag && d.classList.contains('ft-mt') ? d.open : (flag ? false : d.open); }); };
@@ -11532,11 +11574,13 @@ async function ftPageTrend(host) {
   }
   async function drawBody() {
     const my = ++seq; ftPop(res);
-    host.classList.toggle('ft-own', ['compare', 'pies', 'rates'].includes(FT.tab));
+    const xt = XT.find(t => t.k === FT.tab);
+    host.classList.toggle('ft-own', ['compare', 'pies', 'rates'].includes(FT.tab) || !!xt);
     try {
       if (!rows.length && ['summary', 'table'].includes(FT.tab)) { res.classList.remove('ft-charts'); res.innerHTML = '<div class="empty-state"><p>No data for these filters.</p></div>'; return; }
       res.classList.remove('ft-charts');
-      if (FT.tab === 'summary') await drawSummary(my);
+      if (xt) await xt.draw(res, { all, allMs, tabFilters, redraw: drawBody, isCurrent: () => my === seq });
+      else if (FT.tab === 'summary') await drawSummary(my);
       else if (FT.tab === 'compare') await drawCompare(my);
       else if (FT.tab === 'pies') await drawPies(my);
       else if (FT.tab === 'rates') await ftRatesBox(res, all, allMs, () => { FT.set = null; ftLoadSettings().then(() => { draw(); }); });
