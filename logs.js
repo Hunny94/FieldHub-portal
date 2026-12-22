@@ -14,7 +14,7 @@
   const dt = (iso) => (iso ? (typeof formatDateTime === 'function' ? formatDateTime(iso) : new Date(iso).toLocaleString('en-GB')) : '');
   const CAT = { roster: 'Roster', profiles: 'Profiles & access', requests: 'Requests', tasks: 'Tasks', circulars: 'Circulars', tools: 'Tools', resigned: 'Resigned staff', fuel: 'Fuel', devices: 'POS / Printers / E-bikes', queries: 'Queries', settings: 'Settings', errors: 'Errors & failed sign-ins' };
   const VIEW = (v) => /^(roster|roster_ai|roster_log|rc_requests|hierarchy)$/.test(v) ? ['roster'] : v === 'team' ? ['profiles'] : v === 'requests' ? ['requests'] : v === 'tasks' ? ['tasks'] : v === 'circulars' ? ['circulars']
-    : /^(tools|expiries)$/.test(v) ? ['tools'] : v === 'resigned' ? ['resigned', 'tools'] : /^fr_/.test(v) ? ['fuel'] : /^(pos_|prn_|eb_)/.test(v) ? ['devices'] : v === 'queries' ? ['queries']
+    : /^(tools|expiries)$/.test(v) ? ['tools'] : v === 'resigned' ? ['resigned', 'tools'] : /^f[rt]_/.test(v) ? ['fuel'] : /^(pos_|prn_|eb_)/.test(v) ? ['devices'] : v === 'queries' ? ['queries']
     : /^(settings|regions)$/.test(v) ? ['settings'] : v === 'activitylog' ? Object.keys(CAT) : [];
   let MY = null, MYU = null;      // categories I may read (per signed-in person)
   async function myCats() {
