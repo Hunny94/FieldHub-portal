@@ -154,15 +154,15 @@ html.fh-dark .ftp-prev{background:#173029}`;
     const y = keys.map(k => String(k).length > 26 ? String(k).slice(0, 25) + '…' : String(k));
     const look = Ts.map(([m, T]) => [m, new Map(T.list.map(x => [x.k, x]))]);
     const traces = look.map(([m, mp]) => ({ type: 'bar', orientation: 'h', name: mName(m), y, x: keys.map(k => { const x = mp.get(k); return x && x.p != null ? +x.p.toFixed(1) : null; }),
-      text: keys.map(k => { const x = mp.get(k); return x && x.p != null ? (x.p > 0 ? '+' : '') + x.p.toFixed(0) + '%' : ''; }), textposition: 'outside', cliponaxis: false, textfont: { size: 9.5 },
+      text: keys.map(k => { const x = mp.get(k); if (!x || x.p == null) return ''; const v = Math.abs(x.d) >= 100000 ? (x.d > 0 ? '+' : x.d < 0 ? '−' : '') + ftCompact(Math.abs(x.d)) : sign(x.d, mDec(m)); return `${v} (${x.p > 0 ? '+' : ''}${x.p.toFixed(0)}%)`; }), textposition: 'outside', cliponaxis: false, textfont: { size: 9.5 },
       marker: { color: COL[m] }, customdata: keys.map(k => { const x = mp.get(k) || {}; return [String(k), x.a == null ? 'none' : ftFmt(x.a, mDec(m)), x.b == null ? 'none' : ftFmt(x.b, mDec(m)), x.d == null ? '' : sign(x.d, mDec(m))]; }),
       hovertemplate: `<b>%{customdata[0]}</b><br>${esc(mName(m))}: %{customdata[1]} → %{customdata[2]} (%{customdata[3]}, %{x:+.1f}%)<extra></extra>` }));
     const allX = traces.flatMap(t => t.x).filter(v => v != null), mx = Math.max(5, ...allX.map(Math.abs));
-    return { id, title: `${sel.map(mName).join(', ')} — % change by ${gName(by).toLowerCase()}`, sub: `${keys.length < first.size ? `biggest ${keys.length} by ${mName(sel[0])} change · ` : ''}hover a bar for the numbers · click a bar to break it down`, accent: COL[sel[0]], wide: true,
+    return { id, title: `${sel.map(mName).join(', ')} — % change by ${gName(by).toLowerCase()}`, sub: `${keys.length < first.size ? `biggest ${keys.length} by ${mName(sel[0])} change · ` : ''}each bar: change and % change · hover for before → after · click a bar to break it down`, accent: COL[sel[0]], wide: true,
       h: Math.max(200, keys.length * (sel.length * 10 + 14) + 80), traces,
       csv: keys.slice().reverse().map(k => { const o = { [gName(by)]: k }; look.forEach(([m, mp]) => { const x = mp.get(k) || {}; o[mName(m) + ' before'] = x.a == null ? '' : +x.a.toFixed(2); o[mName(m) + ' after'] = x.b == null ? '' : +x.b.toFixed(2); o[mName(m) + ' change %'] = x.p == null ? '' : +x.p.toFixed(1); }); return o; }),
       layout: (narrow) => ({ barmode: 'group', bargap: 0.28, bargroupgap: 0.06, showlegend: true, legend: { orientation: 'h', y: 1.02, x: 0, yanchor: 'bottom', font: { size: 11 } }, hovermode: 'closest', uniformtext: { mode: false },
-        margin: { l: 10, r: 24, t: 30, b: 24 }, xaxis: { range: [-mx * (narrow ? 1.9 : 1.3), mx * (narrow ? 1.9 : 1.3)], ticksuffix: '%', zeroline: true, zerolinecolor: '#9aa1bb', gridcolor: '#eef0f7', tickfont: { size: 9 }, fixedrange: true },
+        margin: { l: 10, r: 24, t: 30, b: 24 }, xaxis: { range: [-mx * (narrow ? 2.6 : 1.7), mx * (narrow ? 2.6 : 1.7)], ticksuffix: '%', zeroline: true, zerolinecolor: '#9aa1bb', gridcolor: '#eef0f7', tickfont: { size: 9 }, fixedrange: true },
         yaxis: { type: 'category', automargin: true, tickfont: { size: 11 }, fixedrange: true } }) };
   }
   async function drawChanges(res, ctx) {
