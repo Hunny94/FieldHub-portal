@@ -19,7 +19,7 @@
   const mName = (m) => (MEAS.find(x => x[0] === m) || [m, m])[1];
   const mDec = (m) => (MEAS.find(x => x[0] === m) || [0, 0, 0])[2];
   const mDir = (m) => (MEAS.find(x => x[0] === m) || [0, 0, 0, -1])[3];
-  const COL = { km: '#2a8fa8', amount: '#1E2A6E', liters: '#2e7d4f', visits: '#d9962b', members: '#b5483a', kpm: '#2a8fa8', lpv: '#8a4fb3', rskm: '#c0532f' };
+  const COL = { km: '#2a8fa8', amount: '#1E2A6E', liters: '#2e7d4f', visits: '#d9962b', members: '#b5483a', kpm: '#6cc3dc', lpv: '#8a4fb3', rskm: '#e07b2a' };
   const upC = (m, d) => d === 0 ? (dark() ? '#c3ccf5' : '#46506e') : (mDir(m) === 0 ? '#4a5fb5' : (d > 0) === (mDir(m) > 0) ? '#2e7d4f' : '#c0532f');
   const pct = (a, b) => (a ? (b - a) / a * 100 : null);
   const sign = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '') + ftFmt(Math.abs(v), d);
@@ -142,17 +142,40 @@ html.fh-dark .ftp-prev{background:#173029}`;
     return T.list.concat([Object.assign({ k: 'TOTAL' }, T.tot)]).map(x => ({ [gName(by)]: x.k, [`Before (${lbls(P.a)})`]: x.a == null ? '' : +x.a.toFixed(d || 0), [`After (${lbls(P.b)})`]: x.b == null ? '' : +x.b.toFixed(d || 0), Change: +x.d.toFixed(d || 0), 'Change %': x.p == null ? '' : +x.p.toFixed(1) }));
   }
 
+  // v207: several measures together — one chart of % change (KM, litres, amount … each its own colour), numbers on hover
+  function multiCards(rows, by, P, sel) {
+    return `<div class="ftp-kpis">${sel.map(m => { const t = compareTable(rows, by, P, m, { sort: 'name' }).tot, d = mDec(m);
+      return `<div class="ftp-k" style="--acc:${COL[m]}"><small>${esc(mName(m))}${P.avg && !['members', 'kpm', 'lpv', 'rskm'].includes(m) ? ' / month' : ''}</small><b>${t.b == null ? '—' : ftFmt(t.b, d)}</b><em>${t.a == null ? '—' : ftFmt(t.a, d)} before · <span style="color:${upC(m, t.d)};font-weight:700">${t.p == null ? sign(t.d, d) : (t.p > 0 ? '▲' : t.p < 0 ? '▼' : '') + Math.abs(t.p).toFixed(1) + '%'}</span></em></div>`; }).join('')}</div>`;
+  }
+  function multiSpec(rows, by, P, sel, id) {
+    const Ts = sel.map(m => [m, compareTable(rows, by, P, m, { sort: 'name' })]), first = new Map(Ts[0][1].list.map(x => [x.k, x]));
+    const keys = [...first.keys()].sort((a, b) => Math.abs(first.get(b).d) - Math.abs(first.get(a).d)).slice(0, 15).reverse();
+    if (!keys.length) return null;
+    const y = keys.map(k => String(k).length > 26 ? String(k).slice(0, 25) + '…' : String(k));
+    const look = Ts.map(([m, T]) => [m, new Map(T.list.map(x => [x.k, x]))]);
+    const traces = look.map(([m, mp]) => ({ type: 'bar', orientation: 'h', name: mName(m), y, x: keys.map(k => { const x = mp.get(k); return x && x.p != null ? +x.p.toFixed(1) : null; }),
+      text: keys.map(k => { const x = mp.get(k); return x && x.p != null ? (x.p > 0 ? '+' : '') + x.p.toFixed(0) + '%' : ''; }), textposition: 'outside', cliponaxis: false, textfont: { size: 9.5 },
+      marker: { color: COL[m] }, customdata: keys.map(k => { const x = mp.get(k) || {}; return [String(k), x.a == null ? 'none' : ftFmt(x.a, mDec(m)), x.b == null ? 'none' : ftFmt(x.b, mDec(m)), x.d == null ? '' : sign(x.d, mDec(m))]; }),
+      hovertemplate: `<b>%{customdata[0]}</b><br>${esc(mName(m))}: %{customdata[1]} → %{customdata[2]} (%{customdata[3]}, %{x:+.1f}%)<extra></extra>` }));
+    const allX = traces.flatMap(t => t.x).filter(v => v != null), mx = Math.max(5, ...allX.map(Math.abs));
+    return { id, title: `${sel.map(mName).join(', ')} — % change by ${gName(by).toLowerCase()}`, sub: `${keys.length < first.size ? `biggest ${keys.length} by ${mName(sel[0])} change · ` : ''}hover a bar for the numbers · click a bar to break it down`, accent: COL[sel[0]], wide: true,
+      h: Math.max(200, keys.length * (sel.length * 10 + 14) + 80), traces,
+      csv: keys.slice().reverse().map(k => { const o = { [gName(by)]: k }; look.forEach(([m, mp]) => { const x = mp.get(k) || {}; o[mName(m) + ' before'] = x.a == null ? '' : +x.a.toFixed(2); o[mName(m) + ' after'] = x.b == null ? '' : +x.b.toFixed(2); o[mName(m) + ' change %'] = x.p == null ? '' : +x.p.toFixed(1); }); return o; }),
+      layout: (narrow) => ({ barmode: 'group', bargap: 0.28, bargroupgap: 0.06, showlegend: true, legend: { orientation: 'h', y: 1.02, x: 0, yanchor: 'bottom', font: { size: 11 } }, hovermode: 'closest', uniformtext: { mode: false },
+        margin: { l: 10, r: 24, t: 30, b: 24 }, xaxis: { range: [-mx * (narrow ? 1.9 : 1.3), mx * (narrow ? 1.9 : 1.3)], ticksuffix: '%', zeroline: true, zerolinecolor: '#9aa1bb', gridcolor: '#eef0f7', tickfont: { size: 9 }, fixedrange: true },
+        yaxis: { type: 'category', automargin: true, tickfont: { size: 11 }, fixedrange: true } }) };
+  }
   async function drawChanges(res, ctx) {
     style();
     const { all, allMs } = ctx, have = allMs.filter(m => all.some(r => r.m === m)), L = have[have.length - 1];
     const C = FT.chg = FT.chg || {};
     if (!C.a || !C.b) { C.b = [L]; C.a = have.length > 1 ? [have[have.length - 2]] : []; }
-    C.by = C.by || 'region'; C.m = C.m || 'km'; C.sort = C.sort || 'up'; if (C.avgSet == null) C.avg = null;
+    C.by = C.by || 'region'; C.m = C.m || 'km'; C.sort = C.sort || 'up'; if (!C.sel || !C.sel.length) C.sel = C.m === 'all' ? [] : [C.m]; if (C.avgSet == null) C.avg = null;
     res.innerHTML = `<div class="ftp-note">Pick the months to compare: <b>Before</b> and <b>After</b> can be any months — one month or several (e.g. Nov vs Dec, Jun 2025 vs Jun 2026, Jul–Sep vs Oct–Dec). Use the filters to narrow down (e.g. Category = Courier), then see where it went up or down.</div>
       <div class="ft-bar" id="ftp-cf" style="margin-bottom:6px"></div>
       <div class="ft-bar" style="margin-bottom:8px"><div class="fv-fg" id="ftp-a"></div><div class="fv-fg" id="ftp-b"></div><div class="fv-fg" id="ftp-by"></div><div class="fv-fg" id="ftp-sort"></div></div>
       <div class="ftp-row"><b>Quick:</b>${chips([['last', 'Last month vs month before'], ['yoy', 'Same month last year'], ['q', 'Last 3 months vs previous 3'], ['ytd', 'This year vs last year (same months)']], '', 'pre')}</div>
-      <div class="ftp-row"><b>Measure:</b>${chips(MEAS.map(x => [x[0], x[1]]).concat([['all', 'All measures']]), C.m, 'ms')}</div>
+      <div class="ftp-row"><b>Measures:</b>${MEAS.map(([k, l]) => `<button type="button" class="ftp-chip ${C.m !== 'all' && C.sel.includes(k) ? 'on' : ''}" data-ms="${k}" title="Tap to add or remove ${esc(l)}">${esc(l)}</button>`).join('')}<button type="button" class="ftp-chip ${C.m === 'all' ? 'on' : ''}" data-ms="all" title="Every measure in one table">All measures (table)</button><span class="ftp-note" style="margin:0 0 0 4px">Tap more than one to see them together in one chart.</span></div>
       <div class="ftp-row" id="ftp-opts"></div><div id="ftp-out"></div>`;
     const out = res.querySelector('#ftp-out'), opts = res.querySelector('#ftp-opts');
     const mOpts = () => have.slice().reverse().map(m => [m, ftMonthLabel(m)]);
@@ -170,7 +193,14 @@ html.fh-dark .ftp-prev{background:#173029}`;
       else { const y = L.slice(0, 4); C.b = have.filter(m => m.startsWith(y) && m <= L); C.a = inData(C.b.map(m => ymAdd(m, -12))); if (!C.a.length) { toast(`No data for ${+y - 1} yet`); C.a = []; } }
       drops.forEach(d => d.refresh()); paint();
     });
-    res.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { C.m = b.dataset.ms; res.querySelectorAll('[data-ms]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    res.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {
+      const k = b.dataset.ms;
+      if (k === 'all') { C.m = 'all'; C.sel = []; }
+      else if (C.m === 'all') { C.sel = [k]; C.m = k; }
+      else { const i = C.sel.indexOf(k); if (i >= 0) { if (C.sel.length > 1) C.sel.splice(i, 1); } else C.sel.push(k); C.m = C.sel[0]; }
+      res.querySelectorAll('[data-ms]').forEach(x => { x.classList.toggle('on', x.dataset.ms === 'all' ? C.m === 'all' : C.m !== 'all' && C.sel.includes(x.dataset.ms)); x.style.removeProperty('background-color'); x.style.removeProperty('color'); });
+      paint();
+    });
     async function paint() {
       if (!ctx.isCurrent()) return;
       const T0 = FT.tf.chg, rows = ftFilter(all, null, Object.assign({ month: [] }, T0));
@@ -192,6 +222,22 @@ html.fh-dark .ftp-prev{background:#173029}`;
           out.innerHTML = cats.map((c, i) => `<details class="ftp-det" ${i < 3 ? 'open' : ''}><summary><b>${esc(c)}</b></summary>${allMeasHtml(rows.filter(r => (r.category || 'Uncategorised') === c), C.by, P, msr)}</details>`).join('') || '<div class="empty-state"><p>No data.</p></div>';
         } else out.innerHTML = `<div class="ftp-note">Each cell: change % and the change (hover a cell for Before → After). ${esc(lbls(P.a))} → ${esc(lbls(P.b))}${avg ? ' · monthly averages' : ''}.</div>` + allMeasHtml(rows, C.by, P, msr);
         msr.forEach(m => { const T = compareTable(rows, C.by, P, m, C); sheets.push([mName(m), xlRows(T, C.by, P, m)]); });
+      } else if (C.sel.length > 1) {
+        const sel = C.sel.slice();
+        if (C.perCat && C.by !== 'cat') {
+          const cats = [...new Set(rows.map(r => r.category || 'Uncategorised'))].sort();
+          out.innerHTML = cats.map((c, i) => `<details class="ftp-det" ${i < 2 ? 'open' : ''}><summary><b>${esc(c)}</b></summary><div style="padding:8px 10px 0">${multiCards(rows.filter(r => (r.category || 'Uncategorised') === c), C.by, P, sel)}</div>${allMeasHtml(rows.filter(r => (r.category || 'Uncategorised') === c), C.by, P, sel)}</details>`).join('') || '<div class="empty-state"><p>No data.</p></div>';
+        } else {
+          const sp = multiSpec(rows, C.by, P, sel, `changes-multi-${C.by}-${sel.join('-')}`);
+          out.innerHTML = `<div class="ftp-note"><b>${esc(scope)}</b> · ${esc(lbls(P.a))} → ${esc(lbls(P.b))}${avg ? ' · monthly averages' : ''}</div>` + multiCards(rows, C.by, P, sel) + '<div id="ftp-ch"></div>'
+            + `<details class="ftp-det"><summary><b>Numbers table</b> <span class="ftp-note">— change % and change for each ${esc(gName(C.by).toLowerCase())} (hover a cell for Before → After)</span></summary>${allMeasHtml(rows, C.by, P, sel)}</details>`;
+          if (sp) {
+            await ftRenderCharts(out.querySelector('#ftp-ch'), [sp]);
+            const plot = out.querySelector('#ftp-ch .js-plotly-plot');
+            if (plot && plot.on) plot.on('plotly_click', (ev) => { const pt = ev && ev.points && ev.points[0]; if (!pt || !NEXT[C.by]) return; const m = sel[pt.curveNumber] || sel[0]; drill(rows, pt.customdata[0], C.by, P, m, ''); });
+          }
+        }
+        sel.forEach(m => { const T = compareTable(rows, C.by, P, m, C); sheets.push([mName(m), xlRows(T, C.by, P, m)]); });
       } else if (C.perCat && C.by !== 'cat') {
         const cats = [...new Set(rows.map(r => r.category || 'Uncategorised'))].map(c => [c, compareTable(rows.filter(r => (r.category || 'Uncategorised') === c), C.by, P, C.m, C)]).sort((x, y) => Math.abs(y[1].tot.d) - Math.abs(x[1].tot.d));
         out.innerHTML = cats.map(([c, T], i) => { const t = T.tot, d = mDec(C.m); return `<details class="ftp-det" data-c="${i}" ${i < 2 ? 'open' : ''}><summary><b>${esc(c)}</b> · ${t.a == null ? '—' : ftFmt(t.a, d)} → <b>${t.b == null ? '—' : ftFmt(t.b, d)}</b> <b style="color:${upC(C.m, t.d)}">${sign(t.d, d)}${t.p == null ? '' : ` (${t.p > 0 ? '▲' : '▼'}${Math.abs(t.p).toFixed(1)}%)`}</b> <span class="ftp-note">· up in ${T.list.filter(x => x.d > 0).length}, down in ${T.list.filter(x => x.d < 0).length} ${esc(gName(C.by).toLowerCase())}</span></summary>${tableHtml(T, C.by, P, C.m, !!NEXT[C.by])}</details>`; }).join('') || '<div class="empty-state"><p>No data.</p></div>';
