@@ -1444,4 +1444,85 @@
       ${(fl.data || []).length ? `<div class="eb-card" style="margin-top:14px"><h3>My reports</h3><table class="eb-t"><thead><tr><th>Date</th><th>Problem</th><th>Status</th><th>Note</th></tr></thead><tbody>${fl.data.map((f) => `<tr><td>${fd(f.reported_date)}</td><td class="w">${esc(f.fault)}${f.detail ? `<div class="eb-sub">${esc(f.detail)}</div>` : ''}</td><td>${chip(FST, f.status)}</td><td class="w">${esc(f.outcome || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
     main.querySelectorAll('[data-rf]').forEach((x) => { x.onclick = () => { const b = (bk.data || []).find((y) => y.id === x.dataset.rf); faultForm(b, true); }; });
   }
+  // ---------------------------------------------------------------- v205: E-bike savings pop-up (opened from Fuel Trends)
+  // The same numbers as the Savings page: each monthly bill's KM × fuel Rs per KM (Fuel Trends, or the typed rate) − the bill.
+  const canSav = () => { try { return (window.ebNavViews() || []).includes('eb_savings'); } catch (_e) { return false; } };
+  async function savingsPopup() {
+    css();
+    openModal('<div id="eb-sp"><div class="mono">Loading e-bike savings…</div></div>');
+    const md = document.querySelector('#active-modal .modal'); if (md) { md.style.maxWidth = '1120px'; md.style.width = '96vw'; }
+    const box = () => document.getElementById('eb-sp');
+    let d, rates;
+    try { d = await load(); rates = await fuelRates(); }
+    catch (e) { if (box()) box().innerHTML = missing(e) ? SETUP : `<p class="hint">${esc(err(e))}</p>`; return; }
+    const P = E.pop = E.pop || { use: '', per: '6' };
+    const allYm = [...new Set(d.bills.map((r) => String(r.month).slice(0, 7)))].sort();
+    const uses = Object.keys(USE).filter((u) => d.bills.some((r) => (d.bikeById.get(r.bike_id) || {}).use_for === u));
+    const paint = async () => {
+      const b = box(); if (!b) return;
+      if (!allYm.length) { b.innerHTML = `<h2 style="margin-top:0">🔋 E-bike savings</h2><p class="hint">No e-bike bills yet. Add monthly bills (with KM) on the E-Bike Billing page to see savings.</p>`; return; }
+      const last = allYm[allYm.length - 1];
+      const from = P.per === 'all' ? allYm[0] : P.per === 'y' ? last.slice(0, 4) + '-01' : ymAdd(last, -5);
+      const yms = allYm.filter((m) => m >= from && m <= last);
+      const per = new Map(yms.map((m) => [m, { km: 0, bill: 0, fuel: 0, bikes: new Set() }])), grp = new Map();
+      d.bills.forEach((r) => {
+        const ym = String(r.month).slice(0, 7), x = per.get(ym), bk = d.bikeById.get(r.bike_id); if (!x || !bk || (P.use && bk.use_for !== P.use)) return;
+        const km = +r.km || 0, bill = +r.amount || 0, fuel = km * rateFor(rates, bk.use_for, ym).rate;
+        x.km += km; x.bill += bill; x.fuel += fuel; x.bikes.add(r.bike_id);
+        let g = grp.get(bk.use_for); if (!g) grp.set(bk.use_for, g = { km: 0, bill: 0, fuel: 0 }); g.km += km; g.bill += bill; g.fuel += fuel;
+      });
+      const T = [...per.values()].reduce((a, x) => ({ km: a.km + x.km, bill: a.bill + x.bill, fuel: a.fuel + x.fuel }), { km: 0, bill: 0, fuel: 0 }), save = T.fuel - T.bill;
+      const ch = (list, cur, at) => list.map(([k, l]) => `<button type="button" class="btn small ${cur === k ? '' : 'outline'}" data-${at}="${k}">${esc(l)}</button>`).join(' ');
+      const cfg = d.set.fuel_rate || {};
+      b.innerHTML = `<h2 style="margin-top:0">🔋 E-bike savings <span class="eb-sub" style="font-weight:400;font-size:13px">· ${ymLabel(yms[0])} – ${ymLabel(last)}</span></h2>
+        <div class="eb-note">Same numbers as <b>E-Bike → Savings</b>: for each monthly bill, <b>fuel cost</b> = KM × fuel Rs per KM (${cfg.mode === 'manual' ? 'typed rates from E-Bike Access & Settings' : 'from Fuel Trends of the same month — Home Sampling bikes use Home Sampling, courier bikes the Courier categories'}). <b>Saving</b> = fuel cost − e-bike bill.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0">${ch([['', 'Overall']].concat(uses.map((u) => [u, USE[u][0]])), P.use, 'spu')}<span style="width:14px"></span>${ch([['6', 'Last 6 months'], ['y', 'This year'], ['all', 'All months']], P.per, 'spp')}</div>
+        <div class="eb-kpis"><div class="eb-k hero"><small>Saving</small><b>${rs(save)}</b><em>${pct(save, T.fuel)}% less than fuel bikes</em></div>
+          <div class="eb-k"><small>KM on e-bikes</small><b>${n0(T.km)}</b><em>${(per.get(last) || { bikes: new Set() }).bikes.size} bikes billed in ${ymLabel(last)}</em></div>
+          <div class="eb-k"><small>E-bike bills</small><b>${rs(T.bill)}</b><em>Rs ${n2(T.km ? T.bill / T.km : 0)} per km</em></div>
+          <div class="eb-k"><small>Same KM on fuel bikes</small><b>${rs(T.fuel)}</b><em>Rs ${n2(T.km ? T.fuel / T.km : 0)} per km</em></div></div>
+        <div id="eb-spc"></div>
+        ${!P.use && grp.size > 1 ? `<div class="eb-tw free" style="margin-bottom:10px"><table class="eb-t"><thead><tr><th>Group</th><th class="n">KM</th><th class="n">E-bike bill</th><th class="n">Fuel cost (same KM)</th><th class="n">Saving</th><th class="n">Saving %</th></tr></thead><tbody>
+          ${[...grp.entries()].map(([u, g]) => `<tr><td>${esc((USE[u] || [u])[0])}</td><td class="n">${n0(g.km)}</td><td class="n">${n0(g.bill)}</td><td class="n">${n0(g.fuel)}</td><td class="n ${g.fuel - g.bill >= 0 ? 'eb-good' : 'eb-bad'}">${n0(g.fuel - g.bill)}</td><td class="n">${pct(g.fuel - g.bill, g.fuel)}%</td></tr>`).join('')}</tbody></table></div>` : ''}
+        <div class="eb-tw free" style="max-height:330px;overflow:auto"><table class="eb-t"><thead><tr><th>Month</th><th class="n">Bikes</th><th class="n">KM</th><th class="n">E-bike bill</th><th class="n">E-bike Rs/km</th><th class="n">Fuel Rs/km</th><th class="n">Fuel cost (same KM)</th><th class="n">Saving</th><th class="n">Saving %</th></tr></thead><tbody>
+          ${yms.slice().reverse().map((m) => { const x = per.get(m); return `<tr><td>${ymLabel(m)}</td><td class="n">${x.bikes.size}</td><td class="n">${n0(x.km)}</td><td class="n">${n0(x.bill)}</td><td class="n">${x.km ? n2(x.bill / x.km) : '—'}</td><td class="n">${x.km ? n2(x.fuel / x.km) : '—'}</td><td class="n">${n0(x.fuel)}</td><td class="n ${x.fuel - x.bill >= 0 ? 'eb-good' : 'eb-bad'}">${n0(x.fuel - x.bill)}</td><td class="n">${pct(x.fuel - x.bill, x.fuel)}%</td></tr>`; }).join('')}
+          <tr style="font-weight:700"><td>Total</td><td></td><td class="n">${n0(T.km)}</td><td class="n">${n0(T.bill)}</td><td class="n">${T.km ? n2(T.bill / T.km) : '—'}</td><td class="n">${T.km ? n2(T.fuel / T.km) : '—'}</td><td class="n">${n0(T.fuel)}</td><td class="n ${save >= 0 ? 'eb-good' : 'eb-bad'}">${n0(save)}</td><td class="n">${pct(save, T.fuel)}%</td></tr></tbody></table></div>
+        <div class="eb-acts" style="margin-top:10px"><button class="btn outline small" type="button" id="eb-spx">⬇ Download Excel</button><button class="btn small" type="button" id="eb-spo">Open the E-Bike Savings page →</button></div>`;
+      b.querySelectorAll('[data-spu]').forEach((x) => { x.onclick = () => { P.use = x.dataset.spu; paint(); }; });
+      b.querySelectorAll('[data-spp]').forEach((x) => { x.onclick = () => { P.per = x.dataset.spp; paint(); }; });
+      b.querySelector('#eb-spo').onclick = () => { closeModal(); navigateTo('eb_savings'); };
+      b.querySelector('#eb-spx').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(yms.map((m) => { const x = per.get(m); return { Month: ymLabel(m), Group: P.use ? USE[P.use][0] : 'Overall', Bikes: x.bikes.size, KM: Math.round(x.km), 'E-bike bill': Math.round(x.bill), 'E-bike Rs/km': x.km ? +(x.bill / x.km).toFixed(2) : '', 'Fuel Rs/km': x.km ? +(x.fuel / x.km).toFixed(2) : '', 'Fuel cost (same KM)': Math.round(x.fuel), Saving: Math.round(x.fuel - x.bill), 'Saving %': pct(x.fuel - x.bill, x.fuel) }; })), 'E-bike savings'); await fhSaveXlsx(wb, `e-bike-savings-${yms[0]}-to-${last}.xlsx`); } catch (e) { toast(String(e.message || e)); } };
+      // two small graphs (the Fuel Trends graph engine is already loaded on that page)
+      if (typeof ftRenderCharts === 'function' && typeof ftShortTicks === 'function') {
+        const L = yms.map(ymLabel), TT = ftShortTicks(yms), xs = yms.map((m) => per.get(m)), sv = xs.map((x) => Math.round(x.fuel - x.bill)); let c = 0; const cum = sv.map((v) => (c += v));
+        const dk = document.documentElement.classList.contains('fh-dark'), EB = dk ? '#8fa0ff' : '#1E2A6E', cmp = (n) => (typeof ftCompact === 'function' ? ftCompact(n) : n0(n));
+        const ax = { type: 'category', tickvals: L, ticktext: TT, tickangle: 0, tickfont: { size: 9.5 }, showgrid: false, automargin: true, fixedrange: true };
+        const ya = (r, extra) => Object.assign({ range: r, nticks: 5, gridcolor: dk ? '#262f62' : '#eef0f7', griddash: 'dot', zeroline: false, separatethousands: true, automargin: true, tickfont: { size: 9.5 }, fixedrange: true }, extra || {});
+        const lg = { orientation: 'h', y: -0.3, x: 0, font: { size: 10.5 } };
+        await ftRenderCharts(b.querySelector('#eb-spc'), [
+          { id: 'ebsav-cost', title: 'Fuel bike vs e-bike — cost per month (Rs)', sub: 'same KM', accent: '#2e7d4f', h: 220,
+            traces: [{ type: 'bar', name: 'Fuel bike (same KM)', x: L, y: xs.map((x) => Math.round(x.fuel)), marker: { color: '#e0a02a' }, text: xs.map((x) => cmp(x.fuel)), textposition: 'outside', textangle: 0, cliponaxis: false, textfont: { size: 9 }, hovertemplate: '%{x}<br>Fuel bike: <b>Rs %{y:,.0f}</b><extra></extra>' },
+                     { type: 'bar', name: 'E-bike bill', x: L, y: xs.map((x) => Math.round(x.bill)), marker: { color: EB }, text: xs.map((x) => cmp(x.bill)), textposition: 'outside', textangle: 0, cliponaxis: false, textfont: { size: 9 }, hovertemplate: '%{x}<br>E-bike: <b>Rs %{y:,.0f}</b><extra></extra>' }],
+            csv: yms.map((m, i) => ({ Month: L[i], 'Fuel bike (Rs)': Math.round(xs[i].fuel), 'E-bike bill (Rs)': Math.round(xs[i].bill) })),
+            layout: { barmode: 'group', bargap: 0.3, uniformtext: { mode: false }, showlegend: true, legend: lg, hovermode: 'closest', margin: { l: 44, r: 8, t: 14, b: 50 }, xaxis: ax, yaxis: ya([0, Math.max(1, ...xs.map((x) => Math.max(x.fuel, x.bill))) * 1.25]) } },
+          { id: 'ebsav-save', title: 'Saving per month and total so far (Rs)', sub: 'bars = month · line = running total', accent: '#2e7d4f', h: 220,
+            traces: [{ type: 'bar', name: 'Saving', x: L, y: sv, marker: { color: sv.map((v) => (v >= 0 ? '#2e7d4f' : '#c0532f')) }, text: sv.map((v) => cmp(v)), textposition: 'outside', textangle: 0, cliponaxis: false, textfont: { size: 9 }, hovertemplate: '%{x}<br>Saving: <b>Rs %{y:,.0f}</b><extra></extra>' },
+                     { type: 'scatter', mode: 'lines+markers', name: 'Total so far', x: L, y: cum, yaxis: 'y2', line: { color: '#d9962b', width: 2.4 }, marker: { color: '#d9962b', size: 6 }, hovertemplate: '%{x}<br>Total so far: <b>Rs %{y:,.0f}</b><extra></extra>' }],
+            csv: yms.map((m, i) => ({ Month: L[i], 'Saving (Rs)': sv[i], 'Total so far (Rs)': cum[i] })),
+            layout: { bargap: 0.4, uniformtext: { mode: false }, showlegend: true, legend: lg, hovermode: 'closest', margin: { l: 44, r: 44, t: 14, b: 50 }, xaxis: ax, yaxis: ya([Math.min(0, ...sv) * 1.3, Math.max(1, ...sv) * 1.3]), yaxis2: ya([Math.min(0, ...cum) * 1.2, Math.max(1, ...cum) * 1.2], { overlaying: 'y', side: 'right', showgrid: false }) } }]);
+      }
+    };
+    await paint();
+  }
+  window.fhEbSavingsPopup = savingsPopup;
+  // the button sits next to "Executive dashboard" on Fuel Trends (only for people who can see e-bike Savings)
+  let ebT = 0;
+  const addBtn = () => {
+    ebT = 0;
+    const st = document.querySelector('.fe-strip'); if (!st || st.querySelector('.eb-savbtn') || !canSav()) return;
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'fe-btn eb-savbtn'; x.textContent = '🔋 E-bike savings'; x.title = 'See how much the e-bikes save compared with fuel bikes';
+    x.style.background = 'linear-gradient(160deg,#2f8a58,#1E7A4C)'; x.onclick = () => savingsPopup();
+    const ex = st.querySelector('.fe-btn'); if (ex) { ex.after(x); x.style.marginLeft = '8px'; } else st.appendChild(x);
+  };
+  new MutationObserver(() => { if (!ebT) ebT = setTimeout(addBtn, 250); }).observe(document.body, { childList: true, subtree: true });
 })();
