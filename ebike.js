@@ -168,8 +168,8 @@
     .eb-tabs button.on b{background:rgba(255,255,255,.22)}
     .eb-seg{display:flex;gap:8px;flex-wrap:wrap} .eb-seg label{display:flex;gap:7px;align-items:center;border:1px solid #dfe3ee;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:13px;font-weight:600;color:#1E2A6E}
     .eb-seg label:has(input:checked){background:#1E2A6E;color:#fff;border-color:#1E2A6E} .eb-seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none} .eb-seg label{position:relative} .eb-seg label:has(input:focus-visible){box-shadow:0 0 0 3px rgba(74,91,194,.3)}
-    .eb-two{display:grid;grid-template-columns:1fr 1fr;gap:10px} .eb-three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
-    @media (max-width:560px){.eb-two,.eb-three{grid-template-columns:1fr}.eb-hb div{grid-template-columns:90px 1fr 60px}}
+    .eb-two{display:grid;grid-template-columns:1fr 1fr;gap:10px} .eb-three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px} .eb-three.eb-lg3{grid-template-columns:1fr 1fr 1.4fr}
+    @media (max-width:560px){.eb-two,.eb-three,.eb-three.eb-lg3{grid-template-columns:1fr}.eb-hb div{grid-template-columns:90px 1fr 60px}}
     .eb-box{border:1px solid #e3e7f2;border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#fafbff}
     .eb-box h4{margin:0 0 8px;font-size:13px;color:#1E2A6E}
     .eb-log{display:flex;flex-direction:column;gap:0;max-height:60vh;overflow:auto}
@@ -633,22 +633,32 @@
       refill: () => fillR(rg.value && rg.value !== '__new' ? rg.value : '', cs.value && cs.value !== '__new' ? cs.value : '')
     };
   }
-  function editBike(b) {
+  // v208: colours (Red, Blue, Black + the Super Admin's own, ebike_settings key 'colours'); JBR app login; registration like fuel bikes
+  const COLOURS = () => { const extra = Array.isArray(E.d && E.d.set && E.d.set.colours) ? E.d.set.colours : []; return [...new Set(['Red', 'Blue', 'Black', ...extra].map((c) => String(c).trim()).filter(Boolean))]; };
+  const isJbr = (coId) => { const c = E.d.coById.get(coId) || {}; return /jbr/i.test((c.code || '') + ' ' + (c.name || '')); };
+  async function editBike(b) {
     const d = E.d; const uses = b ? Object.keys(USE) : useChoices();
+    let lg = null; if (b) { try { const r = await sb.from('ebike_logins').select('login_name, username, password').eq('bike_id', b.id).maybeSingle(); if (!r.error) lg = r.data; } catch (_e) {} }
+    const cols = COLOURS(); if (b && b.color && !cols.some((c) => lc(c) === lc(b.color))) cols.push(b.color);
     openModal(`<h2 style="margin-top:0">${b ? 'Edit e-bike' : 'Add e-bike to stock'}</h2>${cityList()}
       <form id="eb-ef">
         <div class="eb-two"><div class="form-row"><label>Company</label><select id="eb-co" required>${d.companies.filter((c) => c.active !== false || (b && c.id === b.company_id)).map((c) => `<option value="${c.id}" ${b && b.company_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
           <div class="form-row"><label>Used for</label><select id="eb-use">${uses.map((k) => `<option value="${k}" ${b && b.use_for === k ? 'selected' : ''}>${USE[k][0]}</option>`).join('')}</select></div></div>
-        <div class="eb-three"><div class="form-row"><label>Registration no</label><input id="eb-reg" value="${esc(b ? b.reg_no : '')}" placeholder="e.g. LEA-24-1234"></div>
+        <div class="eb-three"><div class="form-row"><label>Registration no</label><input id="eb-reg" value="${esc(b ? b.reg_no : '')}" placeholder="e.g. LEA-1234" title="Same format as fuel bikes: 1–3 letters, a dash, 1–4 numbers (e.g. LEA-1234)"></div>
           <div class="form-row"><label>Engine / motor no</label><input id="eb-eng" value="${esc(b ? b.engine_no : '')}" required></div>
           <div class="form-row"><label>Chassis no</label><input id="eb-chs" value="${esc(b ? b.chassis_no : '')}" required></div></div>
         <div class="eb-three"><div class="form-row"><label>Model</label><input id="eb-mod" value="${esc(b ? b.model : '')}"></div>
-          <div class="form-row"><label>Colour</label><input id="eb-col" value="${esc(b ? b.color : '')}"></div>
-          <div class="form-row"><label>Battery no</label><input id="eb-bat" value="${esc(b ? b.battery_no : '')}"></div></div>
+          <div class="form-row"><label>Colour</label><select id="eb-col"><option value="">— Choose —</option>${cols.map((c) => `<option value="${esc(c)}" ${b && lc(b.color) === lc(c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}${isSuperAdmin() ? '<option value="__new">+ Add a colour…</option>' : ''}</select></div>
+          <div class="form-row"><label>Battery no <span class="eb-sub">(optional)</span></label><input id="eb-bat" value="${esc(b ? b.battery_no : '')}"></div></div>
+        <div class="eb-box" id="eb-lgbox" style="display:none"><h4>🔑 JBR app login of this bike</h4>
+          <div class="eb-three eb-lg3"><div class="form-row"><label>Login name</label><input id="eb-lgn" value="${esc(lg ? lg.login_name || '' : '')}" autocomplete="off"></div>
+            <div class="form-row"><label>Username</label><input id="eb-lgu" value="${esc(lg ? lg.username || '' : '')}" autocomplete="off"></div>
+            <div class="form-row"><label>Password</label><div style="display:flex;gap:6px"><input id="eb-lgp" type="password" value="${esc(lg ? lg.password || '' : '')}" autocomplete="new-password" style="flex:1"><button class="btn small outline" type="button" id="eb-lgs" title="Show or hide the password">Show</button></div></div></div>
+          <p class="hint" style="margin:0">Only people who manage this bike can see these. Riders cannot.</p></div>
         ${placeHtml('eb-pl', b && b.region_id, b ? b.city : '')}
-        <div class="eb-three"><div class="form-row"><label>Received on</label><input type="date" id="eb-rd" value="${esc(b ? b.received_date || '' : today())}"></div>
-          <div class="form-row"><label>Purchase cost (Rs)</label><input type="number" min="0" step="1" id="eb-pc" value="${esc(b ? b.purchase_cost ?? '' : '')}"></div>
-          <div class="form-row"><label>Monthly rent (Rs)</label><input type="number" min="0" step="1" id="eb-mr" value="${esc(b ? b.monthly_rent ?? '' : '')}"></div></div>
+        <div class="eb-two"><div class="form-row"><label>Received at CL on</label><input type="date" id="eb-rd" value="${esc(b ? b.received_date || '' : today())}" max="${today()}"></div>
+          <div class="form-row"><label>Issued to rider on</label><input value="${esc(b && d.openIssue.get(b.id) ? fd(d.openIssue.get(b.id).issued_date) : 'Set when issued')}" disabled></div></div>
+        <p class="hint" style="margin:-4px 0 8px">The monthly rent is not kept here: it can change every month, so it comes from <b>Billing → Charges schedule</b> and each month's bill.</p>
         <div class="form-row"><label>Receiving note / remark</label><input id="eb-rm" value="${esc(b ? b.remark || b.received_note || '' : '')}" placeholder="e.g. received with charger and 2 keys"></div>
         ${b && full() ? `<div class="form-row"><label>Status</label><select id="eb-st">${Object.keys(ST).map((k) => `<option value="${k}" ${b.status === k ? 'selected' : ''}>${ST[k][0]}</option>`).join('')}</select><p class="hint" style="margin:4px 0 0">Normally the status changes by itself (Issue, Take back, Repairs). Change it here only to correct a mistake.</p></div>` : ''}
         <button class="btn-primary" type="submit" id="eb-go">${b ? 'Save' : 'Add to stock'}</button>
@@ -656,10 +666,34 @@
     const $ = (x) => document.getElementById(x);
     const pl = wirePlace('eb-pl', () => $('eb-use').value, b ? ebOf(b) : '', b ? b.city : '');
     $('eb-use').onchange = () => pl.refill && pl.refill();
+    const showLg = () => { $('eb-lgbox').style.display = isJbr($('eb-co').value) || (lg && (lg.username || lg.password || lg.login_name)) ? '' : 'none'; };
+    $('eb-co').addEventListener('change', showLg); showLg();
+    $('eb-lgs').onclick = () => { const i = $('eb-lgp'); i.type = i.type === 'password' ? 'text' : 'password'; $('eb-lgs').textContent = i.type === 'password' ? 'Show' : 'Hide'; };
+    $('eb-col').onchange = async () => {
+      if ($('eb-col').value !== '__new') return;
+      const nmv = (prompt('New colour name (e.g. Grey, White):') || '').trim(); const sel = $('eb-col');
+      if (!nmv) { sel.value = ''; return; }
+      if (!COLOURS().some((c) => lc(c) === lc(nmv))) {
+        const next = [...new Set([...(Array.isArray(E.d.set.colours) ? E.d.set.colours : []), nmv])];
+        const { error } = await sb.from('ebike_settings').upsert({ key: 'colours', value: next, updated_at: new Date().toISOString() });
+        if (error) { toast(err(error)); sel.value = ''; return; }
+        E.d.set.colours = next; toast(`Colour “${nmv}” added for everyone`);
+      }
+      const o = document.createElement('option'); o.value = nmv; o.textContent = nmv; sel.insertBefore(o, sel.querySelector('option[value="__new"]')); sel.value = nmv;
+    };
     $('eb-ef').onsubmit = async (ev) => {
       ev.preventDefault();
-      const t = (x) => ($(x).value || '').trim() || null; const nm = (x) => ($(x).value === '' ? null : +$(x).value);
-      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value, reg_no: t('eb-reg'), engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: t('eb-col'), battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, purchase_cost: nm('eb-pc'), monthly_rent: nm('eb-mr'), remark: t('eb-rm') };
+      const t = (x) => ($(x).value || '').trim() || null;
+      // registration: the fuel-bike format (ABC-1234); the Super Admin may keep another format as an exception
+      let reg = t('eb-reg');
+      if (reg && !(b && reg === b.reg_no)) {
+        const f = typeof fhBikeFmt === 'function' ? fhBikeFmt(reg) : '';
+        if (f) reg = f;
+        else if (isSuperAdmin()) { if (!confirm(`“${reg}” is not in the usual format (1–3 letters, a dash, 1–4 numbers, e.g. LEA-1234).\n\nSave it anyway as an exception?`)) return; }
+        else { toast('Registration must look like LEA-1234 (1–3 letters, a dash, 1–4 numbers). Ask the Super Admin for another format.'); return; }
+      }
+      const colv = $('eb-col').value === '__new' ? null : ($('eb-col').value || null);
+      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value, reg_no: reg, engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: colv, battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, remark: t('eb-rm') };
       if (b && $('eb-st')) p.status = $('eb-st').value;
       if (b && b.status === 'issued' && p.status && p.status !== 'issued' && E.d.openIssue.get(b.id)) { toast('Use “Take back” to bring an issued bike back to stock.'); return; }
       const dup = (k, label) => p[k] && E.d.bikes.some((x) => x.id !== (b && b.id) && lc(x[k]) === lc(p[k])) ? label : null;
@@ -670,6 +704,13 @@
       $('eb-go').disabled = false;
       if (r.error) { toast(err(r.error)); return; }
       if (!r.data || !r.data.length) { toast('You do not have permission for this bike (check “Used for”, region and city).'); return; }
+      // JBR app login (own table, needs migration_100)
+      const L = { login_name: t('eb-lgn'), username: t('eb-lgu'), password: ($('eb-lgp').value || '') || null };
+      const lgChanged = !lg ? (L.login_name || L.username || L.password) : (L.login_name !== (lg.login_name || null) || L.username !== (lg.username || null) || L.password !== (lg.password || null));
+      if ($('eb-lgbox').style.display !== 'none' && lgChanged) {
+        const lr = await sb.from('ebike_logins').upsert({ bike_id: r.data[0].id, ...L }, { onConflict: 'bike_id' });
+        if (lr.error) toast(/ebike_logins|schema cache|does not exist/i.test(lr.error.message || '') ? 'Bike saved. The app login needs migration_100.sql in Supabase first.' : 'Bike saved, but the app login was not: ' + err(lr.error));
+      }
       closeModal(); toast(b ? 'Saved' : 'E-bike added to stock'); refresh();
     };
   }
@@ -800,15 +841,15 @@
   function upload() {
     const d = E.d;
     openModal(`<h2 style="margin-top:0">Upload e-bikes (Excel / CSV)</h2>
-      <p class="hint" style="margin-top:0">Adds new bikes to stock. Columns: <b>Company</b> (JBR / ZYP or the full name), <b>Reg no</b>, <b>Engine no</b>, <b>Chassis no</b>, Battery no, Model, Colour, Used for (Home Sampling / Courier / Other), Region, City, Received on, Purchase cost, Monthly rent, Remark. The file itself is not saved anywhere.</p>
+      <p class="hint" style="margin-top:0">Adds new bikes to stock. Columns: <b>Company</b> (JBR / ZYP or the full name), <b>Reg no</b> (like LEA-1234), <b>Engine no</b>, <b>Chassis no</b>, Battery no (optional), Model, Colour, Used for (Home Sampling / Courier / Other), Region, City, Received at CL on, Remark. The file itself is not saved anywhere.</p>
       <div class="eb-acts"><button class="btn outline small" type="button" id="eb-tpl">⬇ Download the template</button></div>
       <input type="file" id="eb-file" accept=".xlsx,.xls,.csv"><div id="eb-prev" style="margin-top:10px"></div>`);
     const $ = (x) => document.getElementById(x);
     $('eb-tpl').onclick = async () => {
       try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const r0 = (regAll()[0] || {}).name || 'Lahore Center';
-        const ws = XLSX.utils.aoa_to_sheet([['Company', 'Reg no', 'Engine no', 'Chassis no', 'Battery no', 'Model', 'Colour', 'Used for', 'Region', 'City', 'Received on', 'Purchase cost', 'Monthly rent', 'Remark'],
-          ['JBR', 'LEA-24-1001', 'MTR00123', 'CHS00987', 'BT-5501', 'E-Swap 60V', 'Blue', 'Home Sampling', r0, 'Lahore', today(), 0, 0, ''], ['ZYP', 'LEB-24-2002', 'ZM-4455', 'ZC-7788', '', 'ZYP Cargo', 'Red', 'Courier', r0, 'Lahore', today(), 0, 0, '']]);
-        ws['!cols'] = [10, 14, 14, 14, 12, 14, 10, 14, 18, 12, 12, 12, 12, 20].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'E-bikes');
+        const ws = XLSX.utils.aoa_to_sheet([['Company', 'Reg no', 'Engine no', 'Chassis no', 'Battery no', 'Model', 'Colour', 'Used for', 'Region', 'City', 'Received on', 'Remark'],
+          ['JBR', 'LEA-1001', 'MTR00123', 'CHS00987', 'BT-5501', 'E-Swap 60V', 'Blue', 'Home Sampling', r0, 'Lahore', today(), ''], ['ZYP', 'LEB-2002', 'ZM-4455', 'ZC-7788', '', 'ZYP Cargo', 'Red', 'Courier', r0, 'Lahore', today(), '']]);
+        ws['!cols'] = [10, 14, 14, 14, 12, 14, 10, 14, 18, 12, 12, 20].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'E-bikes');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Companies'], ...d.companies.map((c) => [c.code + ' = ' + c.name]), [''], ['Region names'], ...(EBR.list.length ? EBR.list.map((g) => [g.name]) : regAll().map((g) => [g.name]))]), 'Names you can use');
         XLSX.writeFile(wb, 'e-bike-upload-template.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
@@ -821,9 +862,11 @@
       const ok = [], bad = [];
       raw.forEach((r, ix) => {
         const line = ix + 2; const co = g(r, 'company'); const c = d.companies.find((x) => lc(x.code) === lc(co) || lc(x.name) === lc(co) || (co && lc(x.name).startsWith(lc(co))));
-        const reg = g(r, 'regno', 'registrationno', 'registration', 'reg'); const eng = g(r, 'engineno', 'engine', 'motorno'); const chs = g(r, 'chassisno', 'chassis', 'chesisno');
-        if (!reg && !eng && !chs) return;
+        const reg0 = g(r, 'regno', 'registrationno', 'registration', 'reg'); const eng = g(r, 'engineno', 'engine', 'motorno'); const chs = g(r, 'chassisno', 'chassis', 'chesisno');
+        if (!reg0 && !eng && !chs) return;
         const why = [];
+        const regF = reg0 && typeof fhBikeFmt === 'function' ? fhBikeFmt(reg0) : ''; const reg = regF || reg0;
+        if (reg0 && !regF && !isSuperAdmin()) why.push('reg no “' + reg0 + '” is not like LEA-1234');
         if (!c) why.push('company not found'); if (!eng) why.push('engine no missing'); if (!chs) why.push('chassis no missing');
         if (reg && have.reg.has(lc(reg))) why.push('reg no already in list'); if (eng && have.eng.has(lc(eng))) why.push('engine no already in list'); if (chs && have.chs.has(lc(chs))) why.push('chassis no already in list');
         const useRaw = lc(g(r, 'usedfor', 'use')); const use = /cour/.test(useRaw) ? 'courier' : /oth/.test(useRaw) ? 'other' : 'home_sampling';
@@ -832,7 +875,7 @@
         if (why.length) { bad.push(`Row ${line}: ${why.join(', ')}`); return; }
         if (reg) have.reg.add(lc(reg)); have.eng.add(lc(eng)); have.chs.add(lc(chs));
         const num = (v) => (v === '' ? null : +String(v).replace(/[, ]/g, '') || 0);
-        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: g(r, 'model') || null, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedon', 'received', 'receiveddate')), purchase_cost: num(g(r, 'purchasecost', 'cost')), monthly_rent: num(g(r, 'monthlyrent', 'rent')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
+        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: g(r, 'model') || null, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedatclon', 'receivedon', 'received', 'receiveddate')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
       });
       $('eb-prev').innerHTML = `<p><span class="eb-good">${ok.length} ready to add</span>${bad.length ? ` · <span class="eb-bad">${bad.length} with problems</span>` : ''}</p>
         ${bad.length ? `<div class="eb-box" style="max-height:160px;overflow:auto;font-size:12.5px">${bad.slice(0, 200).map(esc).join('<br>')}</div>` : ''}
