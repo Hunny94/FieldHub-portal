@@ -1253,7 +1253,17 @@ async function fhLoginCodeGate(){
   try { return await fhFuel2fa.loginGate(); } catch (_e) { return true; }
 }
 
+// v206: on sign-out (also the automatic one) close every pop-up and full-screen view, so nothing stays on top of the sign-in page
+function fhCloseOverlays(){
+  try {
+    document.querySelectorAll('#fe-ov, .modal-overlay, #rq-drawer, #rq-drawer-bg, #fhm-pan, .fh-more-pan, .frms-pop, .fh-ra-menu, #fh-more-menu, #fh3d-menu, #fh-appear-menu, #flg-pop').forEach(e => e.remove());
+    const bot = document.getElementById('fh-bot'); if (bot) bot.classList.remove('open', 'show', 'on');
+    document.documentElement.style.overflow = ''; document.body.style.overflow = '';
+    (window.FH_ON_LOGOUT || []).forEach(f => { try { f(); } catch (_e) {} });
+  } catch (_e) {}
+}
 function showAuthScreen(){
+  fhCloseOverlays();
   document.body.classList.remove('fh-app');
   try { const a = document.getElementById('auth-screen'); a.classList.remove('fh-handoff', 'fh-handoff-out'); } catch (_e) {}
   fhApplyTheme();   // v164: the sign-in page follows the same light/dark choice as the portal
@@ -1310,6 +1320,9 @@ async function afterLogin(user){
     return;
   }
 
+  // v206: check "not used for a while" BEFORE the portal is shown (a laptop switched off last night opens on the sign-in page)
+  state.systemSettings = sysSettings || {};
+  if (fhIdleExpiredAtStart()) { try { localStorage.removeItem('fh_last_act_' + state.user.id); } catch (_e) {} await doLogout(); toast('You were signed out because the website was not used for a while.'); return; }
   // v141: right after Sign In, the sign-in page stays on top (button shows a loading circle) until the first page is ready
   let fhHand = false; try { fhHand = !!(window.fhHandoff && window.__fhFreshLogin && window.fhHandoff.begin()); } catch (_e) { fhHand = false; }
   if (!fhHand) document.getElementById('auth-screen').style.display = 'none';
@@ -2116,7 +2129,10 @@ function clearAuthMessage(){
 async function doLogout(){
   // the phone keeps its alert registration on purpose, so alerts still reach it after signing out
   window.__fhUserLogout = true;
-  await sb.auth.signOut();
+  fhCloseOverlays();
+  // v206: never hang on a slow or missing network (e.g. just after the laptop wakes): wait at most 4 s, then sign out on this computer only
+  try { await Promise.race([sb.auth.signOut(), new Promise((_r, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]); }
+  catch (_e) { try { await sb.auth.signOut({ scope: 'local' }); } catch (_e2) {} }
   state.user = null; state.profile = null;
   const phoneEl = document.getElementById('login-phone');
   const pwEl = document.getElementById('login-password');
