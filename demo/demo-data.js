@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 11;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 12;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -478,6 +478,8 @@ window.FHDEMO_SEED = function (todayIso) {
     add('ebike_expenses', { id: uid(), bike_id: null, company_id: null, exp_date: day(20), kind: 'Accessories', amount: 18000, note: 'Helmets and phone holders', created_by: P.inv.id, created_at: ts(20) });
     add('ebike_settings', { key: 'courier_total', value: { _all: 26, 'Gulberg': 8, 'Johar Town': 6, 'Multan Cantt': 4 }, updated_by: P.super.id, updated_at: ts(30) });
     add('ebike_settings', { key: 'fuel_rate', value: { mode: 'trends' }, updated_by: P.super.id, updated_at: ts(30) });
+    // v206: sample schedule of charges (rent per bike, free KM, Rs per KM above that)
+    add('ebike_settings', { key: 'charges', value: { [coJ.id]: [{ from: ym(8), rent: 4500, free_km: 3000, bands: [{ from: 3001, to: 4000, rate: 2 }, { from: 4001, to: null, rate: 3 }] }], [coZ.id]: [{ from: ym(8), rent: 5000, free_km: 3000, bands: [{ from: 3001, to: null, rate: 2.5 }] }] }, updated_by: P.super.id, updated_at: ts(30) });
     add('ebike_access', { user_id: P.poc.id, can_manage: false, pages: ['eb_dash', 'eb_bikes'], region_ids: [], cities: [], uses: [], note: 'Sample', updated_by: P.super.id, updated_at: ts(10) });
     let lid = 1;
     const lg = (b, action, detail, who, n) => add('ebike_log', { id: lid++, bike_id: b ? b.id : null, action, detail, by_user: who.id, by_name: who.full_name, at: ts(n) });
