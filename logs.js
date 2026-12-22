@@ -164,7 +164,7 @@
     if (document.getElementById('flg-css')) return;
     const s = document.createElement('style'); s.id = 'flg-css';
     s.textContent = `#fh-logbtn{margin-left:8px}.topbar{gap:6px}
-#fh-errchip{background:#c0392b!important;color:#fff!important;border-radius:999px;font-weight:700}
+#fh-errchip{background:#c0392b!important;color:#fff!important;border-radius:999px;font-weight:700}#fh-errchip.ok{background:rgba(255,255,255,.14)!important;color:#E8ECFF!important;font-weight:600;border:1px solid rgba(255,255,255,.22)}
 .flg-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px}
 .flg-seg{display:inline-flex;background:#eef0f8;border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
 .flg-seg button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:#46506e;padding:5px 12px;border-radius:999px;white-space:nowrap}
@@ -375,10 +375,12 @@ html.fh-dark .flg-spark i{background:#4a5aa8}html.fh-dark .flg-spark i.hi{backgr
       try {
         const { count } = await sb.from('error_logs').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - 864e5).toISOString());
         const host = document.querySelector('.top-ribbon-actions'); let c = document.getElementById('fh-errchip');
-        if (!count) { if (c) c.remove(); }
-        else if (host) {
+        // v214: the button always shows for the Super Admin — red with the number, or a quiet "No errors" that still opens the list
+        if (host) {
           if (!c) { c = document.createElement('button'); c.id = 'fh-errchip'; c.className = 'ribbon-link'; c.type = 'button'; host.prepend(c); c.onclick = () => window.fhLogsErrors(); }
-          c.textContent = `⚠ ${count} error${count === 1 ? '' : 's'}`; c.title = `${count} error${count === 1 ? '' : 's'} or failed sign-in${count === 1 ? '' : 's'} in the last 24 hours — click to see them`; c.dataset.fht = '1';
+          const n = count || 0; c.classList.toggle('ok', !n);
+          c.textContent = n ? `⚠ ${n} error${n === 1 ? '' : 's'}` : '✓ No errors';
+          c.title = n ? `${n} error${n === 1 ? '' : 's'} or failed sign-in${n === 1 ? '' : 's'} in the last 24 hours — click to see them` : 'No errors or failed sign-ins in the last 24 hours — click to see older ones'; c.dataset.fht = '1';
         }
       } catch (_e) {}
     }
