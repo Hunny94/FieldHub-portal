@@ -723,7 +723,7 @@
   (function () {
     const CATS = ['roster', 'profiles', 'requests', 'tasks', 'circulars', 'tools', 'resigned', 'fuel', 'devices', 'queries', 'settings', 'errors'];
     const can = (c, cat) => isSuper(c) || T('custom_permissions').some((x) => x.profile_id === c.uid && (x.permission_key === 'logs:all' || x.permission_key === 'logs:' + cat));
-    const ACT = { profiles: /(team|member|profile|user|account|password|permission|access|role|sign)/, requests: /request/, tasks: /task/, circulars: /circular/, tools: /(tool|issu|expir|uniform|helmet)/, settings: /(setting|region|categor|designation|shift|hotspot|top perf|banner|knowledge|resource)/, queries: /quer/, roster: /roster/ };
+    const ACT = { profiles: /(team|member|profile|user|account|password|permission|access|role|sign)/, requests: /request/, tasks: /task/, circulars: /circular/, tools: /(tool|issu|expir|uniform|helmet)/, settings: /(setting|region|categor|designation|shift|hotspot|top perf|banner|knowledge|resource)/, queries: /quer/, roster: /roster/, fuel: /fuel/ };   // v206: fuel line = migration_99
     const src = (name, table, col, from, to, n, f) => T(table).filter((r) => r[col] && r[col] >= from && r[col] < to && (!f || f(r))).sort((a, b) => (a[col] < b[col] ? 1 : -1)).slice(0, n).map((r) => Object.assign({}, r, { src: name, at_: r[col] }));
     Object.assign(R, {
       fh_log_cats: (a, c) => CATS.filter((k) => can(c, k)),
@@ -735,7 +735,19 @@
             devices: [['pos', 'pos_events', 'created_at'], ['printer', 'prn_events', 'created_at'], ['ebike', 'ebike_log', 'at']], resigned: [['exit', 'fh_exit_log', 'done_at']], queries: [['query', 'hq_messages', 'created_at']], errors: [['error', 'error_logs', 'created_at']] }[k] || [];
           more.forEach(([nm, tb, col]) => { out = out.concat(src(nm, tb, col, from, to, n, nm === 'query' ? (r) => r.kind === 'event' : null)); });
         });
-        return out; }
+        return out; },
+      // v206: Super Admin — space & clean-up (demo copy of migration_99)
+      fh_logs_space: (a, c) => { if (!isSuper(c)) return err('Only the Super Admin can see this.');
+        const L = [['activity_log', 'created_at', 'Activity log (changes, sign-ins, settings)'], ['error_logs', 'created_at', 'Errors & failed sign-ins'], ['fr_log', 'at', 'Fuel reimbursement log'], ['roster_change_log', 'changed_at', 'Roster change history'], ['ebike_log', 'at', 'E-bike history'], ['pos_events', 'created_at', 'POS machine history'], ['prn_events', 'created_at', 'Barcode printer history'], ['fh_exit_log', 'done_at', 'Resigned-staff checklist log'], ['fh_bike_backup', 'changed_at', 'Bike-number tidy backup']];
+        return { tables: L.map(([tb, col, label]) => { const rows = T(tb); const ts = rows.map((r) => r[col]).filter(Boolean).sort(); return { tbl: tb, label, rows: rows.length, oldest: ts[0] || null, bytes: JSON.stringify(rows).length + 8192 }; }), db_bytes: 48 * 1048576 }; },
+      fh_logs_purge: (a, c) => { if (!isSuper(c)) return err('Only the Super Admin can delete logs.');
+        const col = { activity_log: 'created_at', error_logs: 'created_at', fr_log: 'at', roster_change_log: 'changed_at', ebike_log: 'at', pos_events: 'created_at', prn_events: 'created_at', fh_exit_log: 'done_at', fh_bike_backup: 'changed_at' }[a.p_tbl];
+        if (!col) return err('This table cannot be cleaned here.');
+        if (!a.p_before || a.p_before > new Date(Date.now() - 864e5).toISOString()) return err('Choose a date at least one day in the past.');
+        const old = T(a.p_tbl).filter((r) => r[col] && r[col] < a.p_before);
+        if (a.p_dry !== false) return old.length;
+        D.del(a.p_tbl, old); D.ins('activity_log', { actor_id: c.uid, action: 'cleaned logs', entity_type: 'settings', entity_label: a.p_tbl + ': ' + old.length + ' records', created_at: now() });
+        return old.length; }
     });
   })();
   D.rpc = R;
