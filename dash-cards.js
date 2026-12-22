@@ -136,12 +136,10 @@
     const main = document.getElementById('main-content'), grid = main && main.querySelector('.grid-4.fh-stagger'); if (!grid) return;
     const tpl = main.querySelector('#fdc-stats');
     if (tpl) { grid.insertAdjacentHTML('beforeend', tpl.innerHTML); tpl.remove(); }
-    const needs = main.querySelector('.fh-needs');
-    if (needs) {
-      const n = needsStat(needs), old = grid.querySelector('.fdc-needs');
-      if (!old || old.dataset.sig !== n.sig) { if (old) old.remove(); grid.insertAdjacentHTML('beforeend', n.html); }
-      needs.classList.add('fdc-hide');
-    }
+    // v214: "Needs my action" stays a short list of its lines (pending approvals, roster changes …) beside Top performers,
+    // as before v202 — no separate number card (that hid the lines and made Top performers fill the whole row)
+    const oldN = grid.querySelector('.fdc-needs'); if (oldN) oldN.remove();
+    const needs = main.querySelector('.fh-needs'); if (needs) needs.classList.remove('fdc-hide');
     const k = grid.querySelectorAll(':scope > .stat-card').length;
     grid.classList.toggle('fdc-more', k > 4); grid.style.setProperty('--fdc-n', Math.min(k, 7));
   }
