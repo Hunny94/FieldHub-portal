@@ -8,6 +8,13 @@
   const D = window.FHDEMO;
   const T = (n) => D.tbl(n);
   const now = () => D.nowIso();
+  const mLab = (m) => { const d = new Date(String(m).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? String(m) : d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); };
+  const ftLog = (c, action, rows, label, field) => {   // v217: one activity-log line per Fuel Trends upload / delete / edit
+    try {
+      if (!label) { if (!rows || !rows.length) return; label = rows.length + ' rows · ' + [...new Set(rows.map((r) => mLab(r.month)))].join(', ') + (field ? ' · ' + field : ''); }
+      D.ins('activity_log', { actor_id: c && c.uid, action, entity_type: 'fuel trends', entity_label: label.slice(0, 400), created_at: now() });
+    } catch (e) {}
+  };
   const today = () => new Date().toISOString().slice(0, 10);
   const err = (msg, code) => D.pgErr(400, code || 'P0001', msg);
   const ok = (data) => D.J(200, data === undefined ? null : data);
@@ -252,12 +259,13 @@
     fuel_set_limits: (a) => { const ex = T('fuel_limits').find((x) => x.category === a.p_cat); const p = { category: a.p_cat, max_liters: a.p_liters, max_amount: a.p_amount, max_km: a.p_km, max_lpv: a.p_lpv }; if (ex) D.upd('fuel_limits', [ex], p); else D.ins('fuel_limits', p); return null; },
     fuel_set_rate: (a) => { const ex = T('fuel_rates').find((x) => x.month === a.p_month); if (a.p_rate == null) { if (ex) D.del('fuel_rates', [ex]); } else if (ex) D.upd('fuel_rates', [ex], { rs_per_km: a.p_rate }); else D.ins('fuel_rates', { month: a.p_month, rs_per_km: a.p_rate }); return null; },
     fuel_centers_bulk: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { const ex = T('fuel_centers').find((x) => x.month === r.month && x.region_name === r.region_name && x.category === r.category); if (ex) D.upd('fuel_centers', [ex], { centers: r.centers }); else D.ins('fuel_centers', r); n++; }); return n; },
-    fuel_delete_months: (a) => { const m = new Set(a.p_months || []); const rows = T('fuel_records').filter((r) => m.has(String(r.month).slice(0, 10))); D.del('fuel_records', rows); return rows.length; },
-    fuel_delete_rows: (a) => { const rows = T('fuel_records').filter((r) => (a.p_ids || []).includes(r.id)); D.del('fuel_records', rows); return rows.length; },
-    fuel_update_row: (a) => { const r = D.find('fuel_records', a.p_id); if (r) D.upd('fuel_records', [r], a.p || {}); return null; },
-    fuel_rename: (a) => { const rows = T('fuel_records').filter((r) => r[a.p_field] === a.p_old); D.upd('fuel_records', rows, { [a.p_field]: a.p_new }); return rows.length; },
+    // v217: like migration_99 + 102 on live — uploads, deletes and edits each write one activity-log line; edits stamp updated_at
+    fuel_delete_months: (a, c) => { const m = new Set(a.p_months || []); const rows = T('fuel_records').filter((r) => m.has(String(r.month).slice(0, 10))); D.del('fuel_records', rows); ftLog(c, 'deleted fuel data', rows); return rows.length; },
+    fuel_delete_rows: (a, c) => { const rows = T('fuel_records').filter((r) => (a.p_ids || []).includes(r.id)); D.del('fuel_records', rows); ftLog(c, 'deleted fuel data', rows); return rows.length; },
+    fuel_update_row: (a, c) => { const r = D.find('fuel_records', a.p_id); if (r) { const ch = Object.keys(a.p || {}).filter((k) => String(r[k] ?? '') !== String(a.p[k] ?? '')).map((k) => `${k} ${r[k] ?? '—'} → ${a.p[k] ?? '—'}`).join(', '); D.upd('fuel_records', [r], Object.assign({}, a.p || {}, { updated_at: now() })); if (ch) ftLog(c, 'changed fuel data', null, `${r.rider_name || r.employee_id || 'row ' + r.id} · ${mLab(r.month)} · ${ch}`); } return null; },
+    fuel_rename: (a, c) => { const rows = T('fuel_records').filter((r) => r[a.p_field] === a.p_old); D.upd('fuel_records', rows, { [a.p_field]: a.p_new, updated_at: now() }); if (rows.length) ftLog(c, 'changed fuel data', rows, null, a.p_field); return rows.length; },
     fuel_clean_names: () => 0,
-    fuel_import_rows: (a) => { if (a.p_replace && (a.p_months || []).length) R.fuel_delete_months({ p_months: a.p_months }); D.ins('fuel_records', (a.p_rows || []).map((r) => Object.assign({}, r))); return (a.p_rows || []).length; },
+    fuel_import_rows: (a, c) => { if (a.p_replace && (a.p_months || []).length) R.fuel_delete_months({ p_months: a.p_months }, c); const rows = (a.p_rows || []).map((r) => Object.assign({}, r)); D.ins('fuel_records', rows); ftLog(c, 'added fuel data', rows); return rows.length; },
     // ---------------- 2-step code for fuel pages: switched off in the demo
     fh_totp_status: () => ({ required: false, has: false, unlocked: true }),
     fh_totp_remove: () => null, fh_fuel_2fa_set: () => null, fh_2fa_list: () => [], fh_2fa_reset: (a) => { T('fh_2fa_demo').filter((x) => x.user_id === a.p_user).forEach((x) => D.upd('fh_2fa_demo', [x], { has: false, given: false })); return 1; },
