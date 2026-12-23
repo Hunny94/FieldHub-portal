@@ -260,6 +260,12 @@
     fuel_set_rate: (a) => { const ex = T('fuel_rates').find((x) => x.month === a.p_month); if (a.p_rate == null) { if (ex) D.del('fuel_rates', [ex]); } else if (ex) D.upd('fuel_rates', [ex], { rs_per_km: a.p_rate }); else D.ins('fuel_rates', { month: a.p_month, rs_per_km: a.p_rate }); return null; },
     fuel_centers_bulk: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { const ex = T('fuel_centers').find((x) => x.month === r.month && x.region_name === r.region_name && x.category === r.category); if (ex) D.upd('fuel_centers', [ex], { centers: r.centers }); else D.ins('fuel_centers', r); n++; }); return n; },
     // v217: like migration_99 + 102 on live — uploads, deletes and edits each write one activity-log line; edits stamp updated_at
+    fr_readings_delete: (a, c) => {   // v220: like migration_104 on live
+      if (!String(a.p_reason || '').trim()) throw new Error('Please give a reason.');
+      const ids = new Set((a.p_ids || []).map(String)); const rows = T('fr_readings').filter((r) => ids.has(String(r.id)));
+      rows.forEach((r) => { try { D.ins('fr_log', { at: now(), actor: c && c.uid, entity: 'reading', entity_id: String(r.id), action: 'deleted', old_val: { day: r.day, opening: r.opening, closing: r.closing }, new_val: null, reason: a.p_reason }); } catch (_e) {} });
+      D.del('fr_readings', rows); return rows.length;
+    },
     fuel_delete_months: (a, c) => { const m = new Set(a.p_months || []); const rows = T('fuel_records').filter((r) => m.has(String(r.month).slice(0, 10))); D.del('fuel_records', rows); ftLog(c, 'deleted fuel data', rows); return rows.length; },
     fuel_delete_rows: (a, c) => { const rows = T('fuel_records').filter((r) => (a.p_ids || []).includes(r.id)); D.del('fuel_records', rows); ftLog(c, 'deleted fuel data', rows); return rows.length; },
     fuel_update_row: (a, c) => { const r = D.find('fuel_records', a.p_id); if (r) { const ch = Object.keys(a.p || {}).filter((k) => String(r[k] ?? '') !== String(a.p[k] ?? '')).map((k) => `${k} ${r[k] ?? '—'} → ${a.p[k] ?? '—'}`).join(', '); D.upd('fuel_records', [r], Object.assign({}, a.p || {}, { updated_at: now() })); if (ch) ftLog(c, 'changed fuel data', null, `${r.rider_name || r.employee_id || 'row ' + r.id} · ${mLab(r.month)} · ${ch}`); } return null; },
