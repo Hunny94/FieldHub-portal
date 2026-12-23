@@ -565,7 +565,7 @@
     main.querySelectorAll('[data-a]').forEach((btn) => {
       btn.onclick = () => {
         const b = d.bikeById.get(btn.dataset.id); const a = btn.dataset.a;
-        if (a === 'issue') issueBike(b); else if (a === 'back') takeBack(b); else if (a === 'edit') editBike(b); else if (a === 'log') openLog(b.id);
+        if (a === 'issue') issueBike(b); else if (a === 'iedit') issueBike(b, null, d.openIssue.get(b.id)); else if (a === 'back') takeBack(b); else if (a === 'edit') editBike(b); else if (a === 'log') openLog(b.id);
         else if (a === 'fault') faultForm(b, false); else if (a === 'del') delBike(b);
       };
     });
@@ -575,6 +575,7 @@
     const acts = [];
     if (w && b.status === 'in_stock') acts.push(`<button class="btn small" type="button" data-a="issue" data-id="${b.id}">➜ Issue</button>`);
     if (w && b.status === 'issued') acts.push(`<button class="btn small outline" type="button" data-a="back" data-id="${b.id}">↩ Take back</button>`);
+    if (w && i) acts.push(`<button class="btn small outline" type="button" data-a="iedit" data-id="${b.id}" title="Correct the issue details (person, date, region, odometer…)">✎ Issue</button>`);
     if (w && b.status !== 'retired' && !E.d.openFault.get(b.id)) acts.push(`<button class="btn small outline" type="button" data-a="fault" data-id="${b.id}">⚠ Fault</button>`);
     if (w) acts.push(`<button class="btn small outline" type="button" data-a="edit" data-id="${b.id}">✎</button>`);
     acts.push(`<button class="btn small outline" type="button" data-a="log" data-id="${b.id}" title="History">🕘</button>`);
@@ -699,6 +700,14 @@
       const dup = (k, label) => p[k] && E.d.bikes.some((x) => x.id !== (b && b.id) && lc(x[k]) === lc(p[k])) ? label : null;
       const d1 = dup('reg_no', 'registration') || dup('engine_no', 'engine') || dup('chassis_no', 'chassis');
       if (d1) { toast(`This ${d1} number is already in the list.`); return; }
+      if (b) {   // v218: show what changes on a saved bike before saving
+        const LBL = { company_id: ['Company', (v) => (E.d.coById.get(v) || {}).name || v], use_for: ['Used for', (v) => (USE[v] || [v])[0]], reg_no: 'Registration no', engine_no: 'Engine no', chassis_no: 'Chassis no', model: 'Model', color: 'Colour', battery_no: 'Battery no', eb_region_id: ['Region', (v) => ebName(v) || v], region_id: ['Home Sampling region', (v) => regName(v) || v], city: 'City', received_date: ['Received on', fd], remark: 'Remark', status: ['Status', (v) => (ST[v] || [v])[0]] };
+        const ch = fhDiff(b, p, LBL);
+        const hist = E.d.bills.filter((x) => x.bike_id === b.id).length, iss = E.d.issues.filter((x) => x.bike_id === b.id).length;
+        const big = ch.some((c) => ['Company', 'Used for'].includes(c.what));
+        if (ch.length && !(await fhReview({ title: 'Check before changing this bike', intro: `E-bike <b>${esc(b.reg_no || b.chassis_no || '')}</b>${hist || iss ? ` already has ${hist} bill(s) and ${iss} issue record(s).` : '.'}`, rows: ch,
+          warn: big && (hist || iss) ? 'Changing the company or “used for” also moves this bike’s old bills and history into the new company / group in reports and savings, and may change who can see it.' : '' }))) return;
+      }
       $('eb-go').disabled = true;
       const r = b ? await sb.from('ebikes').update(p).eq('id', b.id).select('id') : await sb.from('ebikes').insert({ ...p, status: 'in_stock' }).select('id');
       $('eb-go').disabled = false;
@@ -726,12 +735,16 @@
       <div class="eb-two"><div class="form-row"><label>Employee ID</label><input id="eb-pe${n}" value="${esc(x.emp || '')}"></div><div class="form-row"><label>Mobile</label><input id="eb-pp${n}" value="${esc(x.phone || '')}"></div></div>
       <input type="hidden" id="eb-pi${n}" value="${esc(x.id || '')}"><div class="eb-sub" id="eb-pl${n}">${x.id ? '✓ FieldHub login — this person will see “My E-Bike”.' : 'No FieldHub login linked (the bike is managed by the office).'}</div></div>`;
   }
-  async function issueBike(b, prefill) {
-    const [roster, people] = await Promise.all([loadRoster(), loadPeople()]);
+  async function issueBike(b, prefill, ed) {   // v218: ed = an issue record → edit it in place (correct mistakes after issuing)
+    const [roster0, people] = await Promise.all([loadRoster(), loadPeople()]);
     const d = E.d; const withBike = new Map();
-    d.issues.forEach((i) => { if (!i.returned_date) { const rb = d.bikeById.get(i.bike_id) || {}; [i.holder1_id, i.holder2_id].forEach((h) => { if (h) withBike.set(h, rb.reg_no || 'bike'); }); } });
-    const defKind = (prefill && prefill.kind) || (b.use_for === 'courier' ? 'courier' : 'rider');
-    openModal(`<h2 style="margin-top:0">Issue e-bike ${esc(b.reg_no || '')}</h2>
+    let roster = roster0;
+    if (ed && ed.kind === 'rider' && ed.holder1_id && !roster.some((r) => r.id === ed.holder1_id)) roster = roster.concat([{ id: ed.holder1_id, name: ed.holder1_name || 'Rider', emp: ed.holder1_emp || '', phone: ed.holder1_phone || '', region_id: ed.region_id, city: ed.city }]);
+    d.issues.forEach((i) => { if (!i.returned_date && !(ed && i.id === ed.id)) { const rb = d.bikeById.get(i.bike_id) || {}; [i.holder1_id, i.holder2_id].forEach((h) => { if (h) withBike.set(h, rb.reg_no || 'bike'); }); } });
+    const defKind = (ed && ed.kind) || (prefill && prefill.kind) || (b.use_for === 'courier' ? 'courier' : 'rider');
+    const P1 = ed && ed.kind !== 'rider' && ed.kind !== 'pool' ? { id: ed.holder1_id, name: ed.holder1_name, emp: ed.holder1_emp, phone: ed.holder1_phone } : null;
+    const P2 = ed && ed.holder2_name ? { id: ed.holder2_id, name: ed.holder2_name, emp: ed.holder2_emp, phone: ed.holder2_phone } : null;
+    openModal(`<h2 style="margin-top:0">${ed ? 'Edit the issue of' : 'Issue'} e-bike ${esc(b.reg_no || '')}</h2>${ed ? '<p class="eb-note" style="margin:0 0 8px">Correct any detail of this issue. Before saving you will see exactly what changes.</p>' : ''}
       <p class="hint" style="margin-top:0">${logo(coOf(b), 22)} ${esc(coOf(b).name || '')} · Engine ${esc(b.engine_no || '—')} · Chassis ${esc(b.chassis_no || '—')}</p>
       ${cityList()}<datalist id="eb-ppl">${people.map((p) => `<option value="${esc(p.name)}">${esc(p.emp || '')}${p.role ? ' · ' + esc(ROLE_LABEL[p.role] || p.role) : ''}</option>`).join('')}</datalist>
       <form id="eb-if">
@@ -740,13 +753,13 @@
         <div id="eb-kr" class="form-row"><label>Roster rider</label><input type="search" id="eb-rs" placeholder="Type name or employee ID" style="margin-bottom:6px">
           <select id="eb-rr"><option value="">— Select the rider —</option>${roster.slice().sort((a, b2) => a.name.localeCompare(b2.name)).map((r) => `<option value="${r.id}" ${withBike.has(r.id) ? 'disabled' : ''}>${esc(r.name)} (${esc(r.emp || '—')}) · ${esc(regName(r.region_id))}${r.city ? ' · ' + esc(r.city) : ''}${withBike.has(r.id) ? ' — has ' + esc(withBike.get(r.id)) : ''}</option>`).join('')}</select>
           <p class="hint" style="margin:4px 0 0">Riders who already have an e-bike are greyed out. The rider sees the bike under “My E-Bike” with his normal login.</p></div>
-        <div id="eb-ko">${personFields(1)}</div>
-        <div id="eb-kc"><div class="form-row"><label>How many couriers share this bike?</label><div class="eb-seg"><label><input type="radio" name="eb-n" value="1" checked> 1 courier</label><label><input type="radio" name="eb-n" value="2"> 2 couriers</label></div></div><div id="eb-c2">${personFields(2)}</div></div>
-        <div id="eb-kp" class="form-row"><label>Kept / managed by</label><input id="eb-mb" placeholder="e.g. Courier Supervisor, H/O store, Inventory Coordinator"></div>
-        ${placeHtml('eb-ip', b.region_id, b.city || '')}
+        <div id="eb-ko">${personFields(1, P1)}</div>
+        <div id="eb-kc"><div class="form-row"><label>How many couriers share this bike?</label><div class="eb-seg"><label><input type="radio" name="eb-n" value="1" ${P2 ? '' : 'checked'}> 1 courier</label><label><input type="radio" name="eb-n" value="2" ${P2 ? 'checked' : ''}> 2 couriers</label></div></div><div id="eb-c2">${personFields(2, P2)}</div></div>
+        <div id="eb-kp" class="form-row"><label>Kept / managed by</label><input id="eb-mb" value="${esc(ed && ed.managed_by || '')}" placeholder="e.g. Courier Supervisor, H/O store, Inventory Coordinator"></div>
+        ${placeHtml('eb-ip', ed ? ed.region_id : b.region_id, ed ? ed.city || '' : b.city || '')}
         <p class="hint" id="eb-iph" style="margin:-4px 0 8px">For a roster rider the region and city are filled from his roster entry.</p>
-        <div class="eb-three"><div class="form-row"><label>Issue date</label><input type="date" id="eb-idt" value="${today()}" max="${today()}" required></div><div class="form-row"><label>Odometer (km)</label><input type="number" min="0" id="eb-odo"></div><div class="form-row"><label>Note</label><input id="eb-in" placeholder="e.g. with charger"></div></div>
-        <button class="btn-primary" type="submit" id="eb-igo">Issue bike</button>
+        <div class="eb-three"><div class="form-row"><label>Issue date</label><input type="date" id="eb-idt" value="${esc(ed ? String(ed.issued_date || '').slice(0, 10) : today())}" max="${today()}" required></div><div class="form-row"><label>Odometer (km)</label><input type="number" min="0" id="eb-odo" value="${esc(ed && ed.odo_out != null ? ed.odo_out : '')}"></div><div class="form-row"><label>Note</label><input id="eb-in" value="${esc(ed && ed.issue_note || '')}" placeholder="e.g. with charger"></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-primary" type="submit" id="eb-igo">${ed ? 'Check & save changes' : 'Issue bike'}</button>${ed && isSuperAdmin() ? '<button class="btn outline" type="button" id="eb-icx" style="color:#b3261e;border-color:#e98b84">Cancel this issue (issued by mistake)…</button>' : ''}</div>
       </form>`);
     const $ = (x) => document.getElementById(x);
     const kind = () => document.querySelector('input[name=eb-k]:checked').value;
@@ -765,7 +778,17 @@
       [...$('eb-rr').options].forEach((o, i) => { if (i) o.hidden = !!t && !lc(o.textContent).includes(t); });
       const vis = [...$('eb-rr').options].filter((o, i) => i && !o.hidden && !o.disabled); if (vis.length === 1) { $('eb-rr').value = vis[0].value; $('eb-rr').onchange(); }
     };
-    const pl = wirePlace('eb-ip', () => b.use_for, ebOf(b), b.city || '');
+    const pl = wirePlace('eb-ip', () => b.use_for, ed ? (ed.eb_region_id || ebOf(b)) : ebOf(b), ed ? ed.city || '' : b.city || '');
+    if (ed && ed.kind === 'rider' && ed.holder1_id) $('eb-rr').value = ed.holder1_id;
+    const cx = $('eb-icx'); if (cx) cx.onclick = async () => {
+      const ok = await fhReview({ title: 'Cancel this issue?', intro: `Use this only if the bike was issued by mistake. The issue record is removed and the bike goes back to <b>In hand (stock)</b>. Bills, repairs and the bike itself are not touched. The history log keeps a line.`,
+        rows: [{ what: 'Issue to ' + (holders(ed) || 'the office'), old: 'Issued ' + fd(ed.issued_date), now: 'Removed', kind: 'del' }, { what: 'Bike status', old: (ST[b.status] || [b.status])[0], now: ST.in_stock[0] }], ok: 'Yes, cancel the issue' });
+      if (!ok) return;
+      const r = await sb.from('ebike_issues').delete().eq('id', ed.id).select('id');
+      if (r.error || !(r.data || []).length) { toast(r.error ? err(r.error) : 'Could not remove — no permission'); return; }
+      const u = await sb.from('ebikes').update({ status: 'in_stock' }).eq('id', b.id); if (u.error) toast(err(u.error));
+      closeModal(); toast('Issue cancelled — the bike is back in stock'); refresh();
+    };
     $('eb-rr').onchange = () => { const r = roster.find((x) => x.id === $('eb-rr').value); if (r) pl.set((hsToEb(r.region_id, b.use_for) || {}).id || '', r.city || '', r.region_id); };
     [1, 2].forEach((n) => {
       $('eb-pn' + n).onchange = () => {
@@ -796,8 +819,23 @@
           Object.assign(rec, { holder2_id: p2.id, holder2_name: p2.name, holder2_emp: p2.emp, holder2_phone: p2.phone });
         }
       }
-      $('eb-igo').disabled = true;
       if (EBR.ok) rec.eb_region_id = place.eb_region_id || null;
+      if (ed) {   // v218: edit in place — clear the fields this kind does not use, show the changes, then save
+        ['holder1_id', 'holder1_name', 'holder1_emp', 'holder1_phone', 'holder2_id', 'holder2_name', 'holder2_emp', 'holder2_phone', 'managed_by'].forEach((f) => { if (!(f in rec)) rec[f] = null; });
+        delete rec.bike_id;
+        const LBL = { kind: ['Given to', (v) => KIND[v] || v], holder1_name: 'Person / rider', holder1_emp: 'Employee ID', holder1_phone: 'Mobile', holder2_name: 'Second courier', holder2_emp: 'Second courier ID', holder2_phone: 'Second courier mobile', managed_by: 'Kept / managed by', eb_region_id: ['Region', (v) => ebName(v) || v], region_id: ['Home Sampling region', (v) => regName(v) || v], city: 'City', issued_date: ['Issue date', fd], odo_out: ['Odometer (km)', n0], issue_note: 'Note' };
+        const ch = fhDiff(ed, rec, LBL);
+        if (!ch.length) { toast('Nothing changed'); return; }
+        const loginLost = ed.holder1_id && ed.holder1_id !== rec.holder1_id;
+        if (!(await fhReview({ title: 'Check before changing this issue', intro: `Issue of <b>${esc(b.reg_no || b.chassis_no || '')}</b> (issued ${fd(ed.issued_date)}).`, rows: ch, warn: loginLost ? `${esc(ed.holder1_name || 'The old holder')} will no longer see this bike under “My E-Bike”.` : '' }))) return;
+        $('eb-igo').disabled = true;
+        const up1 = await sb.from('ebike_issues').update(rec).eq('id', ed.id).select('id');
+        if (up1.error || !(up1.data || []).length) { $('eb-igo').disabled = false; toast(up1.error ? err(up1.error) : 'Could not save — no permission for this bike'); return; }
+        const bp1 = { region_id: rec.region_id || b.region_id || null, city: rec.city || b.city }; if (EBR.ok) bp1.eb_region_id = rec.eb_region_id || b.eb_region_id || null;
+        const u1 = await sb.from('ebikes').update(bp1).eq('id', b.id); if (u1.error) toast(err(u1.error));
+        closeModal(); toast('Issue corrected'); refresh(); return;
+      }
+      $('eb-igo').disabled = true;
       const ins = await sb.from('ebike_issues').insert(rec).select('id');
       if (ins.error) { $('eb-igo').disabled = false; toast(err(ins.error)); return; }
       const bp = { status: 'issued', region_id: rec.region_id || b.region_id || null, city: rec.city || b.city };
@@ -1091,6 +1129,7 @@
         <div class="eb-k"><small>Bikes billed</small><b>${n0(tot.n)} / ${n0(list.length)}</b></div></div>
       <div class="eb-acts">${ww ? '<button class="btn" type="button" id="eb-bsave">💾 Save changes</button><button class="btn outline small" type="button" id="eb-bup">⬆ Upload bills (Excel)</button>' : ''}<button class="btn outline small" type="button" id="eb-bdl">⬇ Download Excel</button>
         <span class="eb-sub" style="align-self:center">Type the <b>KM used</b> (and repair cost, if any). Rent and the over-mileage charge are filled from the company's <a href="#" id="eb-tosched">charges schedule</a> — you can change them.</span></div>
+      ${(() => { const em = list.filter((b) => { const x = byBike.get(b.id); return x && !(+x.km) && !(+x.amount) && !x.bill_no && !x.note && canWrite(b); }); return em.length ? `<div class="eb-note" style="border-color:#d93025;background:#fff4f3">⚠ <b>${em.length}</b> saved bill(s) of ${ymLabel(ym)} are empty (KM 0, Rs 0) but still count as billed: ${em.map((b) => esc(b.reg_no || b.chassis_no || '')).join(', ')}. <button class="btn small outline" type="button" id="eb-bempty" data-ids="${em.map((b) => b.id).join(',')}" style="margin-left:6px">Remove empty bills…</button></div>` : ''; })()}
       ${noSched.length ? `<div class="eb-note" style="border-color:#e0a02a">No charges schedule for ${noSched.map((c) => esc(c.name)).join(', ')} in ${ymLabel(ym)}, so rent and over-mileage are not filled automatically for these bikes. Add one in <b>Charges schedule</b>.</div>` : ''}
       ${ww ? `<div class="eb-acts" id="eb-bulk" style="align-items:center;margin-top:-2px"><span class="eb-sub"><b>Many bikes at once:</b></span>
         <button class="btn small outline" type="button" data-bs="all" title="Tick every bike shown">☑ All</button><button class="btn small outline" type="button" data-bs="none" title="Untick all">☐ None</button>
@@ -1132,19 +1171,47 @@
       const rk = box.querySelector(`[data-rk="${id}"]`); if (rk) rk.textContent = r.km ? n2(r.total / r.km) : '—';
     };
     box.querySelectorAll('input[data-b]').forEach((x) => { x.addEventListener('input', () => onEdit(x)); x.addEventListener('change', () => onEdit(x)); });
+    const emb = document.getElementById('eb-bempty');
+    if (emb) emb.onclick = async () => {
+      const ids = emb.dataset.ids.split(',').filter(Boolean);
+      if (!isSuperAdmin() && role() === 'inventory_coordinator') { toast('Only the Super Admin can remove saved bills.'); return; }
+      const ok = await fhReview({ title: 'Remove empty bills', intro: `These bills of ${ymLabel(ym)} have no KM, no amount, no bill no and no note. After removing them the bikes show as not billed.`, rows: ids.map((id) => { const b = d.bikeById.get(id) || {}; return { what: b.reg_no || b.chassis_no || 'bike', old: 'Empty bill (KM 0 · Rs 0)', now: 'Removed — not billed', kind: 'del' }; }), ok: `Yes, remove ${ids.length}` });
+      if (!ok) return;
+      let n = 0, e1 = null; for (const id of ids) { const r = await sb.from('ebike_bills').delete().eq('bike_id', id).eq('month', md).select('bike_id'); if (r.error) { e1 = r.error; break; } n += (r.data || []).length; }
+      toast(e1 ? err(e1) : `${n} empty bill(s) removed`); await load(true); billEntry();
+    };
     const sv = document.getElementById('eb-bsave');
     if (sv) sv.onclick = async () => {
       if (!changed.size) { toast('Nothing changed'); return; }
-      const rows = [...changed].map((id) => {
-        const g = (k) => box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); const old = byBike.get(id) || {}; const r = calcRow(id);
+      // v218: a saved bill whose boxes are ALL emptied is removed (it no longer counts as "billed"); changes to saved bills are shown first
+      const blank = (id) => ['bill_no', 'km', 'rent', 'over_km_cost', 'repair_cost', 'note'].every((k) => { const el = box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); return !el || String(el.value).trim() === '' || (k === 'repair_cost' && +el.value === 0); });
+      const removes = [...changed].filter((id) => byBike.has(id) && blank(id));
+      const rows = [...changed].filter((id) => !removes.includes(id)).map((id) => {
+        const g = (k) => box.querySelector(`input[data-b="${id}"][data-k="${k}"]`); const r = calcRow(id);
         return { bike_id: id, month: md, bill_no: (g('bill_no').value || '').trim() || null, km: r.km, rent: r.rent, over_km: r.overKm, over_km_cost: r.over, repair_cost: r.rep, amount: r.total, note: (g('note').value || '').trim() || null, updated_at: new Date().toISOString() };
-      }).filter((r) => r.km || r.repair_cost || r.bill_no || byBike.has(r.bike_id) || (r.rent && box.querySelector(`input[data-b="${r.bike_id}"][data-k="rent"]`).value !== ''));
-      if (!rows.length) { toast('Type the KM used first'); return; }
+      }).filter((r) => r.km || r.repair_cost || r.bill_no || r.note || byBike.has(r.bike_id) || (r.rent && box.querySelector(`input[data-b="${r.bike_id}"][data-k="rent"]`).value !== ''));
+      if (!rows.length && !removes.length) { toast('Type the KM used first'); return; }
+      if (removes.length && !isSuperAdmin() && role() === 'inventory_coordinator') { toast('Only the Super Admin can remove a saved bill. Ask the Super Admin, or type the correct numbers.'); return; }
+      const reg = (id) => { const b = d.bikeById.get(id) || {}; return b.reg_no || b.chassis_no || 'bike'; };
+      const LBL = { bill_no: 'Bill no', km: ['KM used', n0], rent: ['Rent (Rs)', n0], over_km_cost: ['Over-mileage (Rs)', n0], repair_cost: ['Repair (Rs)', n0], amount: ['Total bill (Rs)', n0], note: 'Note' };
+      const groups = [];
+      rows.filter((r) => byBike.has(r.bike_id)).forEach((r) => { const ch = fhDiff(byBike.get(r.bike_id), r, LBL); if (ch.length) groups.push({ head: `${reg(r.bike_id)} — saved bill of ${ymLabel(ym)} changes`, rows: ch }); });
+      removes.forEach((id) => { const o = byBike.get(id); groups.push({ head: `${reg(id)} — saved bill of ${ymLabel(ym)} will be REMOVED`, rows: [{ what: 'Whole bill', old: `KM ${n0(o.km)} · Rs ${n0(o.amount)}${o.bill_no ? ' · bill ' + o.bill_no : ''}`, now: 'Removed — not billed', kind: 'del' }] }); });
+      const nNew = rows.filter((r) => !byBike.has(r.bike_id)).length;
+      if (groups.length && window.fhReview) {
+        const ok = await fhReview({ title: 'Check before saving the bills', intro: `${groups.length} saved bill(s) of ${ymLabel(ym)} will change${nNew ? `, and ${nNew} new bill(s) will be added` : ''}. Totals, the billing report and savings use these numbers.`, groups, ok: removes.length ? 'Yes, save and remove' : 'Yes, save these changes' });
+        if (!ok) return;
+      }
       sv.disabled = true;
-      const { error } = await sb.from('ebike_bills').upsert(rows, { onConflict: 'bike_id,month' });
+      let error = null;
+      if (rows.length) ({ error } = await sb.from('ebike_bills').upsert(rows, { onConflict: 'bike_id,month' }));
+      let nDel = 0;
+      if (!error) for (const id of removes) { const r = await sb.from('ebike_bills').delete().eq('bike_id', id).eq('month', md).select('bike_id'); if (r.error) { error = r.error; break; } nDel += (r.data || []).length; }
       sv.disabled = false;
-      if (error) { toast(/rent|over_km|repair_cost|column/i.test(error.message || '') ? 'Please run migration_99.sql in Supabase first (new bill columns).' : err(error)); return; }
-      toast(`${rows.length} bills saved for ${ymLabel(ym)}`); await load(true); billEntry();
+      if (error) { toast(/rent|over_km|repair_cost|column/i.test(error.message || '') ? 'Please run migration_99.sql in Supabase first (new bill columns).' : err(error)); await load(true); billEntry(); return; }
+      if (removes.length && nDel < removes.length) toast(`${rows.length} saved · ${removes.length - nDel} bill(s) could not be removed (no permission)`);
+      else toast(`${rows.length ? rows.length + ' bill(s) saved' : ''}${rows.length && nDel ? ' · ' : ''}${nDel ? nDel + ' bill(s) removed' : ''} for ${ymLabel(ym)}`);
+      await load(true); billEntry();
     };
     // v211: many bikes at once — tick bikes (all / by company), type the amounts once, for this month or several months
     const sels = () => [...box.querySelectorAll('.eb-bsel:checked')].map((x) => x.dataset.sel);
@@ -1234,7 +1301,12 @@
         ok.push(row);
       });
       $('eb-bp').innerHTML = `<p><span class="eb-good">${ok.length} bills ready</span>${bad.length ? ` · <span class="eb-bad">${bad.length} problems</span>` : ''}</p>${bad.length ? `<div class="eb-box" style="max-height:150px;overflow:auto;font-size:12.5px">${bad.map(esc).join('<br>')}</div>` : ''}${ok.length ? `<button class="btn-primary" type="button" id="eb-bpgo">Save ${ok.length} bills for ${ymLabel(ym)}</button>` : ''}`;
-      const go = $('eb-bpgo'); if (go) go.onclick = async () => { go.disabled = true; const { error } = await sb.from('ebike_bills').upsert(ok, { onConflict: 'bike_id,month' }); if (error) { go.disabled = false; toast(err(error)); return; } closeModal(); toast(ok.length + ' bills saved'); await load(true); billEntry(); };
+      const go = $('eb-bpgo'); if (go) go.onclick = async () => {
+        const have = new Map(E.d.bills.filter((x) => String(x.month).slice(0, 7) === ym).map((x) => [x.bike_id, x]));
+        const LBL = { bill_no: 'Bill no', km: ['KM used', n0], rent: ['Rent (Rs)', n0], over_km_cost: ['Over-mileage (Rs)', n0], repair_cost: ['Repair (Rs)', n0], amount: ['Total bill (Rs)', n0], note: 'Note' };
+        const groups = ok.filter((x) => have.has(x.bike_id)).map((x) => ({ head: `${(E.d.bikeById.get(x.bike_id) || {}).reg_no || 'bike'} — saved bill of ${ymLabel(ym)}`, rows: fhDiff(have.get(x.bike_id), x, LBL) })).filter((g) => g.rows.length);
+        if (groups.length && window.fhReview && !(await fhReview({ title: 'This file changes saved bills', intro: `${groups.length} bill(s) of ${ymLabel(ym)} are already saved and will be overwritten by the file${ok.length - groups.length ? `; ${ok.length - groups.length} other row(s) are new or unchanged` : ''}.`, groups }))) return;
+        go.disabled = true; const { error } = await sb.from('ebike_bills').upsert(ok, { onConflict: 'bike_id,month' }); if (error) { go.disabled = false; toast(err(error)); return; } closeModal(); toast(ok.length + ' bills saved'); await load(true); billEntry(); };
     };
   }
   const GROUPS = { month: 'Month', company: 'Company', region: 'Region', city: 'City', use: 'Riders / couriers', bike: 'Bike' };
