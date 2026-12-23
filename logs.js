@@ -369,22 +369,100 @@ html.fh-dark .flg-spark i{background:#4a5aa8}html.fh-dark .flg-spark i.hi{backgr
         b.onclick = () => popup({ cats: can, keep: pg.keep }, title);
       }
     }
-    // errors of the last 24 hours (Super Admin), checked every 5 minutes
-    if (isSuperAdmin() && Date.now() - errAt > 300000) {
-      errAt = Date.now();
-      try {
-        const { count } = await sb.from('error_logs').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - 864e5).toISOString());
-        const host = document.querySelector('.top-ribbon-actions'); let c = document.getElementById('fh-errchip');
-        // v214: the button always shows for the Super Admin — red with the number, or a quiet "No errors" that still opens the list
-        if (host) {
-          if (!c) { c = document.createElement('button'); c.id = 'fh-errchip'; c.className = 'ribbon-link'; c.type = 'button'; host.prepend(c); c.onclick = () => window.fhLogsErrors(); }
-          const n = count || 0; c.classList.toggle('ok', !n);
-          c.textContent = n ? `⚠ ${n} error${n === 1 ? '' : 's'}` : '✓ No errors';
-          c.title = n ? `${n} error${n === 1 ? '' : 's'} or failed sign-in${n === 1 ? '' : 's'} in the last 24 hours — click to see them` : 'No errors or failed sign-ins in the last 24 hours — click to see older ones'; c.dataset.fht = '1';
-        }
-      } catch (_e) {}
-    }
+    // errors (Super Admin), checked every 5 minutes — v219: only errors NOT yet marked "handled" count; red when there are any; click = pop-up
+    if (isSuperAdmin() && Date.now() - errAt > 300000) { errAt = Date.now(); errCount().catch(() => {}); }
   }
+  // ---------------------------------------------------------------- v219: error button + pop-up with "mark as handled"
+  //   handled = error_logs.seen_at (migration_103); before that migration it is remembered on this device only
+  const ERR_DAYS = 7, LSK = () => 'fh_err_seen_' + ((state.user && state.user.id) || '');
+  const lsSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(LSK()) || '[]')); } catch (_e) { return new Set(); } };
+  const lsSave = (set) => { try { localStorage.setItem(LSK(), JSON.stringify([...set].slice(-3000))); } catch (_e) {} };
+  let ERR_DB = null;   // true = seen_at column exists
+  async function errFetch(limit) {
+    const since = new Date(Date.now() - ERR_DAYS * 864e5).toISOString();
+    if (ERR_DB !== false) {
+      const r = await sb.from('error_logs').select('id, user_id, message, source, page, device, created_at, seen_at, seen_by, seen_note').gte('created_at', since).order('created_at', { ascending: false }).limit(limit || 500);
+      if (!r.error) { ERR_DB = true; return r.data || []; }
+      if (!/seen_at|seen_by|seen_note|column/i.test(r.error.message || '')) throw r.error;
+      ERR_DB = false;
+    }
+    const r2 = await sb.from('error_logs').select('id, user_id, message, source, page, device, created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(limit || 500);
+    if (r2.error) throw r2.error;
+    const seen = lsSeen(); return (r2.data || []).map((e) => Object.assign(e, { seen_at: seen.has(String(e.id)) ? 'device' : null }));
+  }
+  function errCss() {
+    if (document.getElementById('fher-css')) return;
+    const st = document.createElement('style'); st.id = 'fher-css';
+    st.textContent = `html body #fh-errchip.bad,html body .top-ribbon-actions #fh-errchip.bad{background:#d93025!important;color:#fff!important;border:1px solid #ff8a80!important;font-weight:800!important;box-shadow:0 0 0 3px rgba(217,48,37,.25)!important;animation:fherPulse 2.2s ease-in-out infinite}
+@keyframes fherPulse{0%,100%{box-shadow:0 0 0 3px rgba(217,48,37,.25)}50%{box-shadow:0 0 0 6px rgba(217,48,37,.08)}}
+html body #fh-errchip.ok{background:rgba(255,255,255,.14)!important;color:#E8ECFF!important;font-weight:600!important;animation:none}
+.fher-l{max-height:56vh;overflow:auto;border:1px solid #e6e9f3;border-radius:12px}
+.fher-r{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;padding:10px 12px;border-bottom:1px solid #eef0f6;align-items:start}
+.fher-r:last-child{border-bottom:0}.fher-r.seen{opacity:.6;background:#fafbfe}
+.fher-r .ic{width:26px;height:26px;border-radius:50%;background:#ffe3e0;color:#b3261e;display:flex;align-items:center;justify-content:center;font-size:13px}
+.fher-r.seen .ic{background:#e3f4ea;color:#1f7a45}
+.fher-r .m{font-weight:600;color:#1E2A6E;word-break:break-word}.fher-r .s{font-size:12px;color:#6b7392;margin-top:2px}
+.fher-r details{font-size:12px;color:#6b7392;margin-top:4px}.fher-r details pre{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font-size:11.5px;background:#f6f7fb;border-radius:8px;padding:6px 8px}
+.fher-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.fher-top .sum{flex:1;font-size:13px;color:#5a6385}
+html.fh-dark .fher-l{border-color:#2e365a}html.fh-dark .fher-r{border-color:#262d4a}html.fh-dark .fher-r.seen{background:#171c31}html.fh-dark .fher-r .m{color:#e6e9ff}html.fh-dark .fher-r details pre{background:#1f2540;color:#cfd5f3}`;
+    document.head.appendChild(st);
+  }
+  async function errCount() {
+    errCss();
+    const host = document.querySelector('.top-ribbon-actions'); if (!host) return;
+    let c = document.getElementById('fh-errchip');
+    if (!c) { c = document.createElement('button'); c.id = 'fh-errchip'; c.className = 'ribbon-link'; c.type = 'button'; host.prepend(c); }
+    c.onclick = () => errPopup();
+    let list = []; try { list = await errFetch(500); } catch (_e) { return; }
+    const n = list.filter((e) => !e.seen_at).length;
+    c.classList.toggle('ok', !n); c.classList.toggle('bad', !!n);
+    // inline !important always wins over any theme / Appearance style
+    [['background', '#d93025'], ['color', '#fff'], ['border', '1px solid #ff8a80'], ['font-weight', '800']].forEach(([k, v]) => { if (n) c.style.setProperty(k, v, 'important'); else c.style.removeProperty(k); });
+    c.textContent = n ? `⚠ ${n} error${n === 1 ? '' : 's'}` : '✓ No errors';
+    c.title = n ? `${n} error${n === 1 ? '' : 's'} not handled yet (last ${ERR_DAYS} days) — click to see and mark them handled` : `No new errors in the last ${ERR_DAYS} days — click to see the list`; c.dataset.fht = '1';
+  }
+  window.fhErrRefresh = () => { errAt = Date.now(); return errCount(); };
+  async function errPopup() {
+    errCss();
+    openModal(`<h2 style="margin-top:0">⚠ Errors & failed sign-ins</h2><div id="fher">Loading…</div>`);
+    const box = document.getElementById('fher'); if (!box) return;
+    const modal = box.closest('.modal'); if (modal) modal.style.maxWidth = 'min(860px, 96vw)';
+    let list = [], showAll = false;
+    try { list = await errFetch(500); } catch (e) { box.innerHTML = `<p class="hint">Could not load errors: ${h(e.message || e)}</p>`; return; }
+    const ids = [...new Set(list.map((e) => e.user_id).filter(Boolean))]; const who = {};
+    if (ids.length) { try { const r = await sb.from('profiles').select('id, full_name, employee_id, role').in('id', ids); (r.data || []).forEach((p) => { who[p.id] = p; }); } catch (_e) {} }
+    const plain = (m) => { m = String(m || ''); if (/sign-?in|login|password|invalid login/i.test(m)) return 'Could not sign in: ' + m; if (/network|fetch|failed to fetch|offline/i.test(m)) return 'Network problem: ' + m; return m; };
+    const paint = () => {
+      const open = list.filter((e) => !e.seen_at), shown = showAll ? list : open;
+      box.innerHTML = `<div class="fher-top"><span class="sum"><b style="color:${open.length ? '#b3261e' : '#1f7a45'}">${open.length} not handled</b> · ${list.length - open.length} handled · last ${ERR_DAYS} days${ERR_DB === false ? ' · <span title="Run migration_103 to keep “handled” on every device">handled is remembered on this device only</span>' : ''}</span>
+          <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="fher-all" ${showAll ? 'checked' : ''}> Show handled too</label>
+          ${open.length ? '<button class="btn small" type="button" id="fher-ack">✓ Mark all as handled</button>' : ''}<button class="btn small outline" type="button" id="fher-set">Open Settings → Logs</button></div>
+        <div class="fher-l">${shown.map((e) => { const p = who[e.user_id] || {}; return `<div class="fher-r ${e.seen_at ? 'seen' : ''}"><div class="ic">${e.seen_at ? '✓' : '!'}</div><div>
+          <div class="m">${h(plain(e.message).slice(0, 220))}</div>
+          <div class="s">${h(dt(e.created_at))} · ${h(p.full_name || (e.user_id ? 'a user' : 'not signed in'))}${p.employee_id ? ' (' + h(p.employee_id) + ')' : ''}${e.page ? ' · on “' + h(e.page) + '”' : ''}${e.seen_at && e.seen_at !== 'device' ? ' · handled ' + h(dt(e.seen_at)) + (e.seen_note ? ' — ' + h(e.seen_note) : '') : e.seen_at ? ' · handled' : ''}</div>
+          <details><summary>Details</summary><pre>${h(e.message || '')}\n\nWhere: ${h(e.source || '—')}\nDevice: ${h(e.device || '—')}</pre></details></div>
+          <div>${e.seen_at ? '' : `<button class="btn small outline" type="button" data-ack="${h(e.id)}">✓ Handled</button>`}</div></div>`; }).join('') || `<p class="hint" style="padding:16px;margin:0">${showAll ? 'No errors in the last ' + ERR_DAYS + ' days.' : 'Nothing waiting — every error is handled. 🎉'}</p>`}</div>
+        <p class="hint" style="margin:8px 0 0">Mark an error as <b>handled</b> once you have seen it and acted (for example, reset a password or told the user). Handled errors no longer count on the red button. Nothing is deleted.</p>`;
+      box.querySelector('#fher-all').onchange = (ev) => { showAll = ev.target.checked; paint(); };
+      box.querySelector('#fher-set').onclick = () => { closeModal(); window.fhLogsErrors(); };
+      const ack = async (arr, note) => {
+        if (!arr.length) return;
+        const at = new Date().toISOString();
+        if (ERR_DB) {
+          const r = await sb.from('error_logs').update({ seen_at: at, seen_by: state.user.id, seen_note: note || null }).in('id', arr.map((e) => e.id)).select('id');
+          if (r.error || !(r.data || []).length) { say(r.error ? 'Could not save: ' + r.error.message : 'Could not save — run migration_103 in Supabase first'); return; }
+        } else { const set = lsSeen(); arr.forEach((e) => set.add(String(e.id))); lsSave(set); }
+        arr.forEach((e) => { e.seen_at = ERR_DB ? at : 'device'; e.seen_note = note || null; });
+        paint(); window.fhErrRefresh();
+      };
+      box.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const e = list.find((x) => String(x.id) === b.dataset.ack); const note = prompt('What did you do? (optional — e.g. “reset his password”)', ''); if (note === null) return; ack([e], note.trim()); }));
+      const all = box.querySelector('#fher-ack'); if (all) all.onclick = () => { const op = list.filter((e) => !e.seen_at); if (!confirm(`Mark all ${op.length} error(s) as handled?`)) return; ack(op, ''); };
+    };
+    paint();
+  }
+  window.fhErrPopup = errPopup;
+
   let q = 0;
   new MutationObserver(() => { if (!q) q = setTimeout(() => { q = 0; tick().catch(() => {}); }, 200); }).observe(document.documentElement, { childList: true, subtree: true });
 })();
