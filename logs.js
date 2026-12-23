@@ -372,40 +372,54 @@ html.fh-dark .flg-spark i{background:#4a5aa8}html.fh-dark .flg-spark i.hi{backgr
     // errors (Super Admin), checked every 5 minutes — v219: only errors NOT yet marked "handled" count; red when there are any; click = pop-up
     if (isSuperAdmin() && Date.now() - errAt > 300000) { errAt = Date.now(); errCount().catch(() => {}); }
   }
-  // ---------------------------------------------------------------- v219: error button + pop-up with "mark as handled"
-  //   handled = error_logs.seen_at (migration_103); before that migration it is remembered on this device only
-  const ERR_DAYS = 7, LSK = () => 'fh_err_seen_' + ((state.user && state.user.id) || '');
-  const lsSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(LSK()) || '[]')); } catch (_e) { return new Set(); } };
-  const lsSave = (set) => { try { localStorage.setItem(LSK(), JSON.stringify([...set].slice(-3000))); } catch (_e) {} };
-  let ERR_DB = null;   // true = seen_at column exists
+  // ---------------------------------------------------------------- v222: error button + pop-up — three steps: New → Read (to handle) → Handled
+  //   Read     = seen_at (migration_103): hides it from the red button, stays in "Read — to handle"
+  //   Handled  = handled_at + handled_note (migration_105): what you did, kept in "Handled"
+  //   Without those columns everything is remembered on this device only.
+  const ERR_DAYS = 14, LSK = () => 'fh_err_st_' + ((state.user && state.user.id) || '');
+  const lsGet = () => { try { return JSON.parse(localStorage.getItem(LSK()) || '{}') || {}; } catch (_e) { return {}; } };
+  const lsPut = (o) => { try { const k = Object.keys(o); if (k.length > 3000) k.slice(0, k.length - 3000).forEach((x) => delete o[x]); localStorage.setItem(LSK(), JSON.stringify(o)); } catch (_e) {} };
+  let ERR_DB = null;   // true = read + handled columns exist on the server
   async function errFetch(limit) {
     const since = new Date(Date.now() - ERR_DAYS * 864e5).toISOString();
     if (ERR_DB !== false) {
-      const r = await sb.from('error_logs').select('id, user_id, message, source, page, device, created_at, seen_at, seen_by, seen_note').gte('created_at', since).order('created_at', { ascending: false }).limit(limit || 500);
+      const r = await sb.from('error_logs').select('id, user_id, message, source, page, device, created_at, seen_at, handled_at, handled_note').gte('created_at', since).order('created_at', { ascending: false }).limit(limit || 500);
       if (!r.error) { ERR_DB = true; return r.data || []; }
-      if (!/seen_at|seen_by|seen_note|column/i.test(r.error.message || '')) throw r.error;
+      if (!/seen_at|handled_at|handled_note|column/i.test(r.error.message || '')) throw r.error;
       ERR_DB = false;
     }
     const r2 = await sb.from('error_logs').select('id, user_id, message, source, page, device, created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(limit || 500);
     if (r2.error) throw r2.error;
-    const seen = lsSeen(); return (r2.data || []).map((e) => Object.assign(e, { seen_at: seen.has(String(e.id)) ? 'device' : null }));
+    const st = lsGet(); return (r2.data || []).map((e) => { const x = st[e.id] || {}; return Object.assign(e, { seen_at: x.r || null, handled_at: x.h || null, handled_note: x.n || null }); });
   }
+  const stOf = (e) => (e.handled_at ? 'done' : e.seen_at ? 'read' : 'new');
   function errCss() {
     if (document.getElementById('fher-css')) return;
     const st = document.createElement('style'); st.id = 'fher-css';
-    st.textContent = `html body #fh-errchip.bad,html body .top-ribbon-actions #fh-errchip.bad{background:#d93025!important;color:#fff!important;border:1px solid #ff8a80!important;font-weight:800!important;box-shadow:0 0 0 3px rgba(217,48,37,.25)!important;animation:fherPulse 2.2s ease-in-out infinite}
+    st.textContent = `html body #fh-errchip.bad,html body .top-ribbon-actions #fh-errchip.bad{animation:fherPulse 2.2s ease-in-out infinite}
 @keyframes fherPulse{0%,100%{box-shadow:0 0 0 3px rgba(217,48,37,.25)}50%{box-shadow:0 0 0 6px rgba(217,48,37,.08)}}
-html body #fh-errchip.ok{background:rgba(255,255,255,.14)!important;color:#E8ECFF!important;font-weight:600!important;animation:none}
-.fher-l{max-height:56vh;overflow:auto;border:1px solid #e6e9f3;border-radius:12px}
-.fher-r{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;padding:10px 12px;border-bottom:1px solid #eef0f6;align-items:start}
-.fher-r:last-child{border-bottom:0}.fher-r.seen{opacity:.6;background:#fafbfe}
-.fher-r .ic{width:26px;height:26px;border-radius:50%;background:#ffe3e0;color:#b3261e;display:flex;align-items:center;justify-content:center;font-size:13px}
-.fher-r.seen .ic{background:#e3f4ea;color:#1f7a45}
+.fher-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.fher-tabs button{border:1px solid #d6dbec;background:#fff;color:#33406e;border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}
+.fher-tabs button.on{background:#1E2A6E;border-color:#1E2A6E;color:#fff}.fher-tabs button b{margin-left:4px}
+.fher-tabs button.n b{color:#d93025}.fher-tabs button.on b{color:#fff}
+.fher-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#f3f5fb;border:1px solid #e3e7f3;font-size:13px}
+.fher-bar .sp{flex:1}
+.fher-l{max-height:48vh;overflow:auto;border:1px solid #e6e9f3;border-radius:12px}
+.fher-r{display:grid;grid-template-columns:auto 26px minmax(0,1fr);gap:10px;padding:10px 12px;border-bottom:1px solid #eef0f6;align-items:start}
+.fher-r:last-child{border-bottom:0}.fher-r.pick{background:#f2f5ff}
+.fher-r input[type=checkbox]{width:16px;height:16px;margin:4px 0 0;accent-color:#1E2A6E}
+.fher-r .ic{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+.fher-r .ic.new{background:#ffe3e0;color:#b3261e}.fher-r .ic.read{background:#fff1d6;color:#a35a00}.fher-r .ic.done{background:#e3f4ea;color:#1f7a45}
 .fher-r .m{font-weight:600;color:#1E2A6E;word-break:break-word}.fher-r .s{font-size:12px;color:#6b7392;margin-top:2px}
+.fher-r .nt{font-size:12.5px;color:#1f7a45;margin-top:4px}
 .fher-r details{font-size:12px;color:#6b7392;margin-top:4px}.fher-r details pre{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font-size:11.5px;background:#f6f7fb;border-radius:8px;padding:6px 8px}
-.fher-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
-.fher-top .sum{flex:1;font-size:13px;color:#5a6385}
-html.fh-dark .fher-l{border-color:#2e365a}html.fh-dark .fher-r{border-color:#262d4a}html.fh-dark .fher-r.seen{background:#171c31}html.fh-dark .fher-r .m{color:#e6e9ff}html.fh-dark .fher-r details pre{background:#1f2540;color:#cfd5f3}`;
+.fher-hd{margin-top:10px;border:1.5px solid #9fd3b3;border-radius:12px;padding:10px 12px;background:#f1faf4}
+.fher-hd h4{margin:0 0 6px;color:#1f7a45;font-size:14px}
+.fher-hd .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px;align-items:center;margin:6px 0;font-size:12.5px;line-height:1.35}
+.fher-hd input{width:100%;box-sizing:border-box;height:32px;border:1px solid #cfe6d8;border-radius:8px;padding:0 9px;font:inherit;font-size:12.5px}
+html.fh-dark .fher-tabs button{background:#1a2036;border-color:#343d63;color:#d5daf5}html.fh-dark .fher-tabs button.on{background:#4a5bd0;border-color:#4a5bd0}
+html.fh-dark .fher-bar{background:#1f2540;border-color:#2e365a}html.fh-dark .fher-l{border-color:#2e365a}html.fh-dark .fher-r{border-color:#262d4a}html.fh-dark .fher-r.pick{background:#1d2547}
+html.fh-dark .fher-r .m{color:#e6e9ff}html.fh-dark .fher-r details pre{background:#1f2540;color:#cfd5f3}html.fh-dark .fher-hd{background:#132a1e;border-color:#2c5a3e}html.fh-dark .fher-hd input{background:#0f1f17;border-color:#2c5a3e;color:#e6ffe9}`;
     document.head.appendChild(st);
   }
   async function errCount() {
@@ -415,49 +429,73 @@ html.fh-dark .fher-l{border-color:#2e365a}html.fh-dark .fher-r{border-color:#262
     if (!c) { c = document.createElement('button'); c.id = 'fh-errchip'; c.className = 'ribbon-link'; c.type = 'button'; host.prepend(c); }
     c.onclick = () => errPopup();
     let list = []; try { list = await errFetch(500); } catch (_e) { return; }
-    const n = list.filter((e) => !e.seen_at).length;
+    const n = list.filter((e) => stOf(e) === 'new').length;
     c.classList.toggle('ok', !n); c.classList.toggle('bad', !!n);
-    // inline !important always wins over any theme / Appearance style
     [['background', '#d93025'], ['color', '#fff'], ['border', '1px solid #ff8a80'], ['font-weight', '800']].forEach(([k, v]) => { if (n) c.style.setProperty(k, v, 'important'); else c.style.removeProperty(k); });
-    c.textContent = n ? `⚠ ${n} error${n === 1 ? '' : 's'}` : '✓ No errors';
-    c.title = n ? `${n} error${n === 1 ? '' : 's'} not handled yet (last ${ERR_DAYS} days) — click to see and mark them handled` : `No new errors in the last ${ERR_DAYS} days — click to see the list`; c.dataset.fht = '1';
+    c.textContent = n ? `⚠ ${n} new error${n === 1 ? '' : 's'}` : '✓ No new errors';
+    c.title = n ? `${n} new error${n === 1 ? '' : 's'} (last ${ERR_DAYS} days) — click to read them` : `No new errors — click to see read and handled ones`; c.dataset.fht = '1';
   }
   window.fhErrRefresh = () => { errAt = Date.now(); return errCount(); };
   async function errPopup() {
     errCss();
     openModal(`<h2 style="margin-top:0">⚠ Errors & failed sign-ins</h2><div id="fher">Loading…</div>`);
     const box = document.getElementById('fher'); if (!box) return;
-    const modal = box.closest('.modal'); if (modal) modal.style.maxWidth = 'min(860px, 96vw)';
-    let list = [], showAll = false;
+    const modal = box.closest('.modal'); if (modal) modal.style.maxWidth = 'min(900px, 96vw)';
+    let list = [];
     try { list = await errFetch(500); } catch (e) { box.innerHTML = `<p class="hint">Could not load errors: ${h(e.message || e)}</p>`; return; }
     const ids = [...new Set(list.map((e) => e.user_id).filter(Boolean))]; const who = {};
-    if (ids.length) { try { const r = await sb.from('profiles').select('id, full_name, employee_id, role').in('id', ids); (r.data || []).forEach((p) => { who[p.id] = p; }); } catch (_e) {} }
+    if (ids.length) { try { const r = await sb.from('profiles').select('id, full_name, employee_id').in('id', ids); (r.data || []).forEach((p) => { who[p.id] = p; }); } catch (_e) {} }
     const plain = (m) => { m = String(m || ''); if (/sign-?in|login|password|invalid login/i.test(m)) return 'Could not sign in: ' + m; if (/network|fetch|failed to fetch|offline/i.test(m)) return 'Network problem: ' + m; return m; };
+    const S = { tab: list.some((e) => stOf(e) === 'new') ? 'new' : 'read', pick: new Set(), handling: false };
+    async function save(arr, patch) {   // patch: { read: true } or { handled: { id: note } }
+      const at = new Date().toISOString();
+      if (ERR_DB) {
+        if (patch.read) { const r = await sb.from('error_logs').update({ seen_at: at, seen_by: state.user.id }).in('id', arr.map((e) => e.id)).select('id'); if (r.error || !(r.data || []).length) { say(r.error ? 'Could not save: ' + r.error.message : 'Could not save — run migration_105 in Supabase first'); return false; } }
+        else for (const e of arr) { const r = await sb.from('error_logs').update({ seen_at: e.seen_at || at, seen_by: state.user.id, handled_at: at, handled_by: state.user.id, handled_note: patch.handled[e.id] || null }).eq('id', e.id).select('id'); if (r.error || !(r.data || []).length) { say(r.error ? 'Could not save: ' + r.error.message : 'Could not save — run migration_105 in Supabase first'); return false; } }
+      } else {
+        const st = lsGet(); arr.forEach((e) => { const x = st[e.id] || {}; x.r = x.r || at; if (patch.handled) { x.h = at; x.n = patch.handled[e.id] || ''; } st[e.id] = x; }); lsPut(st);
+      }
+      arr.forEach((e) => { e.seen_at = e.seen_at || at; if (patch.handled) { e.handled_at = at; e.handled_note = patch.handled[e.id] || null; } });
+      window.fhErrRefresh(); return true;
+    }
     const paint = () => {
-      const open = list.filter((e) => !e.seen_at), shown = showAll ? list : open;
-      box.innerHTML = `<div class="fher-top"><span class="sum"><b style="color:${open.length ? '#b3261e' : '#1f7a45'}">${open.length} not handled</b> · ${list.length - open.length} handled · last ${ERR_DAYS} days${ERR_DB === false ? ' · <span title="Run migration_103 to keep “handled” on every device">handled is remembered on this device only</span>' : ''}</span>
-          <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="fher-all" ${showAll ? 'checked' : ''}> Show handled too</label>
-          ${open.length ? '<button class="btn small" type="button" id="fher-ack">✓ Mark all as handled</button>' : ''}<button class="btn small outline" type="button" id="fher-set">Open Settings → Logs</button></div>
-        <div class="fher-l">${shown.map((e) => { const p = who[e.user_id] || {}; return `<div class="fher-r ${e.seen_at ? 'seen' : ''}"><div class="ic">${e.seen_at ? '✓' : '!'}</div><div>
+      const cnt = { new: 0, read: 0, done: 0 }; list.forEach((e) => cnt[stOf(e)]++);
+      const shown = list.filter((e) => stOf(e) === S.tab);
+      S.pick.forEach((id) => { if (!shown.some((e) => String(e.id) === id)) S.pick.delete(id); });
+      const picked = shown.filter((e) => S.pick.has(String(e.id)));
+      box.innerHTML = `<div class="fher-tabs">
+          <button type="button" data-tab="new" class="${S.tab === 'new' ? 'on' : ''} n">🔴 New<b>${cnt.new}</b></button>
+          <button type="button" data-tab="read" class="${S.tab === 'read' ? 'on' : ''}">👁 Read — to handle<b>${cnt.read}</b></button>
+          <button type="button" data-tab="done" class="${S.tab === 'done' ? 'on' : ''}">✓ Handled<b>${cnt.done}</b></button>
+          <span style="flex:1"></span><button type="button" id="fher-set">Open Settings → Logs</button></div>
+        <div class="hint" style="margin:0 0 8px;font-size:12.5px">${S.tab === 'new' ? 'Tick the errors you have seen and press <b>👁 Mark as read</b> — they leave the red button and wait under “Read — to handle”.' : S.tab === 'read' ? 'Open <b>Details</b>, fix the problem, then tick and press <b>✓ Mark handled…</b> — write what you did for each one.' : 'Errors you have handled, with what you did. Nothing is ever deleted here.'}${ERR_DB === false ? ' <span style="color:#a35a00">(Remembered on this device only — run migration_103 and migration_105 to keep it on every device.)</span>' : ''}</div>
+        ${S.tab !== 'done' && shown.length ? `<div class="fher-bar"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fher-all" ${picked.length && picked.length === shown.length ? 'checked' : ''}> Select all</label><span>${picked.length} selected</span><span class="sp"></span>
+          ${S.tab === 'new' ? `<button class="btn small outline" type="button" id="fher-read" ${picked.length ? '' : 'disabled'}>👁 Mark as read</button>` : ''}
+          <button class="btn small" type="button" id="fher-hd" ${picked.length ? '' : 'disabled'}>✓ Mark handled…</button></div>` : ''}
+        <div class="fher-l">${shown.map((e) => { const p = who[e.user_id] || {}, k = String(e.id), st = stOf(e); return `<div class="fher-r ${S.pick.has(k) ? 'pick' : ''}">${st !== 'done' ? `<input type="checkbox" data-pk="${h(k)}" ${S.pick.has(k) ? 'checked' : ''}>` : '<span></span>'}<div class="ic ${st}">${st === 'done' ? '✓' : st === 'read' ? '👁' : '!'}</div><div>
           <div class="m">${h(plain(e.message).slice(0, 220))}</div>
-          <div class="s">${h(dt(e.created_at))} · ${h(p.full_name || (e.user_id ? 'a user' : 'not signed in'))}${p.employee_id ? ' (' + h(p.employee_id) + ')' : ''}${e.page ? ' · on “' + h(e.page) + '”' : ''}${e.seen_at && e.seen_at !== 'device' ? ' · handled ' + h(dt(e.seen_at)) + (e.seen_note ? ' — ' + h(e.seen_note) : '') : e.seen_at ? ' · handled' : ''}</div>
-          <details><summary>Details</summary><pre>${h(e.message || '')}\n\nWhere: ${h(e.source || '—')}\nDevice: ${h(e.device || '—')}</pre></details></div>
-          <div>${e.seen_at ? '' : `<button class="btn small outline" type="button" data-ack="${h(e.id)}">✓ Handled</button>`}</div></div>`; }).join('') || `<p class="hint" style="padding:16px;margin:0">${showAll ? 'No errors in the last ' + ERR_DAYS + ' days.' : 'Nothing waiting — every error is handled. 🎉'}</p>`}</div>
-        <p class="hint" style="margin:8px 0 0">Mark an error as <b>handled</b> once you have seen it and acted (for example, reset a password or told the user). Handled errors no longer count on the red button. Nothing is deleted.</p>`;
-      box.querySelector('#fher-all').onchange = (ev) => { showAll = ev.target.checked; paint(); };
+          <div class="s">${h(dt(e.created_at))} · ${h(p.full_name || (e.user_id ? 'a user' : 'not signed in'))}${p.employee_id ? ' (' + h(p.employee_id) + ')' : ''}${e.page ? ' · on “' + h(e.page) + '”' : ''}${e.handled_at ? ' · handled ' + h(dt(e.handled_at)) : e.seen_at ? ' · read ' + h(dt(e.seen_at)) : ''}</div>
+          ${e.handled_at ? `<div class="nt">✓ ${h(e.handled_note || 'Handled (no remark)')}</div>` : ''}
+          <details><summary>Details</summary><pre>${h(e.message || '')}\n\nWhere: ${h(e.source || '—')}\nDevice: ${h(e.device || '—')}</pre></details></div></div>`; }).join('') || `<p class="hint" style="padding:16px;margin:0">${S.tab === 'new' ? 'No new errors. 🎉' : S.tab === 'read' ? 'Nothing waiting to be handled.' : 'Nothing handled in the last ' + ERR_DAYS + ' days.'}</p>`}</div>
+        ${S.handling && picked.length ? `<div class="fher-hd" id="fher-hdbox"><h4>✓ Mark ${picked.length} error(s) as handled — what did you do?</h4>
+          <div class="row"><b>Same remark for all</b><input id="fher-same" placeholder="e.g. Reset his password and told him"></div>
+          ${picked.map((e) => `<div class="row"><span>${h(plain(e.message).slice(0, 70))}<br><small style="color:#7a83a6;font-size:11.5px">${h(dt(e.created_at))}${(who[e.user_id] || {}).full_name ? ' · ' + h(who[e.user_id].full_name) : ''}</small></span><input data-nt="${h(String(e.id))}" placeholder="remark for this one"></div>`).join('')}
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn small outline" type="button" id="fher-hx">Cancel</button><button class="btn small" type="button" id="fher-hgo">Save as handled</button></div></div>` : ''}`;
+      box.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.tab; S.pick.clear(); S.handling = false; paint(); }));
       box.querySelector('#fher-set').onclick = () => { closeModal(); window.fhLogsErrors(); };
-      const ack = async (arr, note) => {
-        if (!arr.length) return;
-        const at = new Date().toISOString();
-        if (ERR_DB) {
-          const r = await sb.from('error_logs').update({ seen_at: at, seen_by: state.user.id, seen_note: note || null }).in('id', arr.map((e) => e.id)).select('id');
-          if (r.error || !(r.data || []).length) { say(r.error ? 'Could not save: ' + r.error.message : 'Could not save — run migration_103 in Supabase first'); return; }
-        } else { const set = lsSeen(); arr.forEach((e) => set.add(String(e.id))); lsSave(set); }
-        arr.forEach((e) => { e.seen_at = ERR_DB ? at : 'device'; e.seen_note = note || null; });
-        paint(); window.fhErrRefresh();
+      box.querySelectorAll('[data-pk]').forEach((cb) => (cb.onchange = () => { if (cb.checked) S.pick.add(cb.dataset.pk); else S.pick.delete(cb.dataset.pk); paint(); }));
+      const all = box.querySelector('#fher-all'); if (all) all.onchange = () => { if (all.checked) shown.forEach((e) => S.pick.add(String(e.id))); else S.pick.clear(); paint(); };
+      const rd = box.querySelector('#fher-read'); if (rd) rd.onclick = async () => { if (await save(picked, { read: true })) { S.pick.clear(); say(`${picked.length} marked as read`); paint(); } };
+      const hd = box.querySelector('#fher-hd'); if (hd) hd.onclick = () => { S.handling = true; paint(); const f = box.querySelector('#fher-same'); if (f) { f.focus(); f.closest('.fher-hd').scrollIntoView({ block: 'nearest' }); } };
+      const same = box.querySelector('#fher-same'); if (same) same.oninput = () => box.querySelectorAll('[data-nt]').forEach((i) => { if (!i.dataset.own) i.value = same.value; });
+      box.querySelectorAll('[data-nt]').forEach((i) => (i.oninput = () => { i.dataset.own = '1'; }));
+      const hx = box.querySelector('#fher-hx'); if (hx) hx.onclick = () => { S.handling = false; paint(); };
+      const hg = box.querySelector('#fher-hgo'); if (hg) hg.onclick = async () => {
+        const notes = {}; let empty = 0; box.querySelectorAll('[data-nt]').forEach((i) => { notes[i.dataset.nt] = i.value.trim(); if (!notes[i.dataset.nt]) empty++; });
+        if (empty && !confirm(`${empty} error(s) have no remark. Save them as handled anyway?`)) return;
+        hg.disabled = true;
+        if (await save(picked, { handled: notes })) { say(`${picked.length} marked as handled`); S.pick.clear(); S.handling = false; paint(); } else hg.disabled = false;
       };
-      box.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const e = list.find((x) => String(x.id) === b.dataset.ack); const note = prompt('What did you do? (optional — e.g. “reset his password”)', ''); if (note === null) return; ack([e], note.trim()); }));
-      const all = box.querySelector('#fher-ack'); if (all) all.onclick = () => { const op = list.filter((e) => !e.seen_at); if (!confirm(`Mark all ${op.length} error(s) as handled?`)) return; ack(op, ''); };
     };
     paint();
   }
