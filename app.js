@@ -10795,7 +10795,11 @@ function ftDerive(r) {
 }
 async function ftLoadAll(force) {
   if (FT.rows && !force) return FT.rows;
-  let rows = await fvFetchAll(() => sb.from('fuel_records').select('id,month,employee_id,rider_name,lead_name,region_name,city,location,category,approved_liters,amount,km,visits').order('month').order('id'));
+  const COLS = 'id,month,employee_id,rider_name,lead_name,region_name,city,location,category,approved_liters,amount,km,visits';
+  let rows;
+  // v217: the added / changed dates exist only after migration_102 — without it the page still works, just without dates
+  if (FT.dates !== false) { try { rows = await fvFetchAll(() => sb.from('fuel_records').select(COLS + ',created_at,updated_at').order('month').order('id')); FT.dates = true; } catch (e) { if (!/created_at|updated_at|column/i.test(e && e.message || '')) throw e; FT.dates = false; } }
+  if (!rows) rows = await fvFetchAll(() => sb.from('fuel_records').select(COLS).order('month').order('id'));
   if (state.profile && state.profile.role === 'courier_supervisor' && !isSuperAdmin()) rows = rows.filter(r => /courier/i.test(r.category || ''));   // v185: the database also shows him only Courier rows
   // same spelling in different capitals counts as one: names are shown as "Ali Sattar"; other fields use their most common spelling
   const canon = {};
@@ -11356,20 +11360,22 @@ function ftLegRows(labs, w) {
   return rows;
 }
 const ftDark = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, '0')).join('');
-function ftDonutSpec(id, title, items, unit) {
+function ftDonutSpec(id, title, items, unit, ov) {   // v217: ov = { total, label } → each slice also shows its share of the whole month
   const list = items.filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), top = list.slice(0, 12), rest = list.slice(12), total = list.reduce((a, x) => a + x[1], 0);
+  const ovT = ov && ov.total > total * 1.0005 ? ov.total : 0, ovP = (v) => ovT ? Math.round(v / ovT * 1000) / 10 : null;
   if (rest.length) top.push([`Others (${rest.length})`, rest.reduce((a, x) => a + x[1], 0)]);
   const labs = top.map(x => `${x[0]}: ${ftFmt(x[1])}`), cols = top.map((_, i) => FT_COLORS[i % FT_COLORS.length]), N = top.length;
   const fit = (w) => { const rows = ftLegRows(labs, w); return { h: Math.round(Math.min(Math.max(w - 50, 190), 300)) + 22 + rows * 18, mb: rows * 18 + 6 }; };
   const dom = { x: [0.06, 0.94] };
   const depth = { type: 'pie', labels: labs, values: top.map(x => x[1]), hole: 0, sort: false, direction: 'clockwise', textinfo: 'none', hoverinfo: 'skip', showlegend: false, pull: top.map(() => 0),
     marker: { colors: cols.map(c => ftDark(c, 0.62)), line: { color: ftDark('#1E2A6E', 0.5), width: 1 } }, domain: Object.assign({ y: [0, 0.93] }, dom) };
-  const main = { type: 'pie', labels: labs, values: top.map(x => x[1]), customdata: top.map(x => x[0]), hovertext: top.map((x, i) => `${ftFmt(x[1])}${unit ? ' ' + unit : ''}<br>Rank ${i + 1} of ${N}`), hole: 0, sort: false, direction: 'clockwise',
-    text: top.map(x => total && x[1] / total >= 0.05 ? '<b>' + Math.round(x[1] / total * 100) + '%</b>' : ''), textinfo: 'text', textposition: 'inside', insidetextorientation: 'horizontal', textfont: { size: 13, color: '#fff' },
+  const main = { type: 'pie', labels: labs, values: top.map(x => x[1]), customdata: top.map(x => x[0]), hovertext: top.map((x, i) => `${ftFmt(x[1])}${unit ? ' ' + unit : ''}<br>Rank ${i + 1} of ${N}${ovT ? `<br><b>${ovP(x[1])}%</b> of all ${escapeHtml(ov.label || '')} (${ftFmt(ovT)})` : ''}`), hole: 0, sort: false, direction: 'clockwise',
+    text: top.map(x => total && x[1] / total >= 0.05 ? '<b>' + Math.round(x[1] / total * 100) + '%</b>' + (ovT && x[1] / total >= 0.09 ? `<br><span style="font-size:10px">${ovP(x[1])}% of all</span>` : '') : ''), textinfo: 'text', textposition: 'inside', insidetextorientation: 'horizontal', textfont: { size: 13, color: '#fff' },
     pull: top.map(() => 0), marker: { colors: cols, line: { color: '#fff', width: 2 } },
-    hovertemplate: `<b>%{customdata}</b><br>%{hovertext}<br><b>%{percent}</b> of total ${ftFmt(total)}<extra></extra>`,
+    hovertemplate: `<b>%{customdata}</b><br>%{hovertext}<br><b>%{percent}</b> of ${ovT ? 'selected' : 'total'} ${ftFmt(total)}${ov && ov.click ? '<br><i>Click to see what is inside</i>' : ''}<extra></extra>`,
     hoverlabel: { bgcolor: '#ffffff', bordercolor: cols, font: { size: 13, color: '#1c2b6e' }, align: 'left', namelength: -1 }, domain: Object.assign({ y: [0.07, 1] }, dom) };
-  return { id, title, sub: `total ${ftFmt(total)}${unit ? ' ' + unit : ''}`, h: 340, fit, csv: list.map(x => ({ Name: x[0], Value: Math.round(x[1] * 100) / 100, 'Share %': total ? Math.round(x[1] / total * 1000) / 10 : 0 })),
+  return { id, title, sub: `total ${ftFmt(total)}${unit ? ' ' + unit : ''}${ovT ? ` · ${ovP(total)}% of all ${ov.label || ''}` : ''}`, h: 340, fit, total, ovTotal: ovT, unit,
+    csv: list.map(x => Object.assign({ Name: x[0], Value: Math.round(x[1] * 100) / 100, 'Share %': total ? Math.round(x[1] / total * 1000) / 10 : 0 }, ovT ? { 'Share of all %': ovP(x[1]) } : {})),
     traces: [depth, main],
     layout: (narrow, w) => ({ hovermode: 'closest', showlegend: true, margin: { l: 6, r: 6, t: 8, b: fit(w || 340).mb }, legend: { orientation: 'h', x: 0.5, xanchor: 'center', y: 0, yanchor: 'top', font: { size: 10.5 } } }) };
 }
@@ -11667,7 +11673,7 @@ async function ftPageTrend(host) {
   async function drawPies(my) {
     if (!FT.pm || !allMs.includes(FT.pm)) FT.pm = allMs[allMs.length - 1];
     if (!FT.ps) FT.ps = 'cat';
-    res.innerHTML = `<div class="ft-bar" style="margin-bottom:8px"><div class="fv-fg" id="ft-pm"></div><div class="fv-fg" id="ft-ps"></div><span id="ft-pf" style="display:contents"></span></div><div class="ft-kpis" id="ft-pk"></div><div id="ft-pc"></div>`;
+    res.innerHTML = `<div class="ft-bar" style="margin-bottom:8px"><div class="fv-fg" id="ft-pm"></div><div class="fv-fg" id="ft-ps"></div><span id="ft-pf" style="display:contents"></span></div><div class="ft-kpis" id="ft-pk"></div><div class="fv-note" style="margin:0 0 6px">👆 Click any slice to see what is inside it — by region, city, location, lead or team member.</div><div id="ft-pc"></div>`;
     const pk = res.querySelector('#ft-pk'), pc = res.querySelector('#ft-pc');
     const paint = async () => {
       const T = FT.tf.pies, rowsM = ftFilter(all, null, T).filter(r => r.m === FT.pm), ml = ftMonthLabel(FT.pm);
@@ -11679,10 +11685,15 @@ async function ftPageTrend(host) {
       const gname = FT_GROUPS.find(x => x[0] === FT.ps)[1], gm = new Map();
       rowsM.forEach(r => { const k = ftKey(r, FT.ps); let o = gm.get(k); if (!o) gm.set(k, o = { liters: 0, amount: 0, km: 0, visits: 0, mem: new Set() }); o.liters += r.approved_liters; o.amount += r.amount; o.km += r.km; o.visits += isHS(r.category) ? r.visits : 0; const vt = ftVT(r.category); if (vt) { o.vt = o.vt || {}; o.vt[vt] = (o.vt[vt] || 0) + r.visits; } o.mem.add(r.rk); });
       const items = (f) => [...gm.entries()].map(([k, o]) => [k, f(o)]);
-      const specs = [ftDonutSpec('p-km', `KM / mileage by ${gname} — ${ml}`, items(o => o.km), 'KM'), ftDonutSpec('p-amt', `Amount by ${gname} — ${ml}`, items(o => o.amount), 'Rs'), ftDonutSpec('p-lit', `Litres by ${gname} — ${ml}`, items(o => o.liters), 'L')];
-      if (FT.ps !== 'rider') specs.push(ftDonutSpec('p-mem', `Team members by ${gname} — ${ml}`, items(o => o.mem.size), 'members'));
-      vp.forEach(x => specs.push(ftDonutSpec('p-vis-' + ftVTid(x.n), `${x.n} visits by ${gname} — ${ml}`, items(o => (o.vt || {})[x.n] || 0), 'visits')));
+      // v217: with any filter on, each slice also shows its share of the whole month (all categories, no filters)
+      const filtered = Object.keys(T).some(k => k !== 'month' && (T[k] || []).length), allM = all.filter(r => r.m === FT.pm), aT = ftSum(allM);
+      const ovv = (t) => ({ total: filtered ? t : 0, label: ml, click: true });
+      const vAll = (n) => allM.reduce((a, r) => a + (ftVT(r.category) === n ? r.visits : 0), 0);
+      const specs = [ftDonutSpec('p-km', `KM / mileage by ${gname} — ${ml}`, items(o => o.km), 'KM', ovv(aT.km)), ftDonutSpec('p-amt', `Amount by ${gname} — ${ml}`, items(o => o.amount), 'Rs', ovv(aT.amount)), ftDonutSpec('p-lit', `Litres by ${gname} — ${ml}`, items(o => o.liters), 'L', ovv(aT.liters))];
+      if (FT.ps !== 'rider') specs.push(ftDonutSpec('p-mem', `Team members by ${gname} — ${ml}`, items(o => o.mem.size), 'members', ovv(new Set(allM.map(r => r.rk)).size)));
+      vp.forEach(x => specs.push(ftDonutSpec('p-vis-' + ftVTid(x.n), `${x.n} visits by ${gname} — ${ml}`, items(o => (o.vt || {})[x.n] || 0), 'visits', ovv(vAll(x.n)))));
       await ftRenderCharts(pc, specs);
+      if (window.ftPieDrill) window.ftPieDrill(pc, specs, { rows: rowsM, allM, by: FT.ps, ml, filtered, vtypes: vp.map(x => x.n) });
     };
     ftDrop(res.querySelector('#ft-pm'), { label: 'Month', options: () => allMs.slice().reverse().map(m => [m, ftMonthLabel(m)]), get: () => FT.pm, set: (v) => { FT.pm = v || FT.pm; paint(); }, none: ftMonthLabel(FT.pm) });
     ftDrop(res.querySelector('#ft-ps'), { label: 'Split by', options: () => FT_GROUPS, get: () => FT.ps, set: (v) => { FT.ps = v || 'cat'; paint(); }, none: 'Category' });
@@ -11915,23 +11926,31 @@ async function ftPageData(host) {
   host.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { FTE.tab = b.dataset.t; show(); });
   show();
 }
+const ftDShow = (iso, t) => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + (t ? ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''); };
 function dMonths(body, all, reload) {
   const ms = new Map();
-  all.forEach(r => { let o = ms.get(r.m); if (!o) ms.set(r.m, o = { m: r.m, n: 0, t: { liters: 0, amount: 0, km: 0, visits: 0 } }); o.n++; o.t.liters += r.approved_liters; o.t.amount += r.amount; o.t.km += r.km; o.t.visits += r.visits; });
+  all.forEach(r => { let o = ms.get(r.m); if (!o) ms.set(r.m, o = { m: r.m, n: 0, t: { liters: 0, amount: 0, km: 0, visits: 0 }, a0: '', a1: '', old: 0, ch: '', chN: 0 }); o.n++; o.t.liters += r.approved_liters; o.t.amount += r.amount; o.t.km += r.km; o.t.visits += r.visits;
+    if (r.created_at) { if (!o.a0 || r.created_at < o.a0) o.a0 = r.created_at; if (r.created_at > o.a1) o.a1 = r.created_at; } else o.old++;
+    if (r.updated_at) { o.chN++; if (r.updated_at > o.ch) o.ch = r.updated_at; } });
+  const dShow = ftDShow;
+  const addedCell = (o) => { if (!FT.dates) return '<td class="fv-note" title="Run migration_102 to record upload dates">–</td>';
+    const a = o.a0 ? (dShow(o.a0) === dShow(o.a1) ? dShow(o.a1, 1) : `${dShow(o.a0)} – ${dShow(o.a1)}`) : '';
+    const tip = `${o.a0 ? 'Uploaded: ' + (a) : ''}${o.old ? `${o.a0 ? '\n' : ''}${o.old} row(s) saved before dates were recorded (23 Dec 2026)` : ''}${o.ch ? `\nLast change: ${dShow(o.ch, 1)} (${o.chN} row(s) edited)` : ''}`;
+    return `<td title="${escapeHtml(tip)}" style="white-space:nowrap">${a || '<span class="fv-note">before 23 Dec 2026</span>'}${o.a0 && o.old ? ' <span class="fv-note">+ older</span>' : ''}${o.ch ? `<div class="fv-note" style="font-size:11px">✎ changed ${dShow(o.ch)}</div>` : ''}</td>`; };
   const list = [...ms.values()].sort((a, b) => b.m.localeCompare(a.m));
   body.innerHTML = `<div class="ft-tb"><span class="fv-note">${all.length} saved rows in ${list.length} month(s). Only summarised rows are kept — never the Excel file.</span><span style="flex:1"></span><button class="fv-btn" data-all type="button">Download all data (CSV)</button><button class="fv-btn ghost" onclick="navigateTo('ft_upload')" type="button">Upload more</button></div>
-    <div class="ft-wrap"><table class="fv-table"><thead><tr><th>Month</th><th class="n">Rows</th><th class="n">Litres</th><th class="n">Amount</th><th class="n">KM</th><th class="n">Rs/KM</th><th class="n">Visits</th><th></th></tr></thead><tbody>
-    ${list.map(o => `<tr><td>${ftMonthLabel(o.m)}</td><td class="n">${o.n}</td><td class="n">${ftFmt(o.t.liters, 1)}</td><td class="n">${ftFmt(o.t.amount)}</td><td class="n">${ftFmt(o.t.km)}</td><td class="n">${o.t.km ? ftFmt(o.t.amount / o.t.km, 2) : '–'}</td><td class="n">${ftFmt(o.t.visits)}</td><td><button class="fv-btn ghost" data-del="${o.m}" type="button" style="color:#c0532f;height:28px">Delete month</button></td></tr>`).join('') || '<tr><td colspan="8">Nothing uploaded yet.</td></tr>'}</tbody></table></div>`;
+    <div class="ft-wrap"><table class="fv-table"><thead><tr><th>Month</th><th class="n">Rows</th><th class="n">Litres</th><th class="n">Amount</th><th class="n">KM</th><th class="n">Rs/KM</th><th class="n">Visits</th><th>Added on</th><th></th></tr></thead><tbody>
+    ${list.map(o => `<tr><td>${ftMonthLabel(o.m)}</td><td class="n">${o.n}</td><td class="n">${ftFmt(o.t.liters, 1)}</td><td class="n">${ftFmt(o.t.amount)}</td><td class="n">${ftFmt(o.t.km)}</td><td class="n">${o.t.km ? ftFmt(o.t.amount / o.t.km, 2) : '–'}</td><td class="n">${ftFmt(o.t.visits)}</td>${addedCell(o)}<td><button class="fv-btn ghost" data-del="${o.m}" type="button" style="color:#c0532f;height:28px">Delete month</button></td></tr>`).join('') || '<tr><td colspan="9">Nothing uploaded yet.</td></tr>'}</tbody></table></div>`;
   body.querySelector('[data-all]').onclick = () => {
     if (!all.length) { toast('Nothing to download'); return; }
-    downloadCSV('fuel-data-all.csv', toCSV(all.map(r => ({ Month: r.m, 'Employee ID': r.employee_id || '', 'Team member': r.rider_name || '', 'Regional Lead / HOD': r.lead_name || '', Region: r.region_name || '', Location: r.location || '', City: r.city || '', Category: r.category, 'Approved litres': r.approved_liters, Amount: r.amount, KM: r.km, 'Home sampling visits': r.visits }))));
+    downloadCSV('fuel-data-all.csv', toCSV(all.map(r => ({ Month: r.m, 'Employee ID': r.employee_id || '', 'Team member': r.rider_name || '', 'Regional Lead / HOD': r.lead_name || '', Region: r.region_name || '', Location: r.location || '', City: r.city || '', Category: r.category, 'Approved litres': r.approved_liters, Amount: r.amount, KM: r.km, 'Home sampling visits': r.visits, 'Added on': r.created_at ? dShow(r.created_at, 1) : '', 'Last changed': r.updated_at ? dShow(r.updated_at, 1) : '' }))));
   };
   body.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const m = b.dataset.del;
     if (!confirm(`Permanently delete all fuel rows of ${ftMonthLabel(m)}? This cannot be undone.`)) return;
     const { error } = await sb.rpc('fuel_delete_months', { p_months: [m + '-01'] });
     if (error) { toast('Could not delete: ' + error.message); return; }
-    toast('Month deleted'); FT.rows = null; reload();
+    toast('Month deleted'); FT.rows = null; FT_MCOUNT.clear(); reload();
   });
 }
 function dEdit(body, all, reload) {
@@ -11953,9 +11972,9 @@ function dEdit(body, all, reload) {
     const pages = Math.max(1, Math.ceil(rs.length / PS)); FTE.page = Math.min(FTE.page, pages - 1);
     const slice = rs.slice(FTE.page * PS, FTE.page * PS + PS);
     info.textContent = `${rs.length} row(s). Change any cell, then press ✓ to save that row. Names are shown in "Ali Sattar" style.`;
-    tab.innerHTML = `<div class="ft-wrap"><table class="fv-table"><thead><tr><th>Save</th>${FT_EDIT_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${slice.map((r, i) => `<tr data-i="${i}"><td class="act"><button class="fv-btn" data-s type="button" style="height:26px;padding:0 9px" disabled>✓</button><button class="fv-btn ghost" data-x type="button" style="height:26px;padding:0 8px;color:#c0532f" title="Delete this row">🗑</button></td>${FT_EDIT_COLS.map(c => {
+    tab.innerHTML = `<div class="ft-wrap"><table class="fv-table"><thead><tr><th>Save</th>${FT_EDIT_COLS.map(c => `<th>${c[1]}</th>`).join('')}${FT.dates ? '<th>Added on</th>' : ''}</tr></thead><tbody>${slice.map((r, i) => `<tr data-i="${i}"><td class="act"><button class="fv-btn" data-s type="button" style="height:26px;padding:0 9px" disabled>✓</button><button class="fv-btn ghost" data-x type="button" style="height:26px;padding:0 8px;color:#c0532f" title="Delete this row">🗑</button></td>${FT_EDIT_COLS.map(c => {
       const t = c[2] === 'month' ? 'month' : c[2] === 'num' ? 'number' : 'text', v = c[0] === 'month' ? r.m : (r[c[0]] ?? '');
-      return `<td><input class="ei" data-f="${c[0]}" type="${t}" ${t === 'number' ? 'step="any"' : ''} value="${escapeHtml(v)}" ${c[0] === 'category' ? 'list="ft-catlist"' : ''}></td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${FT_EDIT_COLS.length + 1}">No rows.</td></tr>`}</tbody></table></div><datalist id="ft-catlist">${(FT.cats || []).map(c => `<option value="${escapeHtml(c.name)}">`).join('')}</datalist>`;
+      return `<td><input class="ei" data-f="${c[0]}" type="${t}" ${t === 'number' ? 'step="any"' : ''} value="${escapeHtml(v)}" ${c[0] === 'category' ? 'list="ft-catlist"' : ''}></td>`; }).join('')}${FT.dates ? `<td class="fv-note" style="white-space:nowrap;font-size:11px" title="${escapeHtml((r.created_at ? 'Added ' + ftDShow(r.created_at, 1) : 'Saved before dates were recorded (23 Dec 2026)') + (r.updated_at ? '\nLast changed ' + ftDShow(r.updated_at, 1) : ''))}">${r.created_at ? ftDShow(r.created_at) : 'before 23 Dec'}${r.updated_at ? '<br>✎ ' + ftDShow(r.updated_at) : ''}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${FT_EDIT_COLS.length + 2}">No rows.</td></tr>`}</tbody></table></div><datalist id="ft-catlist">${(FT.cats || []).map(c => `<option value="${escapeHtml(c.name)}">`).join('')}</datalist>`;
     pg.innerHTML = `<button type="button" data-p="-1" ${FTE.page ? '' : 'disabled'}>‹ Prev</button><span class="fv-note">Page ${FTE.page + 1} of ${pages}</span><button type="button" data-p="1" ${FTE.page < pages - 1 ? '' : 'disabled'}>Next ›</button>`;
     pg.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { FTE.page += +b.dataset.p; paint(); });
     tab.querySelectorAll('tbody tr[data-i]').forEach(tr => {
@@ -11974,7 +11993,7 @@ function dEdit(body, all, reload) {
         const { error } = await sb.rpc('fuel_update_row', { p_id: r.id, p: patch });
         if (error) { sbtn.disabled = false; toast('Could not save: ' + error.message); return; }
         Object.entries(patch).forEach(([f, v]) => { if (f === 'month') r.month = v; else if (['approved_liters', 'amount', 'km', 'visits'].includes(f)) r[f] = +v || 0; else r[f] = v; });
-        ftDerive(r); tr.classList.remove('dirty'); toast('Saved');
+        ftDerive(r); if (FT.dates) { r.updated_at = new Date().toISOString(); const dc = tr.lastElementChild; if (dc) dc.innerHTML = (r.created_at ? ftDShow(r.created_at) : 'before 23 Dec') + '<br>✎ ' + ftDShow(r.updated_at); } tr.classList.remove('dirty'); toast('Saved');
         if (patch.category) FT.cats = null;
       };
       tr.querySelector('[data-x]').onclick = async () => {
@@ -12100,6 +12119,21 @@ function ftBuild(opt) {
   });
   return { rows: [...agg.values()], skipped, read };
 }
+// v217: the "If these months already exist" choice is highlighted, and says what it will do to the months already saved
+const FT_MCOUNT = new Map();
+async function ftRiskNote(box, months, mode) {
+  if (!box) return;
+  const tag = months.join(',') + '|' + mode; box.dataset.tag = tag;
+  const need = months.filter(m => !FT_MCOUNT.has(m));
+  await Promise.all(need.map(async (m) => { try { const r = await sb.from('fuel_records').select('id', { count: 'exact', head: true }).eq('month', m); FT_MCOUNT.set(m, r.error ? null : (r.count || 0)); } catch (e) { FT_MCOUNT.set(m, null); } }));
+  if (box.dataset.tag !== tag) return;
+  const have = months.filter(m => FT_MCOUNT.get(m) > 0), list = have.map(m => `<b>${ftMonthLabel(m)}</b> (${ftFmt(FT_MCOUNT.get(m))} rows)`).join(', ');
+  box.classList.toggle('hot', have.length > 0);
+  box.innerHTML = !months.length ? '⚠ Please review this choice before saving.'
+    : !have.length ? `⚠ Please review: none of these months is saved yet, so nothing will be replaced.`
+    : mode === 'replace' ? `⚠ Review before saving: the rows already saved for ${list} will be <b>deleted and replaced</b> by this file.`
+    : `⚠ Review before saving: ${list} already ${have.length > 1 ? 'have' : 'has'} data. “Add on top” keeps it and adds this file — the same file twice <b>doubles the totals</b>.`;
+}
 function ftPaintMapping(prev) {
   const up = FT.up, first = up.sheets.find(s => s.use) || up.sheets[0];
   const heads = (first.grid[first.det.row] || []).map(h => String(h)).filter(h => h.trim());
@@ -12110,7 +12144,8 @@ function ftPaintMapping(prev) {
       <div class="fv-fg" data-o="month"><label>Month of this file (no Month column)</label><input type="month" id="ft-mo" style="height:30px;border:1px solid #dfe3ee;border-radius:8px;padding:0 9px;font:inherit;font-size:12px"></div>
       <div class="fv-fg" data-o="cat" id="ft-dcw"></div>
       ${up.sheets.length > 1 ? `<label class="fv-note" data-o="cat" style="align-self:end"><input type="checkbox" id="ft-sc"> Use each sheet's name as the category</label>` : ''}
-      <div class="fv-fg" id="ft-mw"></div></div>
+      <div class="fv-fg fh-risk" id="ft-mw"></div></div>
+    <div class="fh-risk-note" id="ft-mwn"></div>
     <div id="ft-sum" style="margin-top:12px"></div>`;
   let defCat = (FT.cats[0] || {}).name || 'Uncategorised', mode = 'replace';
   const refresh = () => {
@@ -12131,6 +12166,7 @@ function ftPaintMapping(prev) {
       ${r.skipped ? `<p class="fv-note" style="color:#c0532f">${r.skipped} row(s) have no readable month and will be skipped — pick the month above or fix the Month column.</p>` : ''}
       ${!up.mapHeads.amt && !up.mapHeads.lit ? '<p class="fv-note" style="color:#c0532f">No Amount or Litres column was found — please choose them above.</p>' : ''}
       <button class="fv-btn" id="ft-go" type="button" ${ok ? '' : 'disabled'}>Save to Fuel Trends</button> <span id="ft-st" class="fv-note"></span>`;
+    ftRiskNote(prev.querySelector('#ft-mwn'), monthSet, mode);
     const go = sum.querySelector('#ft-go');
     go.onclick = async () => {
       const replace = mode === 'replace';
@@ -12143,7 +12179,7 @@ function ftPaintMapping(prev) {
           const { error } = await sb.rpc('fuel_import_rows', { p_rows: r.rows.slice(i, i + CH), p_months: i === 0 && replace ? monthSet : [], p_replace: i === 0 && replace });
           if (error) throw error;
         }
-        FT.rows = null; await ftLoadCats(true);
+        FT.rows = null; FT_MCOUNT.clear(); await ftLoadCats(true);
         toast('Fuel data saved'); navigateTo('ft_trend');
       } catch (e) { console.error(e); st.textContent = ''; go.disabled = false; toast('Could not save: ' + (e.message || e)); }
     };
