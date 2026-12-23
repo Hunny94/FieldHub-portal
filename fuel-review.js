@@ -426,7 +426,7 @@
     closeAll();
     openModal(`<h2>Upload visits</h2><p class="hint">Cycle ${h(X.cycLabel(RV.cycle))}. An Excel or CSV file with <b>Employee ID</b>, <b>Name</b> and <b>Visits</b> (visit count of the month). People are matched by Employee ID. The file itself is not stored.</p>
       <div class="fr-f" style="margin:10px 0"><input type="file" id="vu-f" accept=".xlsx,.xls,.csv"></div>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="vu-r"> Replace all visits of this cycle (otherwise only the people in the file change)</label>
+      <label class="fh-risk" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="vu-r"> Replace all visits of this cycle (otherwise only the people in the file change)</label>
       <div id="vu-p" class="fr-hint"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" id="vu-s" type="button" disabled>Save visits</button><button class="btn outline" id="vu-t" type="button">⬇ Template</button></div>`);
     let parsed = [];
@@ -509,7 +509,7 @@
     closeAll();
     openModal(`<h2>⬆ Upload missing readings</h2><p class="hint">Excel or CSV with <b>Employee ID</b>, <b>Date</b>, <b>Opening</b>, <b>Closing</b> — many riders and days in one file. Tip: <b>⬇ Missing days</b> gives a file with exactly the missing dates; fill Opening / Closing and upload it here.<br>Empty day → added. Day with only Opening or only Closing → the missing side is filled. Complete day → skipped (unless you tick "replace"). Every change is logged. The file itself is not stored.</p>
       <div class="fr-f" style="margin:10px 0"><input type="file" id="ru-f" accept=".xlsx,.xls,.csv"></div>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="ru-o"> Replace readings of days that are already complete</label>
+      <label class="fh-risk" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="ru-o"> Replace readings of days that are already complete</label>
       <div class="fr-f" style="margin:8px 0"><label>Reason (kept in the log)</label><input id="ru-w" placeholder="e.g. rider phone broken — readings from the logbook"></div>
       <div id="ru-p" class="fr-hint"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn-primary" id="ru-s" type="button" disabled>Save readings</button><button class="btn outline" id="ru-t" type="button">⬇ Template</button></div>`);
