@@ -1091,7 +1091,7 @@
         <span id="d-r"></span>
         <span id="d-g"></span>
         <input id="d-q" placeholder="Search name / ID" value="${h(f.q)}">
-        <span style="flex:1"></span><button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
+        <span style="flex:1"></span>${isSuperAdmin() ? '<button class="fv-btn ghost" id="d-del" type="button" style="color:#b3261e">🗑 Delete readings…</button>' : ''}<button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
       </div>
       <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th class="frd-name">Rider</th><th class="frd-num">KM</th><th class="frd-num">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
       ${people.map(p => `<tr><td class="frd-name">${h(p.full_name)}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')} · ${h(nm(FR.d.regions, p.region_id))}</div></td><td class="frd-num"><b>${num(tot(p))}</b></td><td class="frd-num">${miss(p) ? `<span class="fr-pill r">${miss(p)}</span>` : '0'}</td>${shown.map(d => cell(p, d)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + shown.length}" class="fr-empty">No riders with a login in this selection.</td></tr>`}
@@ -1106,7 +1106,56 @@
       const out = []; people.forEach(p => shown.forEach(d => { const r = by[p.id + '|' + d] || {}; out.push({ Rider: p.full_name, 'Employee ID': p.employee_id || '', Region: nm(FR.d.regions, p.region_id), Group: nm(FR.d.groups, p.group_id), Day: d, Opening: r.opening == null ? '' : r.opening, Closing: r.closing == null ? '' : r.closing, KM: r.opening != null && r.closing != null ? r.closing - r.opening : '', Status: r.status === 'check' ? 'Waiting for check' : (r.opening == null ? 'Missing' : 'OK') }); }));
       downloadCSV('fuel-daily-' + f.cycle + '.csv', toCSV(out));
     };
+    // v221: Super Admin — pick many readings, then delete them in one go
+    const DS = { on: false, sel: new Map() };
+    if (!document.getElementById('frdel-css')) { const st = document.createElement('style'); st.id = 'frdel-css';
+      st.textContent = `.frd.frdel-on td.frd-c.has{cursor:copy;outline:1px dashed #e98b84;outline-offset:-3px}.frd.frdel-on td.frd-c:not(.has){opacity:.35;cursor:not-allowed}
+        .frd td.frd-c.frdel-pick{background:#d93025!important;color:#fff!important;outline:2px solid #8c1d18!important;outline-offset:-2px;position:relative}
+        .frd td.frd-c.frdel-pick::after{content:'✓';position:absolute;top:0;right:2px;font-size:9px;font-weight:800}
+        .frdel-bar{position:sticky;top:6px;z-index:30;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;margin:0 0 10px;border-radius:12px;border:1.5px solid #e98b84;border-left:5px solid #d93025;background:#fff4f3;color:#7a1f19;box-shadow:0 8px 20px rgba(140,29,24,.12)}
+        .frdel-bar b{font-size:14px}.frdel-bar .sp{flex:1}
+        html.fh-dark .frdel-bar{background:#3a1a1c;border-color:#7a2f2a;color:#ffcdc7}`; document.head.appendChild(st); }
+    const tbl = main.querySelector('table.frd');
+    const delBtn = main.querySelector('#d-del');
+    const barHtml = () => `<span>🗑 <b>${DS.sel.size}</b> reading(s) picked — click days to pick or unpick. Tip: click a rider's name to pick all his readings shown.</span><span class="sp"></span>
+      <button class="fv-btn ghost" type="button" data-dx="clear">Unpick all</button><button class="fv-btn ghost" type="button" data-dx="cancel">Cancel</button>
+      <button class="fv-btn" type="button" data-dx="go" style="background:#b3261e;border-color:#b3261e;color:#fff" ${DS.sel.size ? '' : 'disabled'}>Delete ${DS.sel.size || ''} selected…</button>`;
+    const paintBar = () => {
+      let bar = main.querySelector('.frdel-bar');
+      if (!DS.on) { if (bar) bar.remove(); tbl && tbl.classList.remove('frdel-on'); main.querySelectorAll('.frdel-pick').forEach(x => x.classList.remove('frdel-pick')); return; }
+      if (!bar) { bar = document.createElement('div'); bar.className = 'frdel-bar'; const w = main.querySelector('.fr-wrap table.frd') ? main.querySelector('.fr-wrap table.frd').closest('.fr-wrap') : null; (w || main).before(bar); }
+      bar.innerHTML = barHtml(); tbl && tbl.classList.add('frdel-on');
+      bar.querySelectorAll('[data-dx]').forEach(b => b.onclick = async () => {
+        const a = b.dataset.dx;
+        if (a === 'cancel') { DS.on = false; DS.sel.clear(); paintBar(); return; }
+        if (a === 'clear') { DS.sel.clear(); main.querySelectorAll('.frdel-pick').forEach(x => x.classList.remove('frdel-pick')); paintBar(); return; }
+        const list = [...DS.sel.values()].sort((x, y) => (x.name + x.day).localeCompare(y.name + y.day));
+        const ok = await fhReview({ title: `Delete ${list.length} reading(s) permanently?`, intro: `${new Set(list.map(x => x.pid)).size} rider(s). These days show as missing again. The fuel log keeps the old numbers and your reason.`,
+          rows: list.slice(0, 60).map(x => ({ what: `${x.name} · ${fmtDay(x.day)}`, old: `${x.o} → ${x.c}${x.km !== '' ? ' (' + x.km + ' KM)' : ''}`, now: 'Deleted', kind: 'del' })).concat(list.length > 60 ? [{ what: `… and ${list.length - 60} more`, old: '', now: 'Deleted', kind: 'del' }] : []), ok: `Yes, delete ${list.length}` });
+        if (!ok) return;
+        const why = (prompt('Reason (kept in the fuel log):', 'Test entries') || '').trim(); if (!why) { say('A reason is needed'); return; }
+        b.disabled = true;
+        const res = await rpc('fr_readings_delete', { p_ids: list.map(x => String(x.id)), p_reason: why }, null);
+        if (!res.ok) { b.disabled = false; return; }
+        say(`${res.data} reading(s) deleted`); redraw();
+      });
+    };
+    const pickCell = (td, force) => {
+      const [pid, d] = td.dataset.cell.split('|'), r = by[pid + '|' + d];
+      if (!r || r.id == null || (r.opening == null && r.closing == null)) return;
+      const k = String(r.id), on = force != null ? force : !DS.sel.has(k);
+      if (on) { const p = pById[pid] || {}; DS.sel.set(k, { id: r.id, pid, day: d, name: p.full_name || '', o: r.opening == null ? '–' : num(r.opening), c: r.closing == null ? '–' : num(r.closing), km: r.opening != null && r.closing != null ? num(r.closing - r.opening) : '' }); }
+      else DS.sel.delete(k);
+      td.classList.toggle('frdel-pick', on);
+    };
+    if (tbl) tbl.querySelectorAll('td.frd-c[data-cell]').forEach(td => { const [pid, d] = td.dataset.cell.split('|'), r = by[pid + '|' + d]; if (r && r.id != null && (r.opening != null || r.closing != null)) td.classList.add('has'); });
+    if (delBtn) delBtn.onclick = () => { DS.on = !DS.on; if (!DS.on) DS.sel.clear(); paintBar(); if (DS.on) say('Click the days you want to delete'); };
+    if (tbl) tbl.querySelectorAll('td.frd-name').forEach(td => td.addEventListener('click', () => {
+      if (!DS.on) return; const tr = td.closest('tr'); const cells = [...tr.querySelectorAll('td.frd-c.has')]; const allOn = cells.length && cells.every(c => c.classList.contains('frdel-pick'));
+      cells.forEach(c => pickCell(c, !allOn)); paintBar();
+    }));
     main.querySelectorAll('[data-cell]').forEach(td => td.onclick = () => {
+      if (DS.on) { pickCell(td); paintBar(); return; }
       const [pid, d] = td.dataset.cell.split('|'), p = pById[pid], r = by[pid + '|' + d] || {};
       if (canEnter(p)) readingModal(pid, d, Object.assign({}, r), redraw, p.full_name + ' · ' + (p.employee_id || ''));
       else openModal(`<h2>${h(p.full_name)} — ${h(fmtDay(d))}</h2><p>Opening: <b>${num(r.opening) || '–'}</b><br>Closing: <b>${num(r.closing) || '–'}</b>${r.opening != null && r.closing != null ? `<br>KM: <b>${num(r.closing - r.opening)}</b>` : ''}</p>${r.open_photo ? `<p>${photoA(r.open_photo, 'Opening picture')}</p>` : ''}${r.close_photo ? `<p>${photoA(r.close_photo, 'Closing picture')}</p>` : ''}${r.check_note ? `<p class="hint">${h(r.check_note)}</p>` : ''}`);
