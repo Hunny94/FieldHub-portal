@@ -944,7 +944,18 @@
       <div class="fr-f" style="margin:8px 0"><label>Closing</label><input id="m-c" type="number" inputmode="decimal" value="${h(r.closing == null ? '' : r.closing)}"></div></div>
       ${r.open_photo || r.close_photo ? `<p class="hint">${photoA(r.open_photo, 'Opening picture')} ${r.close_photo ? ' · ' + photoA(r.close_photo, 'Closing picture') : ''}</p>` : ''}
       ${r.status === 'check' ? `<p class="hint" style="color:#a0672b">⏳ ${h(r.check_note || '')}</p>` : ''}
-      <button class="btn-primary" id="m-s" type="button">Save</button>`);
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-primary" id="m-s" type="button">Save</button>${r.id && isSuperAdmin() ? '<button class="btn outline" id="m-del" type="button" style="color:#b3261e;border-color:#e98b84">🗑 Delete this reading…</button>' : ''}</div>`);
+    const del = document.getElementById('m-del');   // v220: Super Admin — delete a saved reading (e.g. a test entry)
+    if (del) del.onclick = async () => {
+      const km = r.opening != null && r.closing != null ? num(r.closing - r.opening) + ' KM' : 'no Closing';
+      const ok = await fhReview({ title: 'Delete this reading permanently?', intro: `${h(who || '')} · ${h(fmtDay(day))}. The reading is removed for good; the day shows as missing again. Use this for test entries or readings typed for the wrong person.`,
+        rows: [{ what: 'Opening', old: r.opening == null ? '' : num(r.opening), now: 'Removed', kind: 'del' }, { what: 'Closing', old: r.closing == null ? '' : num(r.closing), now: 'Removed', kind: 'del' }, { what: 'KM of the day', old: km, now: '—', kind: 'del' }], ok: 'Yes, delete' });
+      if (!ok) return;
+      const why = (prompt('Reason (kept in the fuel log):', 'Test entry') || '').trim(); if (!why) { say('A reason is needed'); return; }
+      const res = await rpc('fr_readings_delete', { p_ids: [String(r.id)], p_reason: why }, null);
+      if (!res.ok) return;
+      closeModal(); say('Reading deleted'); done();
+    };
     document.getElementById('m-s').onclick = async () => {
       const o = document.getElementById('m-o').value.trim(), c = document.getElementById('m-c').value.trim();
       if (o === '' && c === '') { say('Type at least the Opening'); return; }
@@ -1014,7 +1025,9 @@
     let people = await fvFetchAll(() => sb.from('fr_people').select('*').eq('status', 'active').not('profile_id', 'is', null).order('full_name').order('id'));
     const myRegions = S ? FR.d.regions : FR.d.regions.filter(r => (A.regions || []).includes(r.id));
     people = people.filter(p => (!f.regions.length || f.regions.includes(p.region_id)) && (!f.groups.length || f.groups.includes(p.group_id)) && (!f.q || (p.full_name + ' ' + (p.employee_id || '')).toLowerCase().includes(f.q.toLowerCase())));
-    const { data: rd, error } = await sb.from('fr_readings').select('*').gte('day', f.cycle).lte('day', end).limit(50000);
+    // v219: read in pages of 1000 (the database returns at most 1000 rows per request)
+    let rd = null, error = null;
+    try { rd = typeof fvFetchAll === 'function' ? await fvFetchAll(() => sb.from('fr_readings').select('*').gte('day', f.cycle).lte('day', end).order('day').order('id')) : ((await sb.from('fr_readings').select('*').gte('day', f.cycle).lte('day', end).limit(50000)).data); } catch (e) { error = e; }
     if (error) { main.innerHTML = `<div class="fr-card fr-empty">${notReady(error) ? 'Please run <b>migration_70.sql</b> first.' : h(em(error))}</div>`; return; }
     const by = {}; (rd || []).forEach(r => { by[r.person_id + '|' + r.day] = r; });
     // v122: weekly day off from the Roster (riders on the roster only); read-only, and nothing breaks if it can't be read
