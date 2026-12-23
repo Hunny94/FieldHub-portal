@@ -431,7 +431,7 @@ html.fh-dark .fher-r .m{color:#e6e9ff}html.fh-dark .fher-r details pre{backgroun
     let list = []; try { list = await errFetch(500); } catch (_e) { return; }
     const n = list.filter((e) => stOf(e) === 'new').length;
     c.classList.toggle('ok', !n); c.classList.toggle('bad', !!n);
-    [['background', '#d93025'], ['color', '#fff'], ['border', '1px solid #ff8a80'], ['font-weight', '800']].forEach(([k, v]) => { if (n) c.style.setProperty(k, v, 'important'); else c.style.removeProperty(k); });
+    [['background', 'linear-gradient(180deg,#ef4b3f,#c62a1f)'], ['color', '#fff'], ['border', '1px solid #ff8a80'], ['font-weight', '800']].forEach(([k, v]) => { if (n) c.style.setProperty(k, v, 'important'); else c.style.removeProperty(k); });
     c.textContent = n ? `⚠ ${n} new error${n === 1 ? '' : 's'}` : '✓ No new errors';
     c.title = n ? `${n} new error${n === 1 ? '' : 's'} (last ${ERR_DAYS} days) — click to read them` : `No new errors — click to see read and handled ones`; c.dataset.fht = '1';
   }
