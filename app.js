@@ -11372,7 +11372,7 @@ function ftDonutSpec(id, title, items, unit, ov) {   // v217: ov = { total, labe
   const main = { type: 'pie', labels: labs, values: top.map(x => x[1]), customdata: top.map(x => x[0]), hovertext: top.map((x, i) => `${ftFmt(x[1])}${unit ? ' ' + unit : ''}<br>Rank ${i + 1} of ${N}${ovT ? `<br><b>${ovP(x[1])}%</b> of all ${escapeHtml(ov.label || '')} (${ftFmt(ovT)})` : ''}`), hole: 0, sort: false, direction: 'clockwise',
     text: top.map(x => total && x[1] / total >= 0.05 ? '<b>' + Math.round(x[1] / total * 100) + '%</b>' + (ovT && x[1] / total >= 0.09 ? `<br><span style="font-size:10px">${ovP(x[1])}% of all</span>` : '') : ''), textinfo: 'text', textposition: 'inside', insidetextorientation: 'horizontal', textfont: { size: 13, color: '#fff' },
     pull: top.map(() => 0), marker: { colors: cols, line: { color: '#fff', width: 2 } },
-    hovertemplate: `<b>%{customdata}</b><br>%{hovertext}<br><b>%{percent}</b> of ${ovT ? 'selected' : 'total'} ${ftFmt(total)}${ov && ov.click ? '<br><i>Click to see what is inside</i>' : ''}<extra></extra>`,
+    hovertemplate: `<b>%{customdata}</b><br>%{hovertext}<br><b>%{percent}</b> of ${ovT ? 'selected' : 'total'} ${ftFmt(total)}${ov && ov.click ? '<br><i>Click: what is inside · Double-click: overview</i>' : ''}<extra></extra>`,
     hoverlabel: { bgcolor: '#ffffff', bordercolor: cols, font: { size: 13, color: '#1c2b6e' }, align: 'left', namelength: -1 }, domain: Object.assign({ y: [0.07, 1] }, dom) };
   return { id, title, sub: `total ${ftFmt(total)}${unit ? ' ' + unit : ''}${ovT ? ` · ${ovP(total)}% of all ${ov.label || ''}` : ''}`, h: 340, fit, total, ovTotal: ovT, unit,
     csv: list.map(x => Object.assign({ Name: x[0], Value: Math.round(x[1] * 100) / 100, 'Share %': total ? Math.round(x[1] / total * 1000) / 10 : 0 }, ovT ? { 'Share of all %': ovP(x[1]) } : {})),
@@ -11673,7 +11673,7 @@ async function ftPageTrend(host) {
   async function drawPies(my) {
     if (!FT.pm || !allMs.includes(FT.pm)) FT.pm = allMs[allMs.length - 1];
     if (!FT.ps) FT.ps = 'cat';
-    res.innerHTML = `<div class="ft-bar" style="margin-bottom:8px"><div class="fv-fg" id="ft-pm"></div><div class="fv-fg" id="ft-ps"></div><span id="ft-pf" style="display:contents"></span></div><div class="ft-kpis" id="ft-pk"></div><div class="fv-note" style="margin:0 0 6px">👆 Click any slice to see what is inside it — by region, city, location, lead or team member.</div><div id="ft-pc"></div>`;
+    res.innerHTML = `<div class="ft-bar" style="margin-bottom:8px"><div class="fv-fg" id="ft-pm"></div><div class="fv-fg" id="ft-ps"></div><span id="ft-pf" style="display:contents"></span></div><div class="ft-kpis" id="ft-pk"></div><div class="fv-note" style="margin:0 0 6px">👆 Click a slice to see what is inside it (region, city, location, lead, team member). Double-click a pie for the overview: whole month vs your selection.</div><div id="ft-pc"></div>`;
     const pk = res.querySelector('#ft-pk'), pc = res.querySelector('#ft-pc');
     const paint = async () => {
       const T = FT.tf.pies, rowsM = ftFilter(all, null, T).filter(r => r.m === FT.pm), ml = ftMonthLabel(FT.pm);
@@ -11989,6 +11989,11 @@ function dEdit(body, all, reload) {
         if (patch.rider_name != null) patch.rider_name = ftTitle(patch.rider_name);
         if (patch.lead_name != null) patch.lead_name = ftTitle(patch.lead_name);
         if (!Object.keys(patch).length) { sbtn.disabled = true; tr.classList.remove('dirty'); return; }
+        if (window.fhReview) {   // v218: show old → new before changing a saved row
+          const was = Object.assign({}, r, { month: r.m + '-01' }), labs = {}; FT_EDIT_COLS.forEach(c => { labs[c[0]] = c[0] === 'month' ? [c[1], (v) => ftMonthLabel(String(v).slice(0, 7))] : c[1]; });
+          const ch = fhDiff(was, patch, labs);
+          if (ch.length && !(await fhReview({ title: 'Check before saving this row', intro: `${escapeHtml(r.rider_name || r.employee_id || 'Row')} · ${ftMonthLabel(r.m)} — totals, graphs and limits will change.`, rows: ch }))) return;
+        }
         sbtn.disabled = true;
         const { error } = await sb.rpc('fuel_update_row', { p_id: r.id, p: patch });
         if (error) { sbtn.disabled = false; toast('Could not save: ' + error.message); return; }
@@ -12024,7 +12029,10 @@ function dTools(body, all, reload) {
     const nv = body.querySelector('#rn-new').value.trim(), st = body.querySelector('#rn-st');
     if (!old) { toast('Choose the value to rename'); return; }
     if (field === 'category' && !nv) { toast('Enter the correct category'); return; }
-    if (!confirm(`Change "${old}" to "${nv || '(blank)'}" in all saved rows?`)) return;
+    { const hit = all.filter(r => String(r[field] ?? '') === old || (field === 'category' && r.category === old)), ms = [...new Set(hit.map(r => r.m))].sort();   // v218: show what changes first
+      const lab = (RF.find(x => x[0] === field) || [field, field])[1];
+      const ok = window.fhReview ? await fhReview({ title: 'Check before renaming', intro: `This changes <b>${hit.length || 'all'}</b> saved row(s)${ms.length ? ` in ${ms.length} month(s): ${ms.map(ftMonthLabel).join(', ')}` : ''}. Graphs, limits and downloads will use the new name.`, rows: [{ what: lab, old, now: nv || '(blank)', kind: nv ? '' : 'del' }] }) : confirm(`Change "${old}" to "${nv || '(blank)'}" in all saved rows?`);
+      if (!ok) return; }
     const { data, error } = await sb.rpc('fuel_rename', { p_field: field, p_old: old, p_new: nv });
     if (error) { toast('Could not rename: ' + error.message); return; }
     FT.rows = null; FT.cats = null; st.textContent = `${data} row(s) updated.`; setTimeout(reload, 900);
@@ -12121,7 +12129,24 @@ function ftBuild(opt) {
 }
 // v217: the "If these months already exist" choice is highlighted, and says what it will do to the months already saved
 const FT_MCOUNT = new Map();
+function ftRiskCss() {   // v218: the red "review before saving" look lives here too, so it never depends on another file
+  if (document.getElementById('fh-risk-css')) return;
+  const st = document.createElement('style'); st.id = 'fh-risk-css';
+  const P = 'html body';
+  st.textContent = `${P} #ft-mw.fh-risk{min-width:330px;padding:8px 10px 10px;border-radius:12px;border:1.5px solid #e98b84;background:#fff4f3;box-shadow:0 0 0 4px rgba(217,48,37,.08)}
+${P} #ft-mw.fh-risk>label{color:#b3261e!important;font-weight:800!important;font-size:12px!important;text-transform:uppercase;letter-spacing:.03em}
+${P} #ft-mw.fh-risk>label::before{content:"⚠ ";}
+${P} #ft-mw.fh-risk .ft-dd-b{border:1.5px solid #d93025!important;background:#fff!important;color:#8c1d18!important;font-weight:700!important;width:100%!important;max-width:none!important}
+${P} #ft-mw.fh-risk .ft-dd-b .t{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+${P} .fh-risk-note{margin:8px 0 0!important;padding:9px 12px!important;border-radius:10px!important;border:1px solid #f1b5b0!important;border-left:5px solid #d93025!important;background:#fff4f3!important;color:#7a1f19!important;font-size:12.5px!important;line-height:1.45!important}
+${P} .fh-risk-note.hot{background:#ffe9e7!important;border-left-color:#b3261e!important}
+${P} .fh-risk-note:empty{display:none!important}
+html.fh-dark body #ft-mw.fh-risk{background:#3a1a1c;border-color:#7a2f2a}html.fh-dark body #ft-mw.fh-risk .ft-dd-b{background:#2a1416!important;color:#ffb4ab!important;border-color:#ff6b5e!important}
+html.fh-dark body #ft-mw.fh-risk>label{color:#ff8a80!important}html.fh-dark body .fh-risk-note{background:#3a1a1c!important;border-color:#7a2f2a!important;color:#ffcdc7!important}`;
+  document.head.appendChild(st);
+}
 async function ftRiskNote(box, months, mode) {
+  ftRiskCss();
   if (!box) return;
   const tag = months.join(',') + '|' + mode; box.dataset.tag = tag;
   const need = months.filter(m => !FT_MCOUNT.has(m));
@@ -12170,7 +12195,11 @@ function ftPaintMapping(prev) {
     const go = sum.querySelector('#ft-go');
     go.onclick = async () => {
       const replace = mode === 'replace';
-      if (replace && !confirm(`This will replace any existing data of: ${monthSet.map(ftMonthLabel).join(', ')}. Continue?`)) return;
+      const haveM = monthSet.filter(m => FT_MCOUNT.get(m) > 0);
+      if (haveM.length && window.fhReview) {   // v218: show exactly which saved months are affected
+        const rows = haveM.map(m => { const nNew = r.rows.filter(x => x.month === m).length; return replace ? { what: ftMonthLabel(m), old: `${ftFmt(FT_MCOUNT.get(m))} saved rows`, now: `deleted → replaced by ${ftFmt(nNew)} rows from this file`, kind: 'del' } : { what: ftMonthLabel(m), old: `${ftFmt(FT_MCOUNT.get(m))} saved rows`, now: `kept + ${ftFmt(nNew)} rows added (${ftFmt(FT_MCOUNT.get(m) + nNew)} in total)` }; });
+        if (!(await fhReview({ title: replace ? 'Replace saved months?' : 'Add on top of saved months?', intro: replace ? `${haveM.length} month(s) already have saved data. They will be <b>deleted</b> and replaced by this file. This cannot be undone.` : `${haveM.length} month(s) already have saved data. “Add on top” keeps it — if this file was uploaded before, the totals will <b>double</b>.`, rows, ok: replace ? `Yes, replace ${haveM.length} month(s)` : 'Yes, add on top', danger: true }))) return;
+      } else if (replace && !confirm(`This will replace any existing data of: ${monthSet.map(ftMonthLabel).join(', ')}. Continue?`)) return;
       go.disabled = true; const st = sum.querySelector('#ft-st');
       try {
         const CH = 400;
@@ -12198,6 +12227,13 @@ const FT_PAGES = {
   ft_upload: ["Upload this month's Excel file, or a compiled file of many months.", ftPageUpload]
 };
 
+// v218: OJT notes — "Asked by X" (from an Area Incharge request) becomes a small "Requested by" tag; other notes stay small text
+function ojtNoteHtml(notes) {
+  const parts = String(notes || '').split(' · ').map(x => x.trim()).filter(Boolean);
+  return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${parts.map(p => { const m = /^asked by\s+(.+)$/i.exec(p);
+    return m ? `<span title="Training was requested by ${escapeHtml(m[1])}" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:1;padding:3px 8px;border-radius:999px;background:rgba(30,42,110,.07);color:#3a4a8f;border:1px solid rgba(30,42,110,.12);white-space:nowrap;">👤 Requested by <b style="font-weight:700;">${escapeHtml(m[1])}</b></span>`
+      : `<span style="font-size:11.5px;color:#7a83a6;">${escapeHtml(p)}</span>`; }).join('')}</div>`;
+}
 async function renderHierarchy(){
   const main = document.getElementById('main-content');
   document.getElementById('topbar-actions').innerHTML = '';
@@ -12978,9 +13014,9 @@ async function renderRosterOjt(){
     const list = filtered();
     document.getElementById('ojt-list').innerHTML = list.length ? `<div style="overflow-x:auto;"><table><thead><tr><th>Name</th><th>Mobile</th><th>Designation</th><th>Region</th><th>Joined</th><th>Days</th><th>Expected end</th><th>Trainer / buddy</th><th>Status</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr>
-        <td><strong>${escapeHtml(r.full_name)}</strong>${r.employee_id ? `<div class="mono" style="font-size:12px;">${escapeHtml(r.employee_id)}</div>` : ''}${r.notes ? `<div class="hint" style="font-size:12px;">${escapeHtml(r.notes)}</div>` : ''}</td>
+        <td><strong>${escapeHtml(r.full_name)}</strong>${r.employee_id ? `<div class="mono" style="font-size:12px;">${escapeHtml(r.employee_id)}</div>` : ''}${r.notes ? ojtNoteHtml(r.notes) : ''}</td>
         <td class="mono">${escapeHtml(toLocalPhone(r.mobile) || r.mobile || '—')}</td><td>${escapeHtml(desig(r))}</td>
-        <td>${escapeHtml(r.regions?.name || '—')}${r.sub_regions?.name ? `<div class="hint" style="font-size:12px;">${escapeHtml(r.sub_regions.name)}</div>` : ''}</td>
+        <td>${escapeHtml(r.regions?.name || '—')}${r.sub_regions?.name ? `<div style="font-size:11.5px;color:#7a83a6;margin-top:2px;">${escapeHtml(r.sub_regions.name)}</div>` : ''}</td>
         <td>${formatDate(r.joining_date + 'T00:00:00')}</td><td class="mono">${days(r)}</td>
         <td>${r.expected_end ? formatDate(r.expected_end + 'T00:00:00') + (r.status === 'in_training' && r.expected_end < today ? ' <span class="badge pending">overdue</span>' : '') : '—'}</td>
         <td>${escapeHtml(r.trainer_name || '—')}</td>
