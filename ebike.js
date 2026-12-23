@@ -1534,8 +1534,9 @@
     const r = await sb.from('ebike_stations').select('*').order('name');
     if (r.error) { main.innerHTML = missing(r.error) ? SETUP.replace('migration_85', 'migration_86') : `<div class="empty-state">${esc(err(r.error))}</div>`; return; }
     const all = r.data || []; E.st = all;
-    top.innerHTML = stEdit() ? '<button class="btn" type="button" id="eb-sadd">+ Add charging station</button>' : '';
+    top.innerHTML = (isSuperAdmin() ? '<button class="btn outline" type="button" id="eb-sup">⬆ Upload Excel</button> ' : '') + (stEdit() ? '<button class="btn" type="button" id="eb-sadd">+ Add charging station</button>' : '');
     const ad = document.getElementById('eb-sadd'); if (ad) ad.onclick = () => stForm(null);
+    const su = document.getElementById('eb-sup'); if (su) su.onclick = () => stUpload(all);
     const where = (x) => (x.in_premises ? 'Chughtai Lab — ' + (x.premises_name || 'premises') : [x.location_type, x.location_detail].filter(Boolean).join(' — ') || 'Outside');
     const q = lc(S2.q);
     const list = all.filter((x) => (!S2.st || x.status === S2.st) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
@@ -1572,6 +1573,78 @@
     document.getElementById('eb-sdl').onclick = async () => {
       try { await ensureXLSX(); const rows = list.map((x) => ({ Site: x.name, Code: x.code || '', Company: (d.coById.get(x.company_id) || {}).name || '', Region: ebName(x.eb_region_id), City: x.city || '', Address: x.address || '', Latitude: x.lat ?? '', Longitude: x.lng ?? '', 'In Chughtai Lab premises': x.in_premises ? 'Yes' : 'No', Premises: x.premises_name || '', 'Location type': x.location_type || '', 'Location detail': x.location_detail || '', Status: (SST[x.status] || [x.status])[0], 'Batteries total': x.batteries_total ?? '', 'Batteries charged': x.batteries_charged ?? '', Slots: x.slots ?? '', Chargers: x.chargers ?? '', 'Power (kW)': x.power_kw ?? '', Hours: x.hours || '', Contact: x.contact_name || '', Phone: x.contact_phone || '', Installed: x.installed_date || '', 'Last check': x.last_check || '', 'Monthly rent': x.monthly_rent ?? '', 'Electricity paid by': x.electricity_by || '', Remarks: x.remarks || '' }));
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Site: 'No stations' }]), 'Charging stations'); XLSX.writeFile(wb, 'e-bike-charging-stations-' + today() + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
+    };
+  }
+  // v217: Super Admin — add / update many charging stations from Excel. Same columns as "Download Excel", so: download, edit, upload back.
+  // Matched by Code first, then by Site name (+ company). Nothing is ever deleted. The file itself is not stored.
+  const ST_COLS = ['Site', 'Code', 'Company', 'Region', 'City', 'Address', 'Latitude', 'Longitude', 'In Chughtai Lab premises', 'Premises', 'Location type', 'Location detail', 'Status', 'Batteries total', 'Batteries charged', 'Slots', 'Chargers', 'Power (kW)', 'Hours', 'Contact', 'Phone', 'Installed', 'Last check', 'Monthly rent', 'Electricity paid by', 'Remarks'];
+  const ST_LAB = { name: 'Site', code: 'Code', company_id: 'Company', eb_region_id: 'Region', city: 'City', address: 'Address', lat: 'Latitude', lng: 'Longitude', in_premises: 'In premises', premises_name: 'Premises', location_type: 'Location type', location_detail: 'Location detail', status: 'Status', batteries_total: 'Batteries total', batteries_charged: 'Batteries charged', slots: 'Slots', chargers: 'Chargers', power_kw: 'Power', hours: 'Hours', contact_name: 'Contact', contact_phone: 'Phone', installed_date: 'Installed', last_check: 'Last check', monthly_rent: 'Monthly rent', electricity_by: 'Electricity paid by', remarks: 'Remarks' };
+  function stUpload(all) {
+    if (!isSuperAdmin()) { toast('Only the Super Admin can upload'); return; }
+    const d = E.d;
+    openModal(`<h2 style="margin-top:0">Upload charging stations (Excel)</h2>
+      <p class="hint">One row per station, with the same columns as <b>Download Excel</b> (only <b>Site</b> is required). Tip: press “⬇ Download Excel” first, edit it, then upload it back. A row whose <b>Code</b> (or Site name) already exists updates that station; any other row adds a new one. Nothing is deleted. The file itself is not stored.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><input type="file" id="su-f" accept=".xlsx,.xls,.csv"><button class="btn small outline" type="button" id="su-t">⬇ Blank template</button></div>
+      <label class="fh-risk" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="su-ov" checked> Update stations that already exist (blank cells in the file keep the old value)</label>
+      <div id="su-p" class="hint"></div><button class="btn-primary" type="button" id="su-go" disabled>Save stations</button>`);
+    const $ = (id) => document.getElementById(id);
+    $('su-t').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const ex = { Site: 'Gulberg Collection Centre', Code: 'ST-001', Company: (d.companies[0] || {}).name || '', Region: (EBR.list[0] || {}).name || '', City: 'Lahore', 'In Chughtai Lab premises': 'Yes', Premises: 'Chughtai Lab, Gulberg', Status: 'Operational', 'Batteries total': 10, 'Batteries charged': 6, Slots: 8, Chargers: 4, 'Installed': '2026-12-01' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([Object.fromEntries(ST_COLS.map((c) => [c, ex[c] ?? '']))]), 'Charging stations'); XLSX.writeFile(wb, 'charging-stations-template.xlsx'); } catch (e) { toast(String(e.message || e)); } };
+    let plan = [];
+    const norm = (k) => lc(String(k).replace(/[^a-z0-9]+/gi, ' ').trim());
+    const coByName = new Map(d.companies.map((c) => [lc(c.name), c.id])); d.companies.forEach((c) => { if (c.code) coByName.set(lc(c.code), c.id); const first = lc(c.name).split(' ')[0]; if (first && !coByName.has(first)) coByName.set(first, c.id); });
+    const regByName = new Map(EBR.list.map((r) => [lc(r.name), r.id]));
+    const stKey = (v) => { const t = lc(v); if (!t) return null; const k = Object.keys(SST).find((k) => k === t.replace(/\s+/g, '_') || lc(SST[k][0]) === t || lc(SST[k][0]).startsWith(t)); return k || null; };
+    const yes = (v) => /^(y|yes|true|1|haan|ha)$/i.test(String(v).trim()); const no = (v) => /^(n|no|false|0)$/i.test(String(v).trim());
+    const num = (v, f) => { if (v === '' || v == null) return undefined; const x = +String(v).replace(/[, ]/g, ''); return isNaN(x) ? f : x; };
+    const dt = (v) => { if (v === '' || v == null) return undefined; if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`; const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v).trim()); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; const m2 = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(v).trim()); return m2 ? `${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}` : null; };
+    $('su-f').onchange = async () => {
+      const f = $('su-f').files[0]; if (!f) return; let raw;
+      try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); } catch (e) { toast('Could not read the file'); return; }   // CSV: dates stay as typed (day/month/year)
+      const want = new Map(ST_COLS.map((c) => [norm(c), c])); want.set('site name', 'Site'); want.set('name', 'Site'); want.set('contact person', 'Contact'); want.set('contact phone', 'Phone'); want.set('lat', 'Latitude'); want.set('lng', 'Longitude'); want.set('longitude', 'Longitude');
+      const byCode = new Map(all.filter((x) => x.code).map((x) => [lc(x.code), x])), byName = new Map(all.map((x) => [lc(x.name) + '|' + (x.company_id || ''), x])), byName2 = new Map(all.map((x) => [lc(x.name), x]));
+      plan = []; const warns = [], seen = new Set();
+      raw.forEach((r0, i) => {
+        const r = {}; Object.keys(r0).forEach((k) => { const c = want.get(norm(k)); if (c) r[c] = typeof r0[k] === 'string' ? r0[k].trim() : r0[k]; });
+        const row = i + 2;
+        if (!Object.values(r).some((v) => v !== '' && v != null)) return;
+        if (!r.Site) { warns.push(`Row ${row}: no Site name — skipped`); return; }
+        const p = {}; const bad = [];
+        const put = (k, v) => { if (v !== undefined) p[k] = v; };
+        put('name', String(r.Site)); if (r.Code !== '' && r.Code != null) put('code', String(r.Code));
+        if (r.Company) { const id = coByName.get(lc(r.Company)) || coByName.get(lc(String(r.Company)).split(' ')[0]); if (id) p.company_id = id; else bad.push(`company “${r.Company}” not found`); }
+        if (r.Region) { const id = regByName.get(lc(r.Region)); if (id) p.eb_region_id = id; else bad.push(`region “${r.Region}” not found`); }
+        ['City', 'Address', 'Premises', 'Location type', 'Location detail', 'Hours', 'Contact', 'Phone', 'Electricity paid by', 'Remarks'].forEach((c) => { if (r[c] !== '' && r[c] != null) p[{ City: 'city', Address: 'address', Premises: 'premises_name', 'Location type': 'location_type', 'Location detail': 'location_detail', Hours: 'hours', Contact: 'contact_name', Phone: 'contact_phone', 'Electricity paid by': 'electricity_by', Remarks: 'remarks' }[c]] = String(r[c]); });
+        const ip = r['In Chughtai Lab premises']; if (ip !== '' && ip != null) { if (yes(ip)) p.in_premises = true; else if (no(ip)) p.in_premises = false; else bad.push('“In Chughtai Lab premises” must be Yes or No'); }
+        if (r.Status !== '' && r.Status != null) { const k = stKey(r.Status); if (k) p.status = k; else bad.push(`status “${r.Status}” not known`); }
+        [['Latitude', 'lat'], ['Longitude', 'lng'], ['Batteries total', 'batteries_total'], ['Batteries charged', 'batteries_charged'], ['Slots', 'slots'], ['Chargers', 'chargers'], ['Power (kW)', 'power_kw'], ['Monthly rent', 'monthly_rent']].forEach(([c, k]) => { const v = num(r[c], NaN); if (v === undefined) return; if (isNaN(v) || v < (k === 'lat' || k === 'lng' ? -180 : 0)) bad.push(`${c} must be a number`); else p[k] = v; });
+        if (p.lat != null && (p.lat < -90 || p.lat > 90)) bad.push('Latitude out of range');
+        [['Installed', 'installed_date'], ['Last check', 'last_check']].forEach(([c, k]) => { const v = dt(r[c]); if (v === undefined) return; if (!v) bad.push(`${c} is not a date (use 2026-12-01)`); else p[k] = v; });
+        if (bad.length) { warns.push(`Row ${row} (${r.Site}): ${bad.join('; ')} — skipped`); return; }
+        const key = lc(p.code || '') || lc(p.name) + '|' + (p.company_id || '');
+        if (seen.has(key)) { warns.push(`Row ${row} (${r.Site}): same station twice in the file — later row skipped`); return; } seen.add(key);
+        const old = (p.code && byCode.get(lc(p.code))) || byName.get(lc(p.name) + '|' + (p.company_id || '')) || (!p.company_id ? byName2.get(lc(p.name)) : null) || null;
+        const tb = p.batteries_total ?? (old && old.batteries_total), tc = p.batteries_charged ?? (old && old.batteries_charged);
+        if (tb != null && tc != null && +tc > +tb) { warns.push(`Row ${row} (${r.Site}): charged batteries are more than the total — skipped`); return; }
+        if (!old) { if (p.in_premises == null) p.in_premises = !!p.premises_name || !(p.location_type || p.location_detail); if (!p.status) p.status = 'operational'; }
+        const ch = old ? Object.keys(p).filter((k) => String(old[k] ?? '') !== String(p[k] ?? '')) : Object.keys(p);
+        plan.push({ row, old, p, ch });
+      });
+      const nNew = plan.filter((x) => !x.old).length, nUpd = plan.filter((x) => x.old && x.ch.length).length, nSame = plan.filter((x) => x.old && !x.ch.length).length;
+      $('su-p').innerHTML = `<p><b>${raw.length}</b> row(s) read: <b>${nNew}</b> new station(s), <b>${nUpd}</b> to update${nSame ? `, ${nSame} already the same` : ''}${warns.length ? `, <b style="color:#b3261e">${warns.length} skipped</b>` : ''}.</p>
+        ${nUpd ? `<div class="fh-risk-note hot">⚠ Review before saving — these existing stations will change: ${plan.filter((x) => x.old && x.ch.length).slice(0, 12).map((x) => `<b>${esc(x.old.name)}</b> (${esc(x.ch.map((k) => ST_LAB[k] || k).join(', '))})`).join('; ')}${nUpd > 12 ? ` … and ${nUpd - 12} more` : ''}</div>` : ''}
+        ${warns.length ? `<details style="margin-top:6px" open><summary>Rows skipped (${warns.length})</summary><div style="max-height:160px;overflow:auto;font-size:12px">${warns.map((w) => esc(w)).join('<br>')}</div></details>` : ''}`;
+      $('su-go').disabled = !(nNew || nUpd);
+    };
+    $('su-go').onclick = async () => {
+      const ov = $('su-ov').checked, ins = plan.filter((x) => !x.old), upd = ov ? plan.filter((x) => x.old && x.ch.length) : [];
+      if (!ins.length && !upd.length) { toast('Nothing to save' + (!ov ? ' — updating existing stations is switched off' : '')); return; }
+      if (!confirm(`Add ${ins.length} new station(s)${upd.length ? ` and update ${upd.length} existing station(s)` : ''}?`)) return;
+      $('su-go').disabled = true; let ok = 0; const fails = [];
+      if (ins.length) { const r = await sb.from('ebike_stations').insert(ins.map((x) => x.p)); if (r.error) fails.push('New stations: ' + err(r.error)); else ok += ins.length; }
+      for (const x of upd) { const pp = {}; x.ch.forEach((k) => { pp[k] = x.p[k]; }); const r = await sb.from('ebike_stations').update(pp).eq('id', x.old.id); if (r.error) fails.push(`${x.old.name}: ${err(r.error)}`); else ok++; }
+      if (fails.length) { $('su-go').disabled = false; $('su-p').insertAdjacentHTML('beforeend', `<p style="color:#b3261e">${fails.map(esc).join('<br>')}</p>`); toast(`${ok} saved, ${fails.length} failed`); if (!ok) return; }
+      else { closeModal(); toast(`${ok} station(s) saved`); }
+      pageStations();
     };
   }
   function stForm(x, ro) {
