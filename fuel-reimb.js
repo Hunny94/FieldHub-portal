@@ -148,21 +148,47 @@
       const o = document.createElement('div'); o.id = 'fr-bike-gate'; o.className = 'modal-overlay'; o.style.zIndex = 99998;
       o.innerHTML = `<div class="modal"><h2>🏍 Add your bike number</h2>
         <p class="hint">Every rider must add the number plate of the bike he uses for work. It is needed for fuel reimbursement. You can change it later in <b>My Profile</b>.</p>
-        <form id="fr-bike-f"><div class="form-row"><label>Bike number (as on the number plate)</label><input id="fr-bike-n" required maxlength="15" placeholder="e.g. LEA-1234" style="text-transform:uppercase" autocomplete="off"></div>
-        <div class="form-row"><label>Type it again</label><input id="fr-bike-n2" required maxlength="15" style="text-transform:uppercase" autocomplete="off"></div>
-        <button class="btn-primary" type="submit" id="fr-bike-s" style="width:100%">Save bike number</button></form></div>`;
+        ${bikeFormHtml('')}</div>`;
       document.body.appendChild(o);
-      o.querySelector('#fr-bike-f').onsubmit = async (e) => {
-        e.preventDefault();
-        const a = o.querySelector('#fr-bike-n').value.trim().toUpperCase(), b = o.querySelector('#fr-bike-n2').value.trim().toUpperCase();
-        if (a.replace(/\s+/g, ' ') !== b.replace(/\s+/g, ' ')) { say('The two bike numbers do not match'); return; }
+      wireBikeForm(o, async (a) => {
         const { data: v, error: e2 } = await sb.rpc('fh_set_bike_number', { p_number: a });
-        if (e2) { say(errText(e2)); return; }
-        BG.done = true; o.remove(); say('Bike number saved: ' + v);
-      };
+        if (e2) { say(errText(e2)); return false; }
+        BG.done = true; o.remove(); say('Bike number saved: ' + v); return true;
+      });
     } catch (_e) {} finally { BG.busy = false; }
   }   // cheap: it only asks the database until the first answer, then once a minute while nothing is found
   window.frRecheck = () => checkAccess(true);
+  // v218: bike number form with the format shown (1–3 letters, a dash, 1–4 numbers) and a live check of both boxes
+  const bikeFmt = (v) => (typeof fhBikeFmt === 'function' ? fhBikeFmt(v) : String(v || '').trim().toUpperCase());
+  function bikeFormHtml(cur) {
+    return `<style>.frb-plate{display:flex;align-items:center;gap:12px;background:#f4f6fb;border:1px solid #e1e5f0;border-radius:12px;padding:10px 12px;margin:0 0 12px}
+      .frb-plate b{display:inline-block;background:#fff;border:2.5px solid #1c1c1c;border-radius:6px;padding:3px 12px;font:700 20px/1.2 ui-monospace,Consolas,monospace;letter-spacing:2px;color:#111;white-space:nowrap}
+      .frb-plate div{font-size:12.5px;line-height:1.45;color:#47507a}.frb-ok{font-size:12.5px;margin-top:4px;min-height:18px}.frb-ok.g{color:#1f7a45}.frb-ok.r{color:#b3261e}
+      html.fh-dark .frb-plate{background:#1a2036;border-color:#2e365a}html.fh-dark .frb-plate div{color:#aab2d6}</style>
+      <form id="fr-bike-f"><div class="frb-plate"><b>LEA-1234</b><div><b style="all:unset;font-weight:700">Format:</b> 1 to 3 letters, a dash, then 1 to 4 numbers.<br>Examples: <b style="all:unset;font-weight:700">LEA-1234</b> · <b style="all:unset;font-weight:700">ACJ-4731</b> · <b style="all:unset;font-weight:700">LX-77</b>. A space instead of the dash is fine.</div></div>
+      <div class="form-row"><label>Bike number (as on the number plate)</label><input id="fr-bike-n" required maxlength="15" placeholder="e.g. LEA-1234" value="${h(cur || '')}" style="text-transform:uppercase" autocomplete="off"><div class="frb-ok" id="fr-bike-k1"></div></div>
+      <div class="form-row"><label>Type it again</label><input id="fr-bike-n2" required maxlength="15" placeholder="same number again" style="text-transform:uppercase" autocomplete="off"><div class="frb-ok" id="fr-bike-k2"></div></div>
+      <button class="btn-primary" type="submit" id="fr-bike-s" style="width:100%">Save bike number</button></form>`;
+  }
+  function wireBikeForm(root, save) {
+    const a = root.querySelector('#fr-bike-n'), b = root.querySelector('#fr-bike-n2'), k1 = root.querySelector('#fr-bike-k1'), k2 = root.querySelector('#fr-bike-k2');
+    const check = () => {
+      const fa = bikeFmt(a.value), fb = bikeFmt(b.value);
+      k1.className = 'frb-ok ' + (!a.value.trim() ? '' : fa ? 'g' : 'r');
+      k1.textContent = !a.value.trim() ? '' : fa ? '✓ Will be saved as ' + fa : '✗ Not in the format — use 1–3 letters, a dash, 1–4 numbers (e.g. LEA-1234)';
+      k2.className = 'frb-ok ' + (!b.value.trim() ? '' : fa && fb === fa ? 'g' : 'r');
+      k2.textContent = !b.value.trim() ? '' : fa && fb === fa ? '✓ Both numbers match' : '✗ Does not match the first box yet';
+      return fa && fb === fa ? fa : '';
+    };
+    a.oninput = check; b.oninput = check; check();
+    root.querySelector('#fr-bike-f').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!bikeFmt(a.value)) { say('Bike number must look like LEA-1234 (1–3 letters, a dash, 1–4 numbers)'); a.focus(); return; }
+      const v = check(); if (!v) { say('The two bike numbers do not match'); b.focus(); return; }
+      const btn = root.querySelector('#fr-bike-s'); btn.disabled = true;
+      const ok = await save(v); if (!ok) btn.disabled = false;
+    };
+  }
 
   // ---------------------------------------------------------------- page entry
   window.renderFuelReimb = async function (view) {
@@ -1044,8 +1070,8 @@
     const miss = (p) => shown.filter(d => d < today && !isOff(p, d) && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;   // a day off is not missing
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
       <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span></div>
-      ${checks.length && canReview ? `<div class="fr-card" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th>Problem and reason</th><th></th></tr></thead><tbody>
-        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}</td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
+      ${checks.length && canReview ? `<div class="fr-card" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
+        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
       <div class="fr-tb">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
@@ -1279,11 +1305,14 @@
             card.className = 'card'; card.id = 'fr-bike-card';
             card.innerHTML = `<h3>🏍 Bike number</h3><p style="font-size:20px;font-weight:700;margin:6px 0">${data && data.bike_number ? h(data.bike_number) : '<span style="color:#c0392b">Not added yet</span>'}</p><button class="btn outline" id="fr-bike-ch" type="button">${data && data.bike_number ? 'Change bike number' : 'Add bike number'}</button>`;
             main.appendChild(card);
-            card.querySelector('#fr-bike-ch').onclick = async () => {
-              const v = prompt('Bike number (as on the number plate), e.g. LEA-1234:', (data && data.bike_number) || ''); if (v === null || !v.trim()) return;
-              const { data: nv, error: e2 } = await sb.rpc('fh_set_bike_number', { p_number: v });
-              if (e2) { say(errText(e2)); return; }
-              say('Bike number saved: ' + nv); data.bike_number = nv; card.querySelector('p').textContent = nv; card.querySelector('#fr-bike-ch').textContent = 'Change bike number';
+            card.querySelector('#fr-bike-ch').onclick = () => {   // v218: same form as the first-time box, with the format shown
+              openModal(`<h2>🏍 ${data && data.bike_number ? 'Change' : 'Add'} your bike number</h2>${bikeFormHtml((data && data.bike_number) || '')}`);
+              const m = [...document.querySelectorAll('.modal-overlay')].reverse().find((x) => x.querySelector('#fr-bike-f')); if (!m) return;
+              wireBikeForm(m, async (v) => {
+                const { data: nv, error: e2 } = await sb.rpc('fh_set_bike_number', { p_number: v });
+                if (e2) { say(errText(e2)); return false; }
+                closeModal(); say('Bike number saved: ' + nv); data.bike_number = nv; card.querySelector('p').textContent = nv; card.querySelector('#fr-bike-ch').textContent = 'Change bike number'; return true;
+              });
             };
           }
         }
