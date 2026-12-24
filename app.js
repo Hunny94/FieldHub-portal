@@ -5065,6 +5065,7 @@ async function openApproveModal(profileId){
 
     const { error } = await sb.from('profiles').update(payload).eq('id', profileId);
     if (error){
+      if (/FH_PHONE_TAKEN/.test(error.message || '')){ toast('Could not save — another account already signs in with this mobile number.'); return; }   // v231 (migration_113)
       if (error.code === '23505' || /duplicate key/i.test(error.message)){
         const conflictField = /employee_id/i.test(error.message) ? 'Employee ID' : /phone/i.test(error.message) ? 'Mobile number' : /email/i.test(error.message) ? 'Email' : 'value';
         toast(`Could not save — that ${conflictField} is already used by another account.`);
