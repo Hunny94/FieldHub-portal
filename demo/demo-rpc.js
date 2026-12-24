@@ -274,6 +274,7 @@
       if (T('fr_corrections').some((x) => x.person_id === a.p_person && x.day === a.p_day && x.kind === a.p_kind && x.status === 'pending')) throw new Error('A correction for this reading is already waiting for the Super Admin.');
       return D.ins('fr_corrections', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, old_value: old, new_value: +a.p_value, reason: a.p_reason, status: 'pending', requested_by: c.uid, requested_at: now() })[0].id;
     },
+    fr_unsaved_note: (a, c) => { D.ins('fr_unsaved', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, value: a.p_value, problem: a.p_problem, tried_at: now() }); return null; },   // v228
     fr_correction_cancel: (a, c) => { const x = T('fr_corrections').find((y) => String(y.id) === String(a.p_id) && y.status === 'pending'); if (!x) throw new Error('This request cannot be cancelled.'); D.upd('fr_corrections', [x], { status: 'cancelled', decided_at: now() }); return null; },
     fr_correction_decide: (a, c) => {
       if (!isSuper(c)) throw new Error('Only the Super Admin can do this.');
