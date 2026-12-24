@@ -99,7 +99,16 @@
         if (/visits x km/.test(a)) return `worked out ${Ps} KM from visits: ${num(nv.visits)} visits × ${num(nv.per_visit_km)} KM${nv.final_km != null ? ' = ' + num(nv.final_km) + ' KM' : ''}`;
         return `${a} ${Ps} fuel claim${cyc}${why(r)}`;
       }
-      if (/reading/.test(e)) return `${a} ${Ps} ${e === 'reading' ? 'daily reading' : e}${nv.day ? ' of ' + ymd(nv.day) : ''}${why(r)}`;
+      if (/reading/.test(e)) {   // v226: "his own" when the rider edits his own reading, plus what changed
+        const me = String(who(r) || '').replace(/\s*\(.*$/, '').trim().toLowerCase(), own = P && me && me === String(P).trim().toLowerCase();
+        const day = nv.day || ov.day, whose = own ? 'his own' : Ps;
+        const ch = ['opening', 'closing'].filter((k) => k in nv && nv[k] !== ov[k] && (ov[k] != null || nv[k] != null)).map((k) => `${k === 'opening' ? 'Opening' : 'Closing'} ${ov[k] != null ? num(ov[k]) : '—'} → ${nv[k] != null ? num(nv[k]) : '—'}`).join(', ');
+        const what = `${e === 'reading' ? 'daily reading' : e}${day ? ' of ' + ymd(day) : ''}${ch ? ' — ' + ch : ''}`;
+        if (/correction requested/.test(a)) return `asked the Super Admin to correct ${whose} ${what}${why(r)}`;   // v227
+        if (/^corrected/.test(a)) return `corrected ${Ps} ${what} (correction request approved)${why(r)}`;
+        const verb = /^chang|^updat|^edit/.test(a) ? (own ? 'updated' : 'changed') : /^add|^sav|^enter/.test(a) ? 'entered' : a;
+        return `${verb} ${whose} ${what}${why(r)}`;
+      }
       if (e === 'bike number') { const o = typeof r.old_val === 'string' ? r.old_val : ov.value, n = typeof r.new_val === 'string' ? r.new_val : nv.value; return a === 'added' ? `added bike number ${n || ''}` : a === 'deleted' ? `deleted bike number ${o || ''}` : `changed a bike number${o ? ' from ' + o : ''}${n ? ' to ' + n : ''}${/exception/.test(a) ? ' (exception format)' : ''}`; }
       if (e === 'region hod') return 'changed the HOD of a fuel region';
       if (e === 'person info') return a === 'category' ? `set the fuel category of ${num(nv.people)} people${nv.category ? ' to ' + nv.category : ''}` : `${a} fuel details of ${P || 'a person'}`;
@@ -121,8 +130,10 @@
       case 'roster_req': return `asked for a roster change${r.kind ? ' (' + words(r.kind) + ')' : ''}${r.status ? ' — now ' + words(r.status) : ''}`;
       case 'request_update': { const m = r.message || r.note || r.comment || ''; return r.new_status || r.status ? `set a request to “${words(r.new_status || r.status)}”${m ? ': ' + m : ''}` : `wrote on a request${m ? ': ' + m : ''}`; }
       case 'task_update': { const m = r.message || r.note || r.comment || ''; return r.new_status || r.status ? `set a task to “${words(r.new_status || r.status)}”${m ? ': ' + m : ''}` : `wrote on a task${m ? ': ' + m : ''}`; }
-      case 'pos': { const sn = ITEM[r.machine_id]; return `updated POS machine${sn ? ' ' + sn : ''}: ${lc1(r.action)}${r.detail ? ' — ' + r.detail : ''}`; }
-      case 'printer': { const sn = ITEM[r.printer_id], dd = r.detail ? (typeof r.detail === 'object' ? brief(r.detail) : String(r.detail)) : ''; return `updated barcode printer${sn ? ' ' + sn : ''}: ${lc1(r.action)}${dd ? ' — ' + dd : ''}`; }
+      case 'pos': { const sn = ITEM[r.machine_id]; if (r.action === 'deleted') return `deleted POS machine${r.detail ? ' ' + r.detail : ''}`; return `updated POS machine${sn ? ' ' + sn : ''}: ${lc1(r.action)}${r.detail ? ' — ' + r.detail : ''}`; }
+      case 'printer': { if (r.action === 'deleted') return `deleted barcode printer${r.detail ? ' ' + r.detail : ''}`; }
+      // falls through
+      case 'printer_': { const sn = ITEM[r.printer_id], dd = r.detail ? (typeof r.detail === 'object' ? brief(r.detail) : String(r.detail)) : ''; return `updated barcode printer${sn ? ' ' + sn : ''}: ${lc1(r.action)}${dd ? ' — ' + dd : ''}`; }
       case 'ebike': {
         const d = J(r.detail), reg = ITEM[r.bike_id] || d.reg_no || d.reg || '', bk = reg ? 'e-bike ' + reg : 'an e-bike', a = words(r.action).toLowerCase(); let m;
         if (/^issued/.test(a)) return `issued ${bk}${d.holder1_name ? ' to ' + d.holder1_name : ''}${d.holder2_name ? ' and ' + d.holder2_name : ''}${d.kind ? ' (' + words(d.kind) + ')' : ''}`;
