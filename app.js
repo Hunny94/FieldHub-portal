@@ -13577,7 +13577,7 @@ function fhNoteBox(){
   return box;
 }
 function fhNoteKind(m){
-  return /could not|can.?t |cannot|failed|error|denied|blocked|invalid|not allowed|unable|wrong|please run|not saved/i.test(m) ? 'err'
+  return /could not|can.?t |cannot|failed|error|denied|blocked|invalid|not allowed|unable|wrong|please run|not saved|nothing was saved|(reason|note) is needed/i.test(m) ? 'err'
     : /required|must |please |warning|expir|overdue|not found|no .* found/i.test(m) ? 'warn'
     : /saved|updated|added|created|submitted|deleted|enabled|disabled|applied|recorded|issued|sent|marked|copied|done|success|resolved|closed|approved|uploaded|downloaded|restored|linked|received/i.test(m) ? 'ok' : 'info';
 }
