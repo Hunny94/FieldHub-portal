@@ -875,8 +875,33 @@
       if (!reason || !reason.trim()) { say('A reason is needed. Nothing was saved.'); return null; }
       return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { reason: reason.trim(), confirm: true }));
     }
+    if (m.includes('LOCKED|')) {   // v227: a saved reading cannot be changed — offer a correction request
+      if (confirm(m.split('LOCKED|')[1] + '\n\nSend a correction request now?')) corrModal(person, day, kind, null, value, opts2.done);
+      return null;
+    }
     say(errText(error).replace(/^.*\|/, '')); return null;
   }
+
+  // v227: ask the Super Admin to correct a saved reading (not for a closed month)
+  async function corrModal(person, day, kind, oldVal, newVal, done) {
+    if (oldVal == null) { try { const { data } = await sb.from('fr_readings').select('opening, closing').eq('person_id', person).eq('day', day).maybeSingle(); if (data) oldVal = kind === 'open' ? data.opening : data.closing; } catch (_e) {} }
+    const lab = kind === 'open' ? 'Opening' : 'Closing';
+    openModal(`<h2>✎ Correction request</h2><p class="hint">${h(lab)} of <b>${h(fmtDay(day))}</b>. A saved reading cannot be changed directly — the Super Admin checks your request and corrects it. Not possible for a closed month.</p>
+      <div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Saved ${h(lab)}</label><input value="${h(oldVal == null ? '' : num(oldVal))}" disabled></div>
+      <div class="fr-f" style="margin:8px 0"><label>Correct ${h(lab)} *</label><input id="cr-v" type="number" inputmode="decimal" value="${h(newVal == null ? '' : newVal)}" placeholder="the right reading"></div></div>
+      <div class="fr-f" style="margin:8px 0"><label>Why is the saved reading wrong? *</label><input id="cr-r" placeholder="e.g. typed one digit wrong"></div>
+      <button class="btn-primary" id="cr-go" type="button">Send to the Super Admin</button>`);
+    document.getElementById('cr-go').onclick = async (e) => {
+      const v = document.getElementById('cr-v').value.trim(), why = document.getElementById('cr-r').value.trim();
+      if (v === '' || isNaN(+v)) { say('Please type the correct reading'); return; }
+      if (!why) { say('Please write why the saved reading is wrong'); return; }
+      e.target.disabled = true;
+      const { error } = await sb.rpc('fr_correction_request', { p_person: person, p_day: day, p_kind: kind, p_value: +v, p_reason: why });
+      if (error) { e.target.disabled = false; say(/fr_correction_request/.test(error.message || '') && /not find|does not exist/i.test(error.message || '') ? 'Correction requests are not switched on yet (migration_110).' : errText(error).replace(/^.*\|/, '')); return; }
+      closeModal(); say('Correction request sent to the Super Admin'); if (done) done();
+    };
+  }
+  window.frCorrModal = corrModal;
 
   // =====================================================================================
   // RIDER: My Fuel Readings (no authenticator code needed)
@@ -904,9 +929,9 @@
         <div class="fr-f"><label>Opening reading</label><input id="my-o" type="number" inputmode="decimal" value="${h(t.opening == null ? '' : t.opening)}" placeholder="e.g. 5030"><div style="display:flex;gap:6px;align-items:center;margin-top:6px">${photoBtn('o')}<button class="fv-btn" id="my-so" type="button" style="margin-left:auto">Save Opening</button></div></div>
         <div class="fr-f"><label>Closing reading</label><input id="my-c" type="number" inputmode="decimal" value="${h(t.closing == null ? '' : t.closing)}" placeholder="${t.opening == null ? 'Add Opening first' : 'more than ' + num(t.opening)}"${t.opening == null ? ' disabled' : ''}><div style="display:flex;gap:6px;align-items:center;margin-top:6px">${photoBtn('c')}<button class="fv-btn" id="my-sc" type="button" style="margin-left:auto"${t.opening == null ? ' disabled' : ''}>Save Closing</button></div></div>
       </div>${t.status === 'check' ? `<p class="fr-hint" style="color:#a0672b;margin-top:8px">⏳ Waiting for a check: ${h(t.check_note || '')}</p>` : ''}</div>
-      <div class="fr-card"><h4>This cycle</h4><p class="fr-hint">You can fill in or fix the last ${back} day(s). Older days are locked — ask your Area Incharge.</p>
+      <div class="fr-card"><h4>This cycle</h4><p class="fr-hint">You can fill in <b>missing</b> readings of the last ${back} day(s). A saved reading cannot be changed — tap <b>✎ Correct</b> to ask the Super Admin. Closed months cannot be corrected.</p>
       <div class="fr-wrap" style="margin-top:8px"><table class="fv-table"><thead><tr><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th></th></tr></thead><tbody>
-      ${days.map(d => { const r = by[d], k = km(r), open = d >= addDays(today, -back); return `<tr><td>${h(fmtDay(d))}</td><td class="fr-n">${r && r.opening != null ? num(r.opening) : '<span class="fr-pill r">missing</span>'}</td><td class="fr-n">${r && r.closing != null ? num(r.closing) : (r && r.opening != null ? '<span class="fr-pill o">missing</span>' : '–')}</td><td class="fr-n">${k == null ? '–' : num(k)}${r && r.status === 'check' ? ' <span class="fr-pill o">check</span>' : ''}</td><td style="text-align:right">${open && d !== today ? `<button class="fv-btn ghost" data-day="${d}" type="button">Fill in</button>` : ''}</td></tr>`; }).join('')}
+      ${days.map(d => { const r = by[d], k = km(r), open = d >= addDays(today, -back); return `<tr><td>${h(fmtDay(d))}</td><td class="fr-n">${r && r.opening != null ? num(r.opening) : '<span class="fr-pill r">missing</span>'}</td><td class="fr-n">${r && r.closing != null ? num(r.closing) : (r && r.opening != null ? '<span class="fr-pill o">missing</span>' : '–')}</td><td class="fr-n">${k == null ? '–' : num(k)}${r && r.status === 'check' ? ' <span class="fr-pill o">check</span>' : ''}</td><td style="text-align:right;white-space:nowrap">${open && d !== today && !(r && r.opening != null && r.closing != null) ? `<button class="fv-btn ghost" data-day="${d}" type="button">Fill in</button>` : ''}${r && (r.opening != null || r.closing != null) ? ` <button class="fv-btn ghost" data-corr="${d}" type="button" title="Ask the Super Admin to correct a saved reading">✎ Correct</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div></div>`;
     const photos = { o: null, c: null };
     main.querySelectorAll('[data-ph]').forEach(inp => inp.onchange = async () => {
@@ -935,6 +960,66 @@
     main.querySelector('#my-so').onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.target);
     main.querySelector('#my-sc').onclick = (e) => go('close', today, main.querySelector('#my-c').value.trim(), 'c', e.target);
     main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => readingModal(me.id, b.dataset.day, by[b.dataset.day] || {}, () => pageMy(main)));
+    // v227: saved values are locked — today's boxes become read-only with "✎ Correct"; pick which reading to correct
+    const lockBox = (inpId, btnId, kind) => { const inp = main.querySelector('#' + inpId), b = main.querySelector('#' + btnId); const v = kind === 'open' ? t.opening : t.closing; if (!inp || !b || v == null) return; inp.readOnly = true; inp.style.background = '#f3f5fb'; b.textContent = '✎ Correct'; b.classList.add('ghost'); b.onclick = () => corrModal(me.id, today, kind, v, null, () => pageMy(main)); };
+    lockBox('my-o', 'my-so', 'open'); lockBox('my-c', 'my-sc', 'close');
+    main.querySelectorAll('[data-corr]').forEach(b => b.onclick = () => { const d = b.dataset.corr, r = by[d] || {};
+      if (r.opening != null && r.closing != null) { const k = prompt('Which reading is wrong?\n1 = Opening (' + num(r.opening) + ')\n2 = Closing (' + num(r.closing) + ')', '1'); if (k === null) return; corrModal(me.id, d, String(k).trim() === '2' ? 'close' : 'open', String(k).trim() === '2' ? r.closing : r.opening, null, () => pageMy(main)); }
+      else corrModal(me.id, d, r.opening != null ? 'open' : 'close', r.opening != null ? r.opening : r.closing, null, () => pageMy(main)); });
+    // my correction requests
+    try {
+      const { data: cr, error: ce } = await sb.from('fr_corrections').select('*').eq('person_id', me.id).order('requested_at', { ascending: false }).limit(20);
+      if (!ce && cr && cr.length) {
+        const ST = { pending: ['⏳ Waiting', 'o'], approved: ['✓ Corrected', 'g'], rejected: ['✗ Rejected', 'r'], cancelled: ['Cancelled', ''] };
+        main.insertAdjacentHTML('beforeend', `<div class="fr-card"><h4>✎ My correction requests</h4><div class="fr-wrap"><table class="fv-table"><thead><tr><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Status</th><th></th></tr></thead><tbody>
+          ${cr.map(c => `<tr><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b></td><td><span class="fr-pill ${(ST[c.status] || ['', ''])[1]}">${(ST[c.status] || [c.status])[0]}</span>${c.decision_note ? `<div class="fr-hint">${h(c.decision_note)}</div>` : ''}</td><td>${c.status === 'pending' ? `<button class="fv-btn ghost" data-ccx="${c.id}" type="button">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`);
+        main.querySelectorAll('[data-ccx]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this correction request?')) return; const { error } = await sb.rpc('fr_correction_cancel', { p_id: b.dataset.ccx }); if (error) { say(errText(error)); return; } say('Cancelled'); pageMy(main); });
+      }
+    } catch (_e) {}
+  }
+
+  // v227: Super Admin — correction requests (approve = the reading is changed and logged; reject needs a note)
+  async function corrCard(main, redraw) {
+    let list = [];
+    try { const { data, error } = await sb.from('fr_corrections').select('*').eq('status', 'pending').order('requested_at').limit(500); if (error) return; list = data || []; } catch (_e) { return; }
+    if (!list.length) return;
+    const pids = [...new Set(list.map((c) => c.person_id))], uids = [...new Set(list.map((c) => c.requested_by).filter(Boolean))];
+    const ppl = {}, usr = {};
+    try { const { data } = await sb.from('fr_people').select('id, full_name, employee_id, region_id').in('id', pids); (data || []).forEach((x) => { ppl[x.id] = x; }); } catch (_e) {}
+    try { const { data } = await sb.from('profiles').select('id, full_name').in('id', uids); (data || []).forEach((x) => { usr[x.id] = x.full_name; }); } catch (_e) {}
+    const sel = new Set();
+    const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#b9c6ff'; host.id = 'fr-corr';
+    const paint = () => {
+      host.innerHTML = `<h4>✎ Correction requests (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">Saved readings can only be changed by you. <b>Approve</b> changes the reading to the new value (written to the fuel log). <b>Reject</b> needs a note, which the rider sees. Requests for a closed month are refused.</p>
+        <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="crq-all" ${sel.size === list.length ? 'checked' : ''}> Select all</label><span class="fr-hint">${sel.size} selected</span><span style="flex:1"></span>
+          <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button></div>
+        <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Reason</th><th>Asked by</th><th></th></tr></thead><tbody>
+        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div></td><td>${h(c.reason)}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
+          <td style="white-space:nowrap"><button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
+      host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) list.forEach((c) => sel.add(String(c.id))); paint(); };
+      host.querySelectorAll('[data-cs]').forEach((cb) => (cb.onchange = () => { const id = cb.dataset.cs; cb.checked ? sel.add(id) : sel.delete(id); paint(); }));
+      const decide = async (ids, approve) => {
+        const items = list.filter((c) => ids.includes(String(c.id)));
+        if (approve) {
+          const ok = window.fhReview ? await fhReview({ title: `Approve ${items.length} correction(s)?`, intro: 'These saved readings will be changed. KM of those days, the month-end review and the fuel amount follow the new readings.', rows: items.map((c) => ({ what: `${(ppl[c.person_id] || {}).full_name || ''} · ${fmtDay(c.day)} · ${c.kind === 'open' ? 'Opening' : 'Closing'}`, old: num(c.old_value), now: num(c.new_value) })), ok: `Yes, approve ${items.length}` }) : confirm(`Approve ${items.length} correction(s)?`);
+          if (!ok) return;
+          const n = prompt('Note (optional, kept in the fuel log):', ''); if (n === null) return;
+          const res = await rpc('fr_correction_decide', { p_ids: ids, p_approve: true, p_note: n || null }, null); if (!res.ok) return;
+          say(`${res.data} correction(s) approved`);
+        } else {
+          const n = prompt(`Why are these ${items.length} correction(s) rejected? (the rider sees this)`, ''); if (n === null) return; if (!n.trim()) { say('A note is needed to reject'); return; }
+          const res = await rpc('fr_correction_decide', { p_ids: ids, p_approve: false, p_note: n.trim() }, null); if (!res.ok) return;
+          say(`${res.data} correction(s) rejected`);
+        }
+        redraw();
+      };
+      host.querySelector('#crq-ok').onclick = () => decide([...sel], true);
+      host.querySelector('#crq-no').onclick = () => decide([...sel], false);
+      host.querySelectorAll('[data-cok]').forEach((b) => (b.onclick = () => decide([b.dataset.cok], true)));
+      host.querySelectorAll('[data-cno]').forEach((b) => (b.onclick = () => decide([b.dataset.cno], false)));
+    };
+    paint();
+    const key = main.querySelector('.frd-key'); if (key) key.after(host); else main.prepend(host);
   }
 
   // a small window to fill in / fix one day (rider for the last days, staff with "enter" rights for any day of the open cycles)
@@ -956,6 +1041,15 @@
       if (!res.ok) return;
       closeModal(); say('Reading deleted'); done();
     };
+    if (!isSuperAdmin()) {   // v227: saved values are locked for everyone but the Super Admin
+      [['m-o', 'open', r.opening], ['m-c', 'close', r.closing]].forEach(([id, kind, v]) => {
+        if (v == null) return; const inp = document.getElementById(id); if (!inp) return;
+        inp.readOnly = true; inp.style.background = '#f3f5fb'; inp.title = 'Saved — ask for a correction to change it';
+        inp.insertAdjacentHTML('afterend', `<button type="button" class="fv-btn ghost" data-mcorr="${kind}" style="margin-top:6px">✎ Ask for correction</button>`);
+      });
+      document.querySelectorAll('[data-mcorr]').forEach(b => b.onclick = () => { const kind = b.dataset.mcorr; closeModal(); corrModal(person, day, kind, kind === 'open' ? r.opening : r.closing, null, done); });
+      if (r.opening != null && r.closing != null) { const sv = document.getElementById('m-s'); if (sv) sv.style.display = 'none'; }
+    }
     document.getElementById('m-s').onclick = async () => {
       const o = document.getElementById('m-o').value.trim(), c = document.getElementById('m-c').value.trim();
       if (o === '' && c === '') { say('Type at least the Opening'); return; }
@@ -1175,6 +1269,7 @@
     }
     main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const n = prompt('Note (optional):', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.ok, p_approve: true, p_note: n }, 'Approved')).ok) redraw(); });
     main.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { const n = prompt('Why is it cleared? The rider will type it again.', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.no, p_approve: false, p_note: n }, 'Cleared')).ok) redraw(); });
+    if (isSuperAdmin()) corrCard(main, redraw);   // v227: correction requests waiting for the Super Admin
   }
 
   // =====================================================================================
