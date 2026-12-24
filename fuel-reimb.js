@@ -1056,8 +1056,8 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
   // v227: Super Admin — correction requests (approve = the reading is changed and logged; reject needs a note)
   async function corrCard(main, redraw) {
     let list = [];
-    try { const { data, error } = await sb.from('fr_corrections').select('*').eq('status', 'pending').order('requested_at').limit(500); if (error) return; list = data || []; } catch (_e) { return; }
-    if (!list.length) return;
+    try { const { data, error } = await sb.from('fr_corrections').select('*').eq('status', 'pending').order('requested_at').limit(500); if (error) { drAttach('corr', null, 0); return; } list = data || []; } catch (_e) { drAttach('corr', null, 0); return; }
+    if (!list.length) { drAttach('corr', null, 0); return; }
     const pids = [...new Set(list.map((c) => c.person_id))], uids = [...new Set(list.map((c) => c.requested_by).filter(Boolean))];
     const ppl = {}, usr = {};
     try { const { data } = await sb.from('fr_people').select('id, full_name, employee_id, region_id').in('id', pids); (data || []).forEach((x) => { ppl[x.id] = x; }); } catch (_e) {}
@@ -1094,7 +1094,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
       host.querySelectorAll('[data-cno]').forEach((b) => (b.onclick = () => decide([b.dataset.cno], false)));
     };
     paint();
-    const key = main.querySelector('.frd-key'); if (key) key.after(host); else main.prepend(host);
+    drAttach('corr', host, list.length);
   }
 
   // a small window to fill in / fix one day (rider for the last days, staff with "enter" rights for any day of the open cycles)
@@ -1262,14 +1262,15 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     const miss = (p) => shown.filter(d => d < today && !isOff(p, d) && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;   // a day off is not missing
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
       <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span></div>
-      ${checks.length && canReview ? `<div class="fr-card" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
+      ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
         ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
-      <div class="fr-tb">
+      <div class="fr-tb frd-tb stuck">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
         <span id="d-r"></span>
         <span id="d-g"></span>
         <input id="d-q" placeholder="Search name / ID" value="${h(f.q)}">
+        <span class="frd-cnt" id="d-cnt"></span>
         <span style="flex:1"></span>${isSuperAdmin() ? '<button class="fv-btn ghost" id="d-del" type="button" style="color:#b3261e">🗑 Delete readings…</button>' : ''}<button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
       </div>
       <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th class="frd-name">Rider</th><th class="frd-num">KM</th><th class="frd-num">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
@@ -1299,7 +1300,15 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     const barHtml = () => `<span>🗑 <b>${DS.sel.size}</b> reading(s) picked — click days to pick or unpick. Tip: click a rider's name to pick all his readings shown.</span><span class="sp"></span>
       <button class="fv-btn ghost" type="button" data-dx="clear">Unpick all</button><button class="fv-btn ghost" type="button" data-dx="cancel">Cancel</button>
       <button class="fv-btn" type="button" data-dx="go" style="background:#b3261e;border-color:#b3261e;color:#fff" ${DS.sel.size ? '' : 'disabled'}>Delete ${DS.sel.size || ''} selected…</button>`;
+    // v233: how many riders are on the page (with the region / group / search filters) and how many are picked
+    const cntPaint = () => {
+      const el = main.querySelector('#d-cnt'); if (!el) return;
+      const fl = [f.regions.length ? f.regions.length + ' region' + (f.regions.length > 1 ? 's' : '') : '', f.groups.length ? f.groups.length + ' group' + (f.groups.length > 1 ? 's' : '') : '', f.q ? '“' + f.q + '”' : ''].filter(Boolean).join(' · ');
+      const pickR = new Set([...DS.sel.values()].map((x) => x.pid)).size;
+      el.innerHTML = `👥 <b>${people.length}</b> rider${people.length === 1 ? '' : 's'}${fl ? ` <small>(${h(fl)})</small>` : ''}${DS.on && DS.sel.size ? ` · <span class="pk">✓ ${DS.sel.size} reading${DS.sel.size === 1 ? '' : 's'} of ${pickR} rider${pickR === 1 ? '' : 's'} selected</span>` : ''}`;
+    };
     const paintBar = () => {
+      cntPaint();
       let bar = main.querySelector('.frdel-bar');
       if (!DS.on) { if (bar) bar.remove(); tbl && tbl.classList.remove('frdel-on'); main.querySelectorAll('.frdel-pick').forEach(x => x.classList.remove('frdel-pick')); return; }
       if (!bar) { bar = document.createElement('div'); bar.className = 'frdel-bar'; const w = main.querySelector('.fr-wrap table.frd') ? main.querySelector('.fr-wrap table.frd').closest('.fr-wrap') : null; (w || main).before(bar); }
@@ -1354,23 +1363,94 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     }
     main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const n = prompt('Note (optional):', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.ok, p_approve: true, p_note: n }, 'Approved')).ok) redraw(); });
     main.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { const n = prompt('Why is it cleared? The rider will type it again.', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.no, p_approve: false, p_note: n }, 'Cleared')).ok) redraw(); });
+    // v233: the boxes below become buttons above the grid; each opens its list in a pop-up
+    cntPaint();
+    drBar(main, { corr: isSuperAdmin(), chk: canReview, uns: true });
+    drAttach('chk', main.querySelector('.frd-checks'), checks.length);
     if (isSuperAdmin()) corrCard(main, redraw);   // v227: correction requests waiting for the Super Admin
     unsavedCard(main, f.cycle, end, by, pById, canEnter, redraw);   // v228: readings stopped and not saved
+  }
+
+  // v233: buttons for "Correction requests", "Waiting for a check" and "Stopped — not saved".
+  //   Something waiting → dark button with the count; nothing → plain button. Click → the list in a pop-up.
+  //   After an Approve / Reject the page is drawn again and the open pop-up shows the new list (closes when empty).
+  const DR = { open: null, cards: {}, n: {}, ready: {} };
+  const DR_T = { corr: ['✎', 'Correction requests', 'No correction requests'], chk: ['⚠', 'Waiting for a check', 'Nothing waiting for a check'], uns: ['⛔', 'Stopped — not saved', 'No stopped readings'] };
+  function drCss() {
+    if (document.getElementById('frd-pend-css')) return;
+    const st = document.createElement('style'); st.id = 'frd-pend-css';
+    st.textContent = `.frd-pend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.frd-pb{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;border:1px solid #d6dbec;background:#fff;color:#4a5578;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:transform .15s,box-shadow .2s}
+.frd-pb:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,42,110,.12)}
+.frd-pb.on{background:#1E2A6E;border-color:#1E2A6E;color:#fff;box-shadow:0 4px 12px rgba(30,42,110,.25)}
+.frd-pb .n{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e5484d;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.frd-pb.wait{opacity:.6;cursor:progress}
+html.fh-dark .frd-pb{background:#1b2350;border-color:#2c3672;color:#c9d2ff}html.fh-dark .frd-pb.on{background:#5b6fd6;border-color:#5b6fd6;color:#fff}
+.frd-pop .fr-card{margin:0;border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important}
+.frd-pop .fr-card>h4{display:none}
+#main-content .frd-tb.stuck{position:sticky;top:var(--frd-top,0px);z-index:7;background:rgba(246,248,253,.97);margin-left:-6px;margin-right:-6px;padding:8px 6px;border-radius:12px;box-shadow:0 6px 14px -10px rgba(30,42,110,.35)}
+html.fh-dark #main-content .frd-tb.stuck{background:rgba(16,22,58,.97)}
+@media (max-width:700px){#main-content .frd-tb.stuck{position:static;box-shadow:none;background:transparent;margin:0;padding:0}}
+.frd-cnt{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 12px;border-radius:999px;background:#eef1fb;color:#1E2A6E;font-size:13px;white-space:nowrap}
+.frd-cnt small{opacity:.7}.frd-cnt .pk{color:#b3261e;font-weight:700}
+html.fh-dark .frd-cnt{background:#1d2558;color:#d6dcff}html.fh-dark .frd-cnt .pk{color:#ff8a80}`;
+    document.head.appendChild(st);
+  }
+  function drBar(main, show) {
+    drCss();
+    // the filter row sticks just under the page title bar (which itself stays on top while scrolling)
+    const setTop = () => { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); if (!t) return; const cs = getComputedStyle(t); const v = /sticky|fixed/.test(cs.position) ? t.offsetHeight + (parseFloat(cs.top) || 0) : 0; main.style.setProperty('--frd-top', v + 'px'); };
+    setTop(); if (!window.__frdTopRO && window.ResizeObserver) { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); if (t) { window.__frdTopRO = new ResizeObserver(() => { const m = document.getElementById('main-content'); if (m && m.querySelector('.frd-tb')) setTop(); }); window.__frdTopRO.observe(t); } }
+    DR.cards = {}; DR.n = {}; DR.ready = {}; DR.show = show;
+    const bar = document.createElement('div'); bar.className = 'frd-pend'; bar.id = 'frd-pend';
+    bar.innerHTML = Object.keys(DR_T).filter((k) => show[k]).map((k) => `<button type="button" class="frd-pb wait" data-dr="${k}" title="Loading…">${DR_T[k][0]} ${DR_T[k][1]}</button>`).join('');
+    const key = main.querySelector('.frd-key'); if (key) key.after(bar); else main.prepend(bar);
+    bar.querySelectorAll('[data-dr]').forEach((b) => (b.onclick = () => drOpen(b.dataset.dr)));
+  }
+  function drPaint(k) {
+    const b = document.querySelector(`#frd-pend [data-dr="${k}"]`); if (!b) return;
+    const n = DR.n[k] || 0, T = DR_T[k];
+    b.classList.remove('wait'); b.classList.toggle('on', n > 0);
+    b.innerHTML = n > 0 ? `${T[0]} ${T[1]} <span class="n">${n}</span>` : `✓ ${T[2]}`;
+    b.title = n > 0 ? `${n} waiting — click to see and act on them` : 'Nothing waiting';
+  }
+  // a card (already wired with its buttons) is kept off the page and shown in the pop-up
+  function drAttach(k, el, n) {
+    if (el && el.parentNode) el.remove();
+    DR.cards[k] = el || null; DR.n[k] = el ? n : 0; DR.ready[k] = true;
+    drPaint(k);
+    const m = document.querySelector('#active-modal .frd-pop');
+    if (DR.open === k && m) {
+      if (!el || !n) { DR.open = null; closeModal(); say('All done — nothing left in "' + DR_T[k][1] + '"'); }
+      else { const body = m.querySelector('.frd-body'); body.innerHTML = ''; body.appendChild(el); m.querySelector('.frd-pcnt').textContent = n; }
+    }
+  }
+  function drOpen(k) {
+    if (!DR.ready[k]) { say('Still loading — try again in a moment'); return; }
+    const el = DR.cards[k], n = DR.n[k] || 0;
+    if (!el || !n) { say(DR_T[k][2]); return; }
+    DR.open = k;
+    openModal(`<div class="frd-pop"><h2 style="margin-top:0">${DR_T[k][0]} ${DR_T[k][1]} (<span class="frd-pcnt">${n}</span>)</h2><div class="frd-body"></div></div>`);
+    const md = document.querySelector('#active-modal .modal'); if (md) md.style.maxWidth = 'min(1200px,96vw)';
+    document.querySelector('#active-modal .frd-body').appendChild(el);
+    // forget which pop-up was open once it is closed
+    const ov = document.getElementById('active-modal');
+    if (ov) new MutationObserver((_m, obs) => { if (!document.body.contains(ov)) { if (DR.open === k && !document.querySelector('#active-modal .frd-pop')) DR.open = null; obs.disconnect(); } }).observe(document.body, { childList: true });
   }
 
   // v228: staff — readings that were stopped (above a limit) and NOT saved, while that reading is still missing
   async function unsavedCard(main, from, to, by, pById, canEnter, redraw) {
     let list = [];
-    try { const { data, error } = await sb.from('fr_unsaved').select('*').gte('day', from).lte('day', to).order('tried_at', { ascending: false }).limit(1000); if (error) return; list = data || []; } catch (_e) { return; }
+    try { const { data, error } = await sb.from('fr_unsaved').select('*').gte('day', from).lte('day', to).order('tried_at', { ascending: false }).limit(1000); if (error) { drAttach('uns', null, 0); return; } list = data || []; } catch (_e) { drAttach('uns', null, 0); return; }
     const seen = new Set();
     list = list.filter((u) => { const p = pById[u.person_id]; if (!p) return false; const r = by[u.person_id + '|' + u.day] || {}; if ((u.kind === 'open' ? r.opening : r.closing) != null) return false; const k = u.person_id + '|' + u.day + '|' + u.kind; if (seen.has(k)) return false; seen.add(k); return true; });
-    if (!list.length) return;
+    if (!list.length) { drAttach('uns', null, 0); return; }
     const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#f1b3ad'; host.id = 'fr-unsaved';
     host.innerHTML = `<h4>⚠ Stopped — not saved (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">These riders typed a reading above the limit and did <b>not</b> send it for a check, so nothing was saved and the day is still missing. Call the rider: he can type it again within the last ${FR.d.settings.back_days == null ? 2 : FR.d.settings.back_days} days${canEnter ? ', or click <b>Enter</b> to type the right reading yourself' : ''}. A line goes away when the reading is saved.</p>
       <div class="fr-wrap"><table class="fv-table"><thead><tr><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Typed</th><th>Problem</th><th>When</th><th></th></tr></thead><tbody>
       ${list.map((u) => { const p = pById[u.person_id]; return `<tr><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:320px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${canEnter(p) ? `<button class="fv-btn ghost" type="button" data-unen="${h(u.person_id + '|' + u.day)}">Enter</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
     host.querySelectorAll('[data-unen]').forEach((b) => (b.onclick = () => { const [pid, d] = b.dataset.unen.split('|'), p = pById[pid]; readingModal(pid, d, Object.assign({}, by[pid + '|' + d] || {}), redraw, p.full_name + ' · ' + (p.employee_id || '')); }));
-    const anchor = main.querySelector('#fr-corr') || main.querySelector('.frd-key'); if (anchor) anchor.after(host); else main.prepend(host);
+    drAttach('uns', host, list.length);
   }
 
   // =====================================================================================
