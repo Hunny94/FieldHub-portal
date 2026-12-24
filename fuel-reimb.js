@@ -856,19 +856,90 @@
   // =====================================================================================
   // Saving one reading (shared by riders and staff): handles "type again" and "send for check"
   // =====================================================================================
+  // v228: "NOT SAVED" box inside the same window (no phone pop-ups). The window cannot be closed while it is open.
+  let frHold = 0;
+  function frHoldModal(on) {
+    frHold = Math.max(0, frHold + (on ? 1 : -1));
+    if (!window.__frRcmWrapped && typeof window.requestCloseModal === 'function') {
+      const orig = window.requestCloseModal; window.__frRcmWrapped = true;
+      window.requestCloseModal = function () {
+        if (frHold) { const b = document.querySelector('#active-modal .fr-stop'); if (b) { b.classList.remove('fr-shake'); void b.offsetWidth; b.classList.add('fr-shake'); try { b.scrollIntoView({ block: 'nearest' }); } catch (_e) {} } return; }
+        return orig.apply(this, arguments);
+      };
+    }
+    const x = document.querySelector('#active-modal .modal-close'); if (x) x.style.visibility = frHold ? 'hidden' : '';
+  }
+  function frStopCss() {
+    if (document.getElementById('fr-stop-css')) return;
+    const st = document.createElement('style'); st.id = 'fr-stop-css';
+    st.textContent = `.fr-stop{border:2px solid #d93025;background:#fdecea;color:#7a1712;border-radius:14px;padding:12px 14px;margin:12px 0;text-align:left}
+.fr-stop-t{font-weight:800;font-size:15px;margin-bottom:6px;color:#b3261e}.fr-stop p{margin:0 0 8px;font-size:13.5px;line-height:1.45}
+.fr-stop label{display:block;font-size:12.5px;font-weight:700;margin:4px 0}.fr-stop textarea,.fr-stop input{width:100%;box-sizing:border-box;border:1.5px solid #e98b84;border-radius:10px;padding:9px 10px;font:inherit;font-size:15px;background:#fff;color:#1b1b1b}
+.fr-stop-e{color:#b3261e;font-weight:700;font-size:13px;min-height:2px;margin:6px 0 0}.fr-stop-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.fr-stop-b .fv-btn{flex:1 1 140px;justify-content:center}
+.fr-stop-go{background:#b3261e!important;border-color:#b3261e!important;color:#fff!important}
+@keyframes frShake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}.fr-shake{animation:frShake .3s 2}
+html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html.fh-dark .fr-stop-t,html.fh-dark .fr-stop-e{color:#ff8a80}html.fh-dark .fr-stop textarea,html.fh-dark .fr-stop input{background:#1f1414;color:#fff;border-color:#a8473f}`;
+    document.head.appendChild(st);
+  }
+  // shows the box in "host" and waits: { action: 'change' } or { action: 'go', reason }
+  function stopBox(host, cfg) {
+    frStopCss();
+    return new Promise((resolve) => {
+      host.querySelectorAll('.fr-stop').forEach((b) => b.remove());
+      const lab = cfg.kind === 'open' ? 'Opening' : 'Closing', val = cfg.value == null ? '' : num(cfg.value);
+      const body = {
+        check: `<p>Your ${lab} <b>${h(val)}</b> was <b>not saved</b>. If it is a typing mistake, press <b>Change reading</b> and type it again. If the reading is really correct (meter replaced, bike changed, long trip), write why and press <b>Send for check</b> — your Area Incharge will check it.</p><label>Why is this reading correct? *</label><textarea rows="2" class="fr-stop-in" placeholder="e.g. long trip to another city"></textarea>`,
+        digits: `<p>Your ${lab} <b>${h(val)}</b> was <b>not saved</b> yet — it has more digits than your last reading. Type it once more to confirm, or press <b>Change reading</b>.</p><label>Type the ${lab} again *</label><input type="number" inputmode="decimal" class="fr-stop-in">`,
+        locked: `<p>This ${lab} is already saved and cannot be changed here. Press <b>Ask for correction</b> to send it to the Super Admin.</p>`,
+        error: `<p>Your ${lab} <b>${h(val)}</b> was <b>not saved</b>. Please press <b>Change reading</b> and type the right reading.</p>`
+      }[cfg.mode];
+      const okLbl = { check: 'Send for check', digits: 'Confirm reading', locked: '✎ Ask for correction' }[cfg.mode];
+      const box = document.createElement('div'); box.className = 'fr-stop'; box.setAttribute('role', 'alert');
+      box.innerHTML = `<div class="fr-stop-t">⚠ NOT SAVED — ${h(cfg.problem || 'please check the reading')}</div>${body}<div class="fr-stop-e"></div><div class="fr-stop-b"><button type="button" class="fv-btn ghost" data-sx="change">✎ Change reading</button>${okLbl ? `<button type="button" class="fv-btn fr-stop-go" data-sx="go">${okLbl}</button>` : ''}</div>`;
+      if (cfg.after && cfg.after.parentNode) cfg.after.after(box); else host.appendChild(box);
+      // nothing else in the window can be pressed until a choice is made
+      const others = [...host.querySelectorAll('button, input, textarea, select')].filter((el) => !box.contains(el) && !el.disabled);
+      others.forEach((el) => { el.disabled = true; });
+      frHoldModal(true);
+      const inp = box.querySelector('.fr-stop-in'), err = box.querySelector('.fr-stop-e');
+      setTimeout(() => { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_e) {} (inp || box.querySelector('[data-sx]')).focus(); }, 40);
+      const end = (res) => { box.remove(); others.forEach((el) => { el.disabled = false; }); frHoldModal(false); resolve(res); };
+      box.querySelector('[data-sx="change"]').onclick = () => end({ action: 'change' });
+      const go = box.querySelector('[data-sx="go"]');
+      if (go) go.onclick = () => {
+        if (cfg.mode === 'check') { const v = inp.value.trim(); if (v.length < 3) { err.textContent = 'Please write the reason. Without a reason nothing is saved.'; inp.focus(); return; } end({ action: 'go', reason: v }); return; }
+        if (cfg.mode === 'digits') { const v = inp.value.trim(); if (v === '' || String(+v) !== String(+cfg.value)) { err.textContent = 'The two readings do not match. Type it again, or press Change reading.'; inp.focus(); return; } }
+        end({ action: 'go' });
+      };
+    });
+  }
+  window.frStopBox = stopBox;
+
+  // Saving one reading (shared by riders and staff). opts2: host (where the NOT SAVED box goes), input (the box to empty), after (box placed after this)
   async function saveReading(person, day, kind, value, photo, opts2) {
     opts2 = opts2 || {};
     const { data, error } = await sb.rpc('fr_save_reading', { p_person: person, p_day: day, p_kind: kind, p_value: value, p_photo: photo || null, p_confirm: !!opts2.confirm, p_reason: opts2.reason || null });
     if (!error) return data;
-    const m = em(error);
+    const m = em(error), host = opts2.host && document.body.contains(opts2.host) ? opts2.host : null;
+    const empty = () => { const i = opts2.input; if (i) { i.value = ''; i.readOnly = false; i.disabled = false; setTimeout(() => i.focus(), 30); } };
+    const box = (mode, problem) => stopBox(host, { mode, problem, kind, value, after: opts2.after });
     if (m.includes('DIGITS|')) {
-      const again = prompt(m.split('DIGITS|')[1] + '\n\nType the reading again:', '');
-      if (again === null) return null;
-      if (String(+again) !== String(+value)) { say('The two readings do not match. Nothing was saved.'); return null; }
+      const why = m.split('DIGITS|')[1];
+      if (host) { const a = await box('digits', why.split('\n')[0]); if (a.action !== 'go') { empty(); return null; } }
+      else {
+        const again = prompt(why + '\n\nType the reading again:', '');
+        if (again === null) return null;
+        if (String(+again) !== String(+value)) { say('The two readings do not match. Nothing was saved.'); return null; }
+      }
       return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { confirm: true }));
     }
     if (m.includes('CHECK|')) {
       const why = m.split('CHECK|')[1];
+      if (host) {
+        const a = await box('check', why.split('\n')[0]);
+        if (a.action !== 'go') { empty(); try { await sb.rpc('fr_unsaved_note', { p_person: person, p_day: day, p_kind: kind, p_value: value, p_problem: why }); } catch (_e) {} return null; }
+        return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { reason: a.reason, confirm: true }));
+      }
       const go = confirm(why + '\n\nPress Cancel to change the reading.\nPress OK if your reading is really correct (e.g. meter replaced, long trip) — it will be sent to your Area Incharge for a check.');
       if (!go) return null;
       const reason = prompt('Why is this reading correct? (e.g. meter replaced, bike changed, long trip)', '');
@@ -876,10 +947,13 @@
       return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { reason: reason.trim(), confirm: true }));
     }
     if (m.includes('LOCKED|')) {   // v227: a saved reading cannot be changed — offer a correction request
+      if (host) { const a = await box('locked', 'this reading is already saved'); if (a.action === 'go') { if (host.closest('#active-modal')) closeModal(); corrModal(person, day, kind, null, value, opts2.done); } else empty(); return null; }
       if (confirm(m.split('LOCKED|')[1] + '\n\nSend a correction request now?')) corrModal(person, day, kind, null, value, opts2.done);
       return null;
     }
-    say(errText(error).replace(/^.*\|/, '')); return null;
+    const txt = errText(error).replace(/^.*\|/, '');
+    if (host) { await box('error', txt); empty(); return null; }
+    say(txt + ' Nothing was saved.'); return null;
   }
 
   // v227: ask the Super Admin to correct a saved reading (not for a closed month)
@@ -953,7 +1027,8 @@
       try {
         let pid = null;
         if (photoKey && photos[photoKey]) { try { pid = await upload(photoKey, day); } catch (e) { pid = rule === 'required' ? 'failed' : null; say('The picture could not be saved in Google Drive (' + em(e) + '). Your reading is saved without it.'); } }
-        const r = await saveReading(me.id, day, kind, +value, pid);
+        const inp = main.querySelector(kind === 'open' ? '#my-o' : '#my-c'), card = inp ? inp.closest('.fr-card') : null;
+        const r = await saveReading(me.id, day, kind, +value, pid, { host: card, input: inp, after: card ? card.querySelector('.fr-grid') : null, done: () => pageMy(main) });
         if (r) { say(r.status === 'check' ? 'Saved and sent for a check' : 'Saved ✓'); pageMy(main); }
       } finally { btn.disabled = false; btn.textContent = old; }
     };
@@ -1053,8 +1128,18 @@
     document.getElementById('m-s').onclick = async () => {
       const o = document.getElementById('m-o').value.trim(), c = document.getElementById('m-c').value.trim();
       if (o === '' && c === '') { say('Type at least the Opening'); return; }
-      if (o !== '' && String(+o) !== String(r.opening == null ? '' : +r.opening)) { const x = await saveReading(person, day, 'open', +o, null); if (!x) return; r.opening = +o; }
-      if (c !== '' && String(+c) !== String(r.closing == null ? '' : +r.closing)) { const x = await saveReading(person, day, 'close', +c, null); if (!x) return; }
+      const host = document.querySelector('#active-modal .modal'), row = host ? host.querySelector('.two-col') : null;
+      const sv = document.getElementById('m-s');
+      if (o !== '' && String(+o) !== String(r.opening == null ? '' : +r.opening)) {
+        const x = await saveReading(person, day, 'open', +o, null, { host, input: document.getElementById('m-o'), after: row, done });
+        if (!x) return; r.opening = +o;
+        if (!isSuperAdmin()) { const oi = document.getElementById('m-o'); if (oi) { oi.readOnly = true; oi.style.background = '#f3f5fb'; } }
+        if (done) done();   // the page behind shows the saved Opening straight away
+      }
+      if (c !== '' && String(+c) !== String(r.closing == null ? '' : +r.closing)) {
+        const x = await saveReading(person, day, 'close', +c, null, { host, input: document.getElementById('m-c'), after: row, done });
+        if (!x) { if (r.opening != null && sv) sv.textContent = 'Save Closing'; return; }
+      }
       closeModal(); say('Saved ✓'); done();
     };
   }
@@ -1270,6 +1355,22 @@
     main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const n = prompt('Note (optional):', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.ok, p_approve: true, p_note: n }, 'Approved')).ok) redraw(); });
     main.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { const n = prompt('Why is it cleared? The rider will type it again.', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.no, p_approve: false, p_note: n }, 'Cleared')).ok) redraw(); });
     if (isSuperAdmin()) corrCard(main, redraw);   // v227: correction requests waiting for the Super Admin
+    unsavedCard(main, f.cycle, end, by, pById, canEnter, redraw);   // v228: readings stopped and not saved
+  }
+
+  // v228: staff — readings that were stopped (above a limit) and NOT saved, while that reading is still missing
+  async function unsavedCard(main, from, to, by, pById, canEnter, redraw) {
+    let list = [];
+    try { const { data, error } = await sb.from('fr_unsaved').select('*').gte('day', from).lte('day', to).order('tried_at', { ascending: false }).limit(1000); if (error) return; list = data || []; } catch (_e) { return; }
+    const seen = new Set();
+    list = list.filter((u) => { const p = pById[u.person_id]; if (!p) return false; const r = by[u.person_id + '|' + u.day] || {}; if ((u.kind === 'open' ? r.opening : r.closing) != null) return false; const k = u.person_id + '|' + u.day + '|' + u.kind; if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!list.length) return;
+    const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#f1b3ad'; host.id = 'fr-unsaved';
+    host.innerHTML = `<h4>⚠ Stopped — not saved (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">These riders typed a reading above the limit and did <b>not</b> send it for a check, so nothing was saved and the day is still missing. Call the rider: he can type it again within the last ${FR.d.settings.back_days == null ? 2 : FR.d.settings.back_days} days${canEnter ? ', or click <b>Enter</b> to type the right reading yourself' : ''}. A line goes away when the reading is saved.</p>
+      <div class="fr-wrap"><table class="fv-table"><thead><tr><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Typed</th><th>Problem</th><th>When</th><th></th></tr></thead><tbody>
+      ${list.map((u) => { const p = pById[u.person_id]; return `<tr><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:320px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${canEnter(p) ? `<button class="fv-btn ghost" type="button" data-unen="${h(u.person_id + '|' + u.day)}">Enter</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+    host.querySelectorAll('[data-unen]').forEach((b) => (b.onclick = () => { const [pid, d] = b.dataset.unen.split('|'), p = pById[pid]; readingModal(pid, d, Object.assign({}, by[pid + '|' + d] || {}), redraw, p.full_name + ' · ' + (p.employee_id || '')); }));
+    const anchor = main.querySelector('#fr-corr') || main.querySelector('.frd-key'); if (anchor) anchor.after(host); else main.prepend(host);
   }
 
   // =====================================================================================
