@@ -10346,8 +10346,25 @@ async function fvPageAdd(body) {
       ? '<div class="fv-note" style="grid-column:1/-1">Could not load the visit history, so this month\'s counts are not shown.</div>'
       : card('all', list.length, 'Total riders', 'In ' + (body.querySelector('#fv-a-region').value ? 'this team' : 'my teams'), '#1E2A6E') +
         card('done', done, 'Inspected in ' + monthName, 'At least one visit this month', '#1E8A5A') +
-        card('todo', list.length - done, 'Not inspected yet', 'Tap to see who to visit first', '#C0392B');
+        card('todo', list.length - done, 'Not inspected yet', 'Tap to see who to visit first', '#C0392B') +
+        // v226: download reports
+        `<div style="grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px"><b style="color:#1c2b6e">⬇ Download report:</b>
+          <button type="button" class="fv-btn ghost" data-fvrep="done" style="height:30px">Inspected in ${monthName}</button>
+          <button type="button" class="fv-btn ghost" data-fvrep="never" style="height:30px">Never inspected</button>
+          <button type="button" class="fv-btn ghost" data-fvrep="older" style="height:30px">Inspected before, not in ${monthName}</button>
+          <button type="button" class="fv-btn ghost" data-fvrep="all" style="height:30px">All riders</button></div>`;
     planBox.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => openPlan(b.dataset.plan));
+    planBox.querySelectorAll('[data-fvrep]').forEach(b => b.onclick = () => fvPlanReport(b.dataset.fvrep));
+  };
+  const fvPlanReport = async (kind) => {   // v226: Excel of inspected / never inspected / inspected only in other months
+    const all = inScope().slice().sort(prio);
+    const pick = kind === 'done' ? all.filter(r => monthMap.has(r.id)) : kind === 'never' ? all.filter(r => !lastMap.get(r.id)) : kind === 'older' ? all.filter(r => !monthMap.has(r.id) && lastMap.get(r.id)) : all;
+    if (!pick.length) { toast('Nobody in this report'); return; }
+    const status = (r) => monthMap.has(r.id) ? 'Inspected in ' + monthName : lastMap.get(r.id) ? 'Inspected before, not in ' + monthName : 'Never inspected';
+    const rows = pick.map(r => { const l = lastMap.get(r.id), mv = monthMap.get(r.id) || []; return { Rider: r.name, 'Employee ID': r.emp, Region: r.region_name || '', City: r.sub_region_name || '', Status: status(r), 'Last inspected': l ? l.visit_date : '', 'Days since last': l ? daysSince(l.visit_date) : '', ['Visits in ' + monthName]: mv.length, ['Visit dates in ' + monthName]: mv.map(v => v.visit_date + (v.visit_type === 'Online' ? ' (online)' : '')).join(', '), 'Last inspected by': l && l.submitted_by_name ? l.submitted_by_name : '' }; });
+    const name = { done: 'inspected-' + monthName, never: 'never-inspected', older: 'not-inspected-in-' + monthName, all: 'all-riders' }[kind];
+    try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Riders'); XLSX.writeFile(wb, `field-visits-${name.toLowerCase()}-${fvToday()}.xlsx`); }
+    catch (e) { downloadCSV(`field-visits-${name.toLowerCase()}-${fvToday()}.csv`, toCSV(rows)); }
   };
   const openPlan = (kind) => {
     const all = inScope(), list = (kind === 'done' ? all.filter(r => monthMap.has(r.id)) : kind === 'todo' ? all.filter(r => !monthMap.has(r.id)) : all.slice()).sort(prio);
