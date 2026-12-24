@@ -1,4 +1,5 @@
-/* fh-version.js (v231) — who am I and which version am I using?
+/* fh-version.js (v232: says plainly "✓ latest" or "update available"; bottom name block works on computers too)
+   was fh-version.js (v231) — who am I and which version am I using?
    - Side menu (top card and bottom name): Employee ID with the name, and the version:
        "Portal v145 · App 1.4 (12)"  — Portal = the website files this phone is running,
        App = the Android app (only inside the app).
@@ -18,13 +19,15 @@
   var css = document.createElement('style');
   css.textContent = '.fhv-ver{display:block;margin-top:4px;font-size:11px;font-weight:500;opacity:.75;letter-spacing:.01em}' +
     '.fhv-ver b{font-weight:700}.fhv-upd{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:999px;background:#f2b233;color:#1E2A6E;font-weight:700;font-size:11.5px;cursor:pointer;border:0}' +
-    '#fhl-sb-foot .fhv-foot{font-size:10.5px;opacity:.7;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#fhl-sb-foot .fhv-foot{font-size:10.5px;opacity:.75;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#fhl-sb-foot .fhv-foot.old{opacity:1;color:#f2b233;font-weight:700;cursor:pointer}.fhv-ok{color:#22c55e;font-weight:700}' +
     '.fhv-team{margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:#f3f5fb;border:1px solid #e3e7f3;font-size:12.5px;color:#33406e}' +
     'html.fh-dark .fhv-team{background:#1d2558;border-color:#2c3672;color:#d6dcff}';
   document.head.appendChild(css);
 
   function prof() { try { return (typeof state !== 'undefined' && state && state.profile) || null; } catch (_e) { return null; } }
   function verText() { return 'Portal v' + PORTAL + (APP ? ' · App ' + APP : ''); }
+  function isLatest() { return LATEST && /^\d+$/.test(LATEST) && /^\d+$/.test(PORTAL) && +PORTAL >= +LATEST; }
   function newer() { return LATEST && /^\d+$/.test(LATEST) && /^\d+$/.test(PORTAL) && +LATEST > +PORTAL; }
 
   function paint() {
@@ -33,12 +36,12 @@
     // top card in the phone menu ("👤 Name")
     var top = document.querySelector('.fh-drawer-user');
     if (top) {
-      var want = verText() + (newer() ? ' — new version v' + LATEST + ' available' : '');
+      var want = verText() + (newer() ? ' — new version v' + LATEST + ' available' : isLatest() ? ' latest' : '');
       var v = top.querySelector('.fhv-ver');
       if (!v) { v = document.createElement('span'); v.className = 'fhv-ver'; top.appendChild(v); }
       if (v.dataset.t !== want) {
         v.dataset.t = want;
-        v.innerHTML = 'Portal <b>v' + PORTAL + '</b>' + (APP ? ' · App <b>' + APP + '</b>' : '') + (newer() ? '<br><button type="button" class="fhv-upd">⟳ New version — tap to update</button>' : '');
+        v.innerHTML = 'Portal <b>v' + PORTAL + '</b>' + (isLatest() ? ' <span class="fhv-ok">✓ latest</span>' : '') + (APP ? ' · App <b>' + APP + '</b>' : '') + (newer() ? '<br><button type="button" class="fhv-upd">⟳ New version — tap to update</button>' : '');
         var u = v.querySelector('.fhv-upd'); if (u) u.onclick = update;
       }
       if (id && !top.querySelector('.fhv-id')) {
@@ -52,8 +55,12 @@
     if (me && me.parentNode) {
       var f = me.parentNode.querySelector('.fhv-foot');
       if (!f) { f = document.createElement('div'); f.className = 'fhv-foot'; me.parentNode.appendChild(f); }
-      var t2 = (id ? 'ID ' + id + ' · ' : '') + 'v' + PORTAL + (APP ? ' · App ' + APP : '');
-      if (f.textContent !== t2) { f.textContent = t2; f.title = verText(); }
+      var t2 = (id ? 'ID ' + id + ' · ' : '') + 'v' + PORTAL + (isLatest() ? ' ✓ latest' : newer() ? ' · update to v' + LATEST : '') + (APP ? ' · App ' + APP : '');
+      if (f.textContent !== t2) {
+        f.textContent = t2; f.classList.toggle('old', !!newer());
+        f.title = verText() + (isLatest() ? ' — this is the newest version on the server' : newer() ? ' — tap to load the new version v' + LATEST : ' — could not check the server');
+        f.onclick = newer() ? function (e) { e.stopPropagation(); update(); } : null;
+      }
     }
   }
 
