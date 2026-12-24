@@ -252,6 +252,11 @@
       if (to === 'in_repair') D.ins('pos_repairs', { machine_id: m.id, rider_id: m.rider_id, rider_name: m.rider_name, rider_employee_id: m.employee_id, fault_type_id: a.p_fault || null, fault_name: (D.find('pos_fault_types', a.p_fault) || {}).name || a.p_reason, remark: a.p_remark, reported_by_rider: false, status: 'with_accounts' });
       return null;
     },
+    fh_pos_delete: (a, c) => {   // v226: like migration_109 — the history stays and a "deleted" line is added
+      const ids = new Set(a.p_ids || []), rows = T('pos_machines').filter((m) => ids.has(m.id));
+      rows.forEach((m) => D.ins('pos_events', { machine_id: m.id, action: 'deleted', detail: 'S/N ' + (m.sn || '—') + (m.rider_name ? ' (was with ' + m.rider_name + (m.employee_id ? ' ' + m.employee_id : '') + ')' : ''), by_user: c && c.uid, created_at: now() }));
+      D.del('pos_repairs', T('pos_repairs').filter((r) => ids.has(r.machine_id))); D.del('pos_machines', rows); return rows.length;
+    },
     fh_pos_bulk: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { const ex = T('pos_machines').find((m) => m.sn === r.sn); if (ex) D.upd('pos_machines', [ex], r); else D.ins('pos_machines', Object.assign({ status: r.rider_id || r.employee_id ? 'issued' : 'in_stock' }, r)); n++; }); return { added: n, updated: 0, done: n }; },
     // ---------------- top performers
     fh_top_cleanup: () => 0,
@@ -260,6 +265,35 @@
     fuel_set_rate: (a) => { const ex = T('fuel_rates').find((x) => x.month === a.p_month); if (a.p_rate == null) { if (ex) D.del('fuel_rates', [ex]); } else if (ex) D.upd('fuel_rates', [ex], { rs_per_km: a.p_rate }); else D.ins('fuel_rates', { month: a.p_month, rs_per_km: a.p_rate }); return null; },
     fuel_centers_bulk: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { const ex = T('fuel_centers').find((x) => x.month === r.month && x.region_name === r.region_name && x.category === r.category); if (ex) D.upd('fuel_centers', [ex], { centers: r.centers }); else D.ins('fuel_centers', r); n++; }); return n; },
     // v217: like migration_99 + 102 on live — uploads, deletes and edits each write one activity-log line; edits stamp updated_at
+    // v226: nationwide riders (like migration_109)
+    // v227: correction requests + approved headcount (like migration_110)
+    fr_correction_request: (a, c) => {
+      const r = T('fr_readings').find((y) => y.person_id === a.p_person && y.day === a.p_day); const old = r ? (a.p_kind === 'open' ? r.opening : r.closing) : null;
+      if (old == null) throw new Error('There is no saved reading to correct — just fill it in.');
+      if (!String(a.p_reason || '').trim()) throw new Error('Please write why the reading is wrong.');
+      if (T('fr_corrections').some((x) => x.person_id === a.p_person && x.day === a.p_day && x.kind === a.p_kind && x.status === 'pending')) throw new Error('A correction for this reading is already waiting for the Super Admin.');
+      return D.ins('fr_corrections', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, old_value: old, new_value: +a.p_value, reason: a.p_reason, status: 'pending', requested_by: c.uid, requested_at: now() })[0].id;
+    },
+    fr_correction_cancel: (a, c) => { const x = T('fr_corrections').find((y) => String(y.id) === String(a.p_id) && y.status === 'pending'); if (!x) throw new Error('This request cannot be cancelled.'); D.upd('fr_corrections', [x], { status: 'cancelled', decided_at: now() }); return null; },
+    fr_correction_decide: (a, c) => {
+      if (!isSuper(c)) throw new Error('Only the Super Admin can do this.');
+      if (!a.p_approve && !String(a.p_note || '').trim()) throw new Error('Please write why the correction is rejected.');
+      let n = 0; T('fr_corrections').filter((x) => (a.p_ids || []).map(String).includes(String(x.id)) && x.status === 'pending').forEach((x) => {
+        if (a.p_approve) { const r = T('fr_readings').find((y) => y.person_id === x.person_id && y.day === x.day); if (r) D.upd('fr_readings', [r], x.kind === 'open' ? { opening: x.new_value } : { closing: x.new_value }); }
+        D.upd('fr_corrections', [x], { status: a.p_approve ? 'approved' : 'rejected', decided_by: c.uid, decided_at: now(), decision_note: a.p_note || null }); n++; });
+      return n;
+    },
+    fh_nw_approved_save: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { if (!String(r.region || '').trim()) return; const k = (v) => String(v || '').trim().toLowerCase(); const ex = T('fh_nw_approved').find((x) => k(x.region) === k(r.region) && k(x.city) === k(r.city)); if (ex) D.upd('fh_nw_approved', [ex], { approved: +r.approved || 0 }); else D.ins('fh_nw_approved', { region: String(r.region).trim(), city: String(r.city || '').trim(), approved: +r.approved || 0 }); n++; }); return n; },
+    fh_nw_finalize: (a, c) => { const b = T('fh_nw_batches').find((x) => String(x.id) === String(a.p_batch)); if (!b) throw new Error('This list was not found.'); if (b.status === 'final') throw new Error('This list is already finalized.'); const n = T('fh_nw_riders').filter((r) => String(r.batch_id) === String(b.id)).length; if (!n) throw new Error('The list is empty — add riders first.'); D.upd('fh_nw_batches', [b], { status: 'final', rows_n: n, finalized_at: now() }); return n; },
+    fh_nw_tools: () => {
+      const fin = new Set(T('fh_nw_batches').filter((b) => b.status === 'final').map((b) => String(b.id))), k = (v) => String(v || '').trim().toLowerCase();
+      const bikes = new Map(T('ebikes').map((b) => [b.id, b]));
+      return T('fh_nw_riders').filter((r) => fin.has(String(r.batch_id)) && (r.status || 'active') === 'active').map((r) => ({
+        employee_id: r.employee_id, full_name: r.full_name, mobile: r.mobile, region: r.region, city: r.city, centre: r.centre, category: r.category, designation: r.designation, joined_on: r.joined_on,
+        pos_sn: T('pos_machines').filter((m) => k(m.employee_id) === k(r.employee_id) && ['issued', 'in_repair'].includes(m.status)).map((m) => m.sn).join(', ') || null,
+        printer_sn: T('prn_printers').filter((m) => k(m.employee_id) === k(r.employee_id) && ['issued', 'in_repair'].includes(m.status)).map((m) => m.sn || 'printer').join(', ') || null,
+        ebike_reg: T('ebike_issues').filter((i) => !i.returned_date && (k(i.holder1_emp) === k(r.employee_id) || k(i.holder2_emp) === k(r.employee_id))).map((i) => (bikes.get(i.bike_id) || {}).reg_no || 'e-bike').join(', ') || null }));
+    },
     fr_readings_delete: (a, c) => {   // v220: like migration_104 on live
       if (!String(a.p_reason || '').trim()) throw new Error('Please give a reason.');
       const ids = new Set((a.p_ids || []).map(String)); const rows = T('fr_readings').filter((r) => ids.has(String(r.id)));
@@ -408,6 +442,8 @@
       if (a.p_day > today()) return err('You cannot enter a reading for a future day.');
       const veh = D.find('fr_vehicle_types', x.vehicle_type_id) || {};
       let r = T('fr_readings').find((y) => y.person_id === x.id && y.day === a.p_day);
+      // v227: like migration_110 — a saved value is locked except for the Super Admin
+      if (r && !isSuper(c) && ((a.p_kind === 'open' && r.opening != null && +r.opening !== v) || (a.p_kind === 'close' && r.closing != null && +r.closing !== v))) return err('LOCKED|This reading is already saved and cannot be changed. Please send a correction request to the Super Admin.');
       const prev = T('fr_readings').filter((y) => y.person_id === x.id && y.day < a.p_day && (y.closing != null || y.opening != null)).sort((p, q) => q.day < p.day ? -1 : 1)[0];
       const prevV = prev ? (prev.closing != null ? prev.closing : prev.opening) : null;
       let problem = null;
