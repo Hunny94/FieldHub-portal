@@ -105,6 +105,7 @@
         const ch = ['opening', 'closing'].filter((k) => k in nv && nv[k] !== ov[k] && (ov[k] != null || nv[k] != null)).map((k) => `${k === 'opening' ? 'Opening' : 'Closing'} ${ov[k] != null ? num(ov[k]) : '—'} → ${nv[k] != null ? num(nv[k]) : '—'}`).join(', ');
         const what = `${e === 'reading' ? 'daily reading' : e}${day ? ' of ' + ymd(day) : ''}${ch ? ' — ' + ch : ''}`;
         if (/correction requested/.test(a)) return `asked the Super Admin to correct ${whose} ${what}${why(r)}`;   // v227
+        if (/not saved/.test(a)) { const k = 'tried_closing' in nv ? 'Closing' : 'Opening', v = nv.tried_closing != null ? nv.tried_closing : nv.tried_opening; return `typed ${k} ${num(v)} for ${whose} daily reading${day ? ' of ' + ymd(day) : ''} — NOT saved (above the limit, not sent for a check)${nv.problem ? ': ' + String(nv.problem).split('\n')[0] : ''}`; }   // v228
         if (/^corrected/.test(a)) return `corrected ${Ps} ${what} (correction request approved)${why(r)}`;
         const verb = /^chang|^updat|^edit/.test(a) ? (own ? 'updated' : 'changed') : /^add|^sav|^enter/.test(a) ? 'entered' : a;
         return `${verb} ${whose} ${what}${why(r)}`;
