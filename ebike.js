@@ -123,7 +123,7 @@
     .eb-logos{display:flex;gap:8px;margin-left:auto}
     .eb-logo{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;overflow:hidden;flex:none;vertical-align:middle;border:1px solid #e3e7f2}
     .eb-logo img{display:block;width:100%;height:100%;object-fit:contain}
-    .eb-logo.jbr{background:#fff;padding:0 6px} .eb-logo.zyp{background:#000;border-color:#000} .eb-logo.tx{background:#eef1fb;color:#1E2A6E;font-weight:800;font-size:11px}
+    .eb-logo.jbr{background:#fff;padding:0 6px} .eb-logo.zyp{background:#000;border-color:#000} .eb-logo.zypw{background:#000;border-color:#000;padding:0} .eb-t .eb-ck{width:30px;padding-right:0} .eb-t .eb-ck input{width:16px;height:16px;margin:0;cursor:pointer} .eb-logo.tx{background:#eef1fb;color:#1E2A6E;font-weight:800;font-size:11px}
     .eb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
     .eb-k{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:11px 14px;box-shadow:0 8px 18px -14px rgba(20,28,80,.35);position:relative}
     .eb-k[data-go]{cursor:pointer} .eb-k[data-go]:hover{border-color:#b9c3ee} .eb-k.on{outline:2px solid #4a5bc2}
@@ -241,6 +241,9 @@
     E.people = list.filter((p) => p.full_name).map((p) => ({ id: p.id, name: p.full_name, emp: p.employee_id || '', phone: p.phone || '', role: p.role })).sort((a, b) => a.name.localeCompare(b.name));
     return E.people;
   }
+  // v230: wide ZYP badge (red Z + ZYP) used only in the E-bikes & Issuance table, same size as the ESwap badge
+  const ZYP_WIDE = 'data:image/png;base64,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';
+  function tLogo(c) { c = c || {}; if (lc(c.code) === 'zyp') return `<span class="eb-logo zypw" style="height:24px;width:70px" title="${esc(c.name || c.code)}"><img src="${ZYP_WIDE}" alt="${esc(c.name || c.code)}"></span>`; return logo(c, 24); }
   const coOf = (b) => (E.d && E.d.coById.get(b.company_id)) || {};
   function logo(c, h) {
     h = h || 26; c = c || {};
@@ -408,7 +411,7 @@
     const courRegs = EBR.list.filter((r) => r.active !== false && usesOk(r, 'courier') && (!f.reg || r.id === f.reg));
     const courByRegs = courRegs.reduce((a, r) => a + (+r.couriers_total || 0), 0);
     const courTotal = courByRegs || (f.city ? (+ct[f.city] || 0) : (+ct._all || Object.keys(ct).filter((k) => k !== '_all').reduce((a, k) => a + (+ct[k] || 0), 0)));
-    const stockBy = (u) => bikes.filter((b) => b.status === 'in_stock' && b.use_for === u).length;
+    const stockBy = (u) => bikes.filter((b) => b.status === 'in_stock' && (u == null ? !b.use_for : b.use_for === u)).length;
     const outsidePeople = iss.filter((i) => i.kind === 'outside').reduce((a, i) => a + holderCount(i), 0);
     const openF = d.faults.filter((x) => ids.has(x.bike_id) && ['reported', 'at_ho', 'at_factory'].includes(x.status));
     // billing: latest month that has bills
@@ -460,6 +463,7 @@
         ${f.use !== 'courier' ? k('In hand — Home Sampling', n0(stockBy('home_sampling')), 'ready to issue to riders', 'good', 'in_stock') : ''}
         ${f.use !== 'home_sampling' ? k('In hand — Courier', n0(stockBy('courier')), 'ready to issue to couriers', 'good', 'in_stock') : ''}
         ${stockBy('other') ? k('In hand — Other', n0(stockBy('other')), '', 'good', 'in_stock') : ''}
+        ${stockBy(null) ? k('In hand — not decided', n0(stockBy(null)), '“Used for” is chosen when issuing', 'good', 'in_stock') : ''}
         ${k('In repair', n0(cnt('in_repair')), `${n0(openF.length)} open faults`, cnt('in_repair') ? 'warn' : '', 'in_repair')}
         ${showRiders ? k('Riders on roster', n0(roster.length), `${n0(covered)} have an e-bike (${pct(covered, roster.length)}%)`) : ''}
         ${showRiders ? k('Riders pending', n0(roster.length - covered), 'on roster, no e-bike yet', roster.length - covered ? 'warn' : 'good') : ''}
@@ -544,6 +548,9 @@
     const list = d.bikes.filter((b) => bikeMatch(b)).sort((a, b) => String(a.reg_no || '~').localeCompare(String(b.reg_no || '~')));
     const base = d.bikes.filter((b) => bikeMatch(b, { ...E.f, st: '' }));
     const c = (s) => base.filter((b) => b.status === s).length;
+    if (!E.bsel) E.bsel = new Set();
+    [...E.bsel].forEach((id) => { if (!d.bikeById.get(id)) E.bsel.delete(id); });
+    const lastUp = (() => { const t = d.bikes.filter((b) => b.upload_batch && b.uploaded_at); if (!t.length) return null; const top = t.reduce((a, b) => (b.uploaded_at > a.uploaded_at ? b : a)); return { batch: top.upload_batch, file: top.upload_file || '', at: top.uploaded_at, bikes: t.filter((b) => b.upload_batch === top.upload_batch) }; })();
     const kk = (label, v, st) => `<div class="eb-k ${E.f.st === st ? 'on' : ''} ${st === '' ? 'hero' : ''}" data-st="${st}"><small>${label}</small><b>${n0(v)}</b></div>`;
     main.innerHTML = `
       <div class="eb-kpis">${kk('All e-bikes', base.length, '')}${kk('Issued', c('issued'), 'issued')}${kk('In hand (stock)', c('in_stock'), 'in_stock')}${kk('In repair', c('in_repair'), 'in_repair')}${kk('Retired', c('retired'), 'retired')}</div>
@@ -552,9 +559,11 @@
         ${canAdd() ? '<button class="btn outline small" type="button" id="eb-up">⬆ Upload bikes (Excel)</button>' : ''}
         <button class="btn outline small" type="button" id="eb-dl">⬇ Download Excel</button>
         ${full() || role() === 'admin' ? '<button class="btn outline small" type="button" id="eb-lgall">🕘 Activity log</button>' : ''}
+        ${isSuperAdmin() && lastUp ? `<button class="btn outline small" type="button" id="eb-undo" title="Delete the bikes added by the last Excel upload">🗑 Delete last upload (${n0(lastUp.bikes.length)})</button>` : ''}
+        ${isSuperAdmin() ? `<button class="btn small" type="button" id="eb-bdel" style="background:#b3261e;border-color:#b3261e;color:#fff" ${E.bsel.size ? '' : 'disabled'}>🗑 Delete selected${E.bsel.size ? ' (' + E.bsel.size + ')' : ''}</button>` : ''}
         <span class="eb-sub" style="margin-left:auto;align-self:center">${n0(list.length)} shown</span>
       </div>
-      <div class="eb-tw"><table class="eb-t"><thead><tr><th>Company</th><th>Reg no</th><th>Engine / Chassis no</th><th>Model</th><th>Used for</th><th>Status</th><th>With</th><th>Region · City</th><th>Since</th><th></th></tr></thead>
+      <div class="eb-tw"><table class="eb-t"><thead><tr>${isSuperAdmin() ? `<th class="eb-ck"><input type="checkbox" id="eb-ball" title="Select all shown" ${list.length && list.slice(0, E.shown).every((b) => E.bsel.has(b.id)) ? 'checked' : ''}></th>` : ''}<th>Company</th><th>Reg no</th><th>Engine / Chassis no</th><th>Model</th><th>Used for</th><th>Status</th><th>With</th><th>Region · City</th><th>Since</th><th></th></tr></thead>
       <tbody>${list.slice(0, E.shown).map(row).join('') || '<tr><td colspan="10" class="hint" style="padding:18px">' + (d.bikes.length ? 'No e-bike matches these filters.' : 'No e-bikes yet.' + (canAdd() ? ' Use “+ Add e-bike” or “Upload bikes”.' : '')) + '</td></tr>'}</tbody></table></div>
       ${list.length > E.shown ? `<p style="text-align:center"><button class="btn outline small" type="button" id="eb-more">Show more (${list.length - E.shown} left)</button></p>` : ''}`;
     wireBar(() => pageBikes());
@@ -562,6 +571,12 @@
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('eb-up', upload); on('eb-dl', () => download(list)); on('eb-lgall', () => openLog(null));
     on('eb-more', () => { E.shown += 300; pageBikes(); });
+    // v230: Super Admin — tick rows and delete them permanently; delete the bikes of the last Excel upload
+    main.querySelectorAll('[data-bsel]').forEach((x) => { x.onchange = () => { x.checked ? E.bsel.add(x.dataset.bsel) : E.bsel.delete(x.dataset.bsel); pageBikes(); }; });
+    on('eb-ball', () => {}); const ball = document.getElementById('eb-ball');
+    if (ball) ball.onchange = () => { list.slice(0, E.shown).forEach((b) => (ball.checked ? E.bsel.add(b.id) : E.bsel.delete(b.id))); pageBikes(); };
+    on('eb-bdel', () => delBikes([...E.bsel].map((id) => d.bikeById.get(id)).filter(Boolean), 'Delete ' + E.bsel.size + ' e-bike(s) permanently?'));
+    on('eb-undo', () => delBikes(lastUp.bikes, `Delete the last upload?`, `File <b>${esc(lastUp.file || 'Excel')}</b>, uploaded ${esc(new Date(lastUp.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))} — ${n0(lastUp.bikes.length)} bike(s).`));
     main.querySelectorAll('[data-a]').forEach((btn) => {
       btn.onclick = () => {
         const b = d.bikeById.get(btn.dataset.id); const a = btn.dataset.a;
@@ -581,8 +596,8 @@
     acts.push(`<button class="btn small outline" type="button" data-a="log" data-id="${b.id}" title="History">🕘</button>`);
     if (isSuperAdmin()) acts.push(`<button class="btn small outline" type="button" data-a="del" data-id="${b.id}" title="Delete">✕</button>`);
     const fl = E.d.openFault.get(b.id);
-    return `<tr><td>${logo(coOf(b), 24)}</td><td><b>${esc(b.reg_no || '—')}</b></td><td class="eb-mono">E ${esc(b.engine_no || '—')}<div>C ${esc(b.chassis_no || '—')}</div></td><td>${esc(b.model || '—')}${b.color ? `<div class="eb-sub">${esc(b.color)}</div>` : ''}</td>
-      <td>${chip(USE, b.use_for)}</td><td>${chip(ST, b.status)}${fl ? `<div class="eb-sub" title="${esc(fl.fault)}">⚠ ${esc((FST[fl.status] || [''])[0])}</div>` : ''}</td>
+    return `<tr>${isSuperAdmin() ? `<td class="eb-ck"><input type="checkbox" data-bsel="${b.id}" ${E.bsel && E.bsel.has(b.id) ? 'checked' : ''} aria-label="Select"></td>` : ''}<td>${tLogo(coOf(b))}</td><td><b>${esc(b.reg_no || '—')}</b></td><td class="eb-mono">E ${esc(b.engine_no || '—')}<div>C ${esc(b.chassis_no || '—')}</div></td><td>${esc(b.model || '—')}${b.color ? `<div class="eb-sub">${esc(b.color)}</div>` : ''}</td>
+      <td>${b.use_for ? chip(USE, b.use_for) : '<span class="eb-chip x" title="Choose it when the bike is issued">Not decided</span>'}</td><td>${chip(ST, b.status)}${fl ? `<div class="eb-sub" title="${esc(fl.fault)}">⚠ ${esc((FST[fl.status] || [''])[0])}</div>` : ''}</td>
       <td class="w">${i ? `${esc(holders(i))}<div class="eb-sub">${esc(KIND[i.kind] || '')}${i.holder1_emp ? ' · ' + esc([i.holder1_emp, i.holder2_emp].filter(Boolean).join(' & ')) : ''}</div>` : '<span class="eb-sub">—</span>'}</td>
       <td>${esc(placeName(b) || '—')}<div class="eb-sub">${esc(b.city || '')}</div></td><td>${i ? fd(i.issued_date) : b.received_date ? '<span class="eb-sub">recv. </span>' + fd(b.received_date) : '—'}</td><td class="acts">${acts.join('')}</td></tr>`;
   }
@@ -644,7 +659,7 @@
     openModal(`<h2 style="margin-top:0">${b ? 'Edit e-bike' : 'Add e-bike to stock'}</h2>${cityList()}
       <form id="eb-ef">
         <div class="eb-two"><div class="form-row"><label>Company</label><select id="eb-co" required>${d.companies.filter((c) => c.active !== false || (b && c.id === b.company_id)).map((c) => `<option value="${c.id}" ${b && b.company_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-          <div class="form-row"><label>Used for</label><select id="eb-use">${uses.map((k) => `<option value="${k}" ${b && b.use_for === k ? 'selected' : ''}>${USE[k][0]}</option>`).join('')}</select></div></div>
+          <div class="form-row"><label>Used for</label><select id="eb-use"><option value="" ${b && !b.use_for ? 'selected' : ''}>— Not decided (choose when issuing) —</option>${uses.map((k) => `<option value="${k}" ${b && b.use_for === k ? 'selected' : ''}>${USE[k][0]}</option>`).join('')}</select></div></div>
         <div class="eb-three"><div class="form-row"><label>Registration no</label><input id="eb-reg" value="${esc(b ? b.reg_no : '')}" placeholder="e.g. LEA-1234" title="Same format as fuel bikes: 1–3 letters, a dash, 1–4 numbers (e.g. LEA-1234)"></div>
           <div class="form-row"><label>Engine / motor no</label><input id="eb-eng" value="${esc(b ? b.engine_no : '')}" required></div>
           <div class="form-row"><label>Chassis no</label><input id="eb-chs" value="${esc(b ? b.chassis_no : '')}" required></div></div>
@@ -694,7 +709,7 @@
         else { toast('Registration must look like LEA-1234 (1–3 letters, a dash, 1–4 numbers). Ask the Super Admin for another format.'); return; }
       }
       const colv = $('eb-col').value === '__new' ? null : ($('eb-col').value || null);
-      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value, reg_no: reg, engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: colv, battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, remark: t('eb-rm') };
+      const p = { company_id: $('eb-co').value, use_for: $('eb-use').value || null, reg_no: reg, engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: colv, battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, remark: t('eb-rm') };
       if (b && $('eb-st')) p.status = $('eb-st').value;
       if (b && b.status === 'issued' && p.status && p.status !== 'issued' && E.d.openIssue.get(b.id)) { toast('Use “Take back” to bring an issued bike back to stock.'); return; }
       const dup = (k, label) => p[k] && E.d.bikes.some((x) => x.id !== (b && b.id) && lc(x[k]) === lc(p[k])) ? label : null;
@@ -723,6 +738,26 @@
       closeModal(); toast(b ? 'Saved' : 'E-bike added to stock'); refresh();
     };
   }
+  // v230: delete several bikes permanently (Super Admin) — shows the list first, warns about issued bikes / history
+  async function delBikes(bikes, title, intro0) {
+    if (!bikes.length) { toast('Nothing selected'); return; }
+    const d = E.d;
+    const hist = bikes.filter((b) => d.issues.some((i) => i.bike_id === b.id) || d.faults.some((f) => f.bike_id === b.id) || d.bills.some((x) => x.bike_id === b.id));
+    const issued = bikes.filter((b) => b.status === 'issued');
+    const rows = bikes.slice(0, 300).map((b) => ({ what: `${(coOf(b).code || '')} ${b.reg_no || '—'}`, old: `Engine ${b.engine_no || '—'} · Chassis ${b.chassis_no || '—'} · ${(ST[b.status] || [b.status])[0]}`, now: 'Deleted', kind: 'del' }));
+    const warn = (issued.length ? `<b>${issued.length}</b> of them are issued to someone right now. ` : '') + (hist.length ? `<b>${hist.length}</b> have issue history, repairs or bills — these are deleted too. Use Edit → Status “Retired” to keep history.` : '');
+    const ok = window.fhReview ? await fhReview({ title, intro: (intro0 ? intro0 + '<br>' : '') + 'This cannot be undone. The activity log keeps a line for each bike.' + (bikes.length > 300 ? ` (first 300 of ${bikes.length} shown)` : ''), rows, warn, ok: `Yes, delete ${bikes.length}` }) : confirm(title);
+    if (!ok) return;
+    if (hist.length && !confirm(`${hist.length} bike(s) have history (issues, repairs or bills) that will be deleted too.\n\nDelete anyway?`)) return;
+    let n = 0, e1 = null;
+    for (let k = 0; k < bikes.length; k += 100) {
+      const ids = bikes.slice(k, k + 100).map((b) => b.id);
+      const r = await sb.from('ebikes').delete().in('id', ids).select('id');
+      if (r.error) { e1 = r.error; break; } n += (r.data || []).length;
+    }
+    E.bsel && E.bsel.clear();
+    if (e1) toast(err(e1)); toast(`${n} e-bike(s) deleted`); refresh();
+  }
   async function delBike(b) {
     if (!confirm(`Delete e-bike ${b.reg_no || b.chassis_no}? Its issue history, repairs and bills are deleted too. This cannot be undone.\n\nTip: use Edit → Status “Retired” to keep the history.`)) return;
     const { error } = await sb.from('ebikes').delete().eq('id', b.id);
@@ -750,6 +785,7 @@
       <form id="eb-if">
         <div class="form-row"><label>Give it to</label><div class="eb-seg">
           ${Object.keys(KIND).map((k) => `<label><input type="radio" name="eb-k" value="${k}" ${k === defKind ? 'checked' : ''}> ${KIND[k]}</label>`).join('')}</div></div>
+        ${!b.use_for ? `<div class="form-row"><label>Used for * <span class="eb-sub">— left empty when the bike was added; choose it now</span></label><select id="eb-iu" required><option value="">— Choose —</option>${useChoices().map((u) => `<option value="${u}">${esc(USE[u][0])}</option>`).join('')}</select></div>` : ''}
         <div id="eb-kr" class="form-row"><label>Roster rider</label><input type="search" id="eb-rs" placeholder="Type name or employee ID" style="margin-bottom:6px">
           <select id="eb-rr"><option value="">— Select the rider —</option>${roster.slice().sort((a, b2) => a.name.localeCompare(b2.name)).map((r) => `<option value="${r.id}" ${withBike.has(r.id) ? 'disabled' : ''}>${esc(r.name)} (${esc(r.emp || '—')}) · ${esc(regName(r.region_id))}${r.city ? ' · ' + esc(r.city) : ''}${withBike.has(r.id) ? ' — has ' + esc(withBike.get(r.id)) : ''}</option>`).join('')}</select>
           <p class="hint" style="margin:4px 0 0">Riders who already have an e-bike are greyed out. The rider sees the bike under “My E-Bike” with his normal login.</p></div>
@@ -770,6 +806,7 @@
       $('eb-kc').style.display = k === 'courier' ? '' : 'none';
       $('eb-c2').style.display = k === 'courier' && document.querySelector('input[name=eb-n]:checked').value === '2' ? '' : 'none';
       $('eb-kp').style.display = k === 'pool' ? '' : 'none';
+      const iu = $('eb-iu'); if (iu && !iu.dataset.touched) { const want = k === 'rider' ? 'home_sampling' : k === 'courier' ? 'courier' : ''; iu.value = [...iu.options].some((o) => o.value === want) ? want : ''; }
       document.querySelector('#eb-p1 h4').textContent = k === 'courier' ? 'Courier' : 'Staff member (not on the roster)';
     };
     document.querySelectorAll('input[name=eb-k],input[name=eb-n]').forEach((r) => { r.onchange = show; }); show();
@@ -778,7 +815,8 @@
       [...$('eb-rr').options].forEach((o, i) => { if (i) o.hidden = !!t && !lc(o.textContent).includes(t); });
       const vis = [...$('eb-rr').options].filter((o, i) => i && !o.hidden && !o.disabled); if (vis.length === 1) { $('eb-rr').value = vis[0].value; $('eb-rr').onchange(); }
     };
-    const pl = wirePlace('eb-ip', () => b.use_for, ed ? (ed.eb_region_id || ebOf(b)) : ebOf(b), ed ? ed.city || '' : b.city || '');
+    const iuSel = $('eb-iu'); if (iuSel) iuSel.addEventListener('change', () => { iuSel.dataset.touched = '1'; if (pl.refill) pl.refill(); });
+    const pl = wirePlace('eb-ip', () => b.use_for || (iuSel ? iuSel.value : '') || null, ed ? (ed.eb_region_id || ebOf(b)) : ebOf(b), ed ? ed.city || '' : b.city || '');
     if (ed && ed.kind === 'rider' && ed.holder1_id) $('eb-rr').value = ed.holder1_id;
     const cx = $('eb-icx'); if (cx) cx.onclick = async () => {
       const ok = await fhReview({ title: 'Cancel this issue?', intro: `Use this only if the bike was issued by mistake. The issue record is removed and the bike goes back to <b>In hand (stock)</b>. Bills, repairs and the bike itself are not touched. The history log keeps a line.`,
@@ -801,6 +839,7 @@
     $('eb-if').onsubmit = async (ev) => {
       ev.preventDefault();
       const k = kind(); const t = (x) => ($(x).value || '').trim() || null;
+      const iuV = $('eb-iu') ? $('eb-iu').value : null; if ($('eb-iu') && !iuV) { toast('Please choose what the bike is used for'); $('eb-iu').focus(); return; }
       const place = pl.get();
       const rec = { bike_id: b.id, kind: k, region_id: place.region_id !== undefined ? place.region_id : (b.region_id || null), city: place.city, issued_date: $('eb-idt').value, odo_out: $('eb-odo').value === '' ? null : +$('eb-odo').value, issue_note: t('eb-in') };
       if (k === 'rider') {
@@ -836,6 +875,7 @@
         closeModal(); toast('Issue corrected'); refresh(); return;
       }
       $('eb-igo').disabled = true;
+      if (iuV) { const u0 = await sb.from('ebikes').update({ use_for: iuV }).eq('id', b.id).select('id'); if (u0.error || !(u0.data || []).length) { $('eb-igo').disabled = false; toast(u0.error ? err(u0.error) : 'Could not set “Used for” — no permission'); return; } b.use_for = iuV; }
       const ins = await sb.from('ebike_issues').insert(rec).select('id');
       if (ins.error) { $('eb-igo').disabled = false; toast(err(ins.error)); return; }
       const bp = { status: 'issued', region_id: rec.region_id || b.region_id || null, city: rec.city || b.city };
@@ -879,7 +919,7 @@
   function upload() {
     const d = E.d;
     openModal(`<h2 style="margin-top:0">Upload e-bikes (Excel / CSV)</h2>
-      <p class="hint" style="margin-top:0">Adds new bikes to stock. Columns: <b>Company</b> (JBR / ZYP or the full name), <b>Reg no</b> (like LEA-1234), <b>Engine no</b>, <b>Chassis no</b>, Battery no (optional), Model, Colour, Used for (Home Sampling / Courier / Other), Region, City, Received at CL on, Remark. The file itself is not saved anywhere.</p>
+      <p class="hint" style="margin-top:0">Adds new bikes to stock. <b>Must be filled:</b> Company (JBR / ZYP or the full name), Reg no (like LEA-1234), Engine no, Chassis no, Model — a row with any of these empty is not added. <b>Optional</b> (an empty cell stays empty): Battery no, Colour, Used for (Home Sampling / Courier / Other — or leave it empty and choose it when the bike is issued), Region, City, Received at CL on, Remark. The file itself is not saved anywhere.</p>
       <div class="eb-acts"><button class="btn outline small" type="button" id="eb-tpl">⬇ Download the template</button></div>
       <input type="file" id="eb-file" accept=".xlsx,.xls,.csv"><div id="eb-prev" style="margin-top:10px"></div>`);
     const $ = (x) => document.getElementById(x);
@@ -905,22 +945,33 @@
         const why = [];
         const regF = reg0 && typeof fhBikeFmt === 'function' ? fhBikeFmt(reg0) : ''; const reg = regF || reg0;
         if (reg0 && !regF && !isSuperAdmin()) why.push('reg no “' + reg0 + '” is not like LEA-1234');
-        if (!c) why.push('company not found'); if (!eng) why.push('engine no missing'); if (!chs) why.push('chassis no missing');
+        const mdl = g(r, 'model');
+        if (!co) why.push('company missing'); else if (!c) why.push('company “' + co + '” not found'); if (!reg0) why.push('reg no missing'); if (!eng) why.push('engine no missing'); if (!chs) why.push('chassis no missing'); if (!mdl) why.push('model missing');
         if (reg && have.reg.has(lc(reg))) why.push('reg no already in list'); if (eng && have.eng.has(lc(eng))) why.push('engine no already in list'); if (chs && have.chs.has(lc(chs))) why.push('chassis no already in list');
-        const useRaw = lc(g(r, 'usedfor', 'use')); const use = /cour/.test(useRaw) ? 'courier' : /oth/.test(useRaw) ? 'other' : 'home_sampling';
-        if (!useChoices().includes(use)) why.push('you cannot add ' + USE[use][0] + ' bikes');
+        const useRaw = lc(g(r, 'usedfor', 'use')); const use = !useRaw ? null : /cour/.test(useRaw) ? 'courier' : /oth/.test(useRaw) ? 'other' : /home|sampl|rider|hs/.test(useRaw) ? 'home_sampling' : '?';   // v230: empty stays empty
+        if (use === '?') why.push('used for “' + g(r, 'usedfor', 'use') + '” not known (Home Sampling / Courier / Other or empty)');
+        else if (use && !useChoices().includes(use)) why.push('you cannot add ' + USE[use][0] + ' bikes');
         const rgN = g(r, 'region'); const er = rgN && EBR.ok ? EBR.list.find((x) => lc(x.name) === lc(rgN) && usesOk(x, use)) : null; const rg = rgN && !er ? regAll().find((x) => lc(x.name) === lc(rgN)) : null; if (rgN && !rg && !er) why.push('region “' + rgN + '” not found');
         if (why.length) { bad.push(`Row ${line}: ${why.join(', ')}`); return; }
         if (reg) have.reg.add(lc(reg)); have.eng.add(lc(eng)); have.chs.add(lc(chs));
         const num = (v) => (v === '' ? null : +String(v).replace(/[, ]/g, '') || 0);
-        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: g(r, 'model') || null, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedatclon', 'receivedon', 'received', 'receiveddate')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
+        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: mdl, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedatclon', 'receivedon', 'received', 'receiveddate')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
       });
       $('eb-prev').innerHTML = `<p><span class="eb-good">${ok.length} ready to add</span>${bad.length ? ` · <span class="eb-bad">${bad.length} with problems</span>` : ''}</p>
         ${bad.length ? `<div class="eb-box" style="max-height:160px;overflow:auto;font-size:12.5px">${bad.slice(0, 200).map(esc).join('<br>')}</div>` : ''}
         ${ok.length ? `<button class="btn-primary" type="button" id="eb-upgo">Add ${ok.length} e-bikes to stock</button>` : ''}`;
       const go = $('eb-upgo'); if (go) go.onclick = async () => {
         go.disabled = true; let n = 0; const fails = [];
-        for (let k = 0; k < ok.length; k += 200) { const part = ok.slice(k, k + 200); const { error } = await sb.from('ebikes').insert(part); if (error) fails.push(err(error)); else n += part.length; }
+        // v230: remember which upload added the bikes, so the last upload can be deleted (migration_112; without it the bikes are still added)
+        const tag = { upload_batch: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), upload_file: f.name.slice(0, 120), uploaded_at: new Date().toISOString() };
+        let useTag = true;
+        for (let k = 0; k < ok.length; k += 200) {
+          const part = ok.slice(k, k + 200);
+          let { error } = await sb.from('ebikes').insert(useTag ? part.map((x) => ({ ...x, ...tag })) : part);
+          if (error && useTag && /upload_batch|upload_file|uploaded_at|schema cache|column/i.test(error.message || '')) { useTag = false; ({ error } = await sb.from('ebikes').insert(part)); }
+          if (error && /use_for|null value/i.test(error.message || '')) error = { message: 'Empty “Used for” needs migration_112.sql in Supabase first. ' + (error.message || '') };
+          if (error) fails.push(err(error)); else n += part.length;
+        }
         closeModal(); toast(`${n} e-bikes added`); if (fails.length) alert('Some were not saved:\n' + fails.join('\n')); refresh();
       };
     };
