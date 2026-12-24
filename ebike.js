@@ -88,7 +88,7 @@
     return false;
   }
   // charging stations: Super Admin + Inventory Coordinator manage; Admin reads; others by permission (Settings → Access Control)
-  const stView = () => full() || role() === 'admin' || hasPermission('eb_stations_view') || hasPermission('eb_stations_edit');
+  const stView = () => !!(state && state.profile);   // v234: everyone signed in (riders too) can see the charging stations (migration_115); changing still needs stEdit
   const stEdit = () => full() || hasPermission('eb_stations_edit');
   const canAdd = () => full() || role() === 'courier_supervisor' || !!(E.acc && E.acc.can_manage);
   const anyWrite = () => canAdd();
@@ -123,7 +123,11 @@
     .eb-logos{display:flex;gap:8px;margin-left:auto}
     .eb-logo{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;overflow:hidden;flex:none;vertical-align:middle;border:1px solid #e3e7f2}
     .eb-logo img{display:block;width:100%;height:100%;object-fit:contain}
-    .eb-logo.jbr{background:#fff;padding:0 6px} .eb-logo.zyp{background:#000;border-color:#000} .eb-logo.zypw{background:#000;border-color:#000;padding:0} .eb-t .eb-ck{width:30px;padding-right:0} .eb-t .eb-ck input{width:16px;height:16px;margin:0;cursor:pointer} .eb-logo.tx{background:#eef1fb;color:#1E2A6E;font-weight:800;font-size:11px}
+    .eb-logo.jbr{background:#fff;padding:0 6px} .eb-logo.zyp{background:#000;border-color:#000} .eb-logo.zypw{background:#000;border-color:#000;padding:0} .st-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px} .st-card{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;font-size:13px}
+    .st-card .st-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;color:#1E2A6E} .st-card .st-l{color:#33406e;line-height:1.45}
+    .st-cb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px} .st-cb .btn{text-decoration:none} .st-call{color:#1E2A6E!important} .st-wa{color:#128c4a!important;border-color:#9fd8b6!important}
+    .st-more{margin:6px 0 10px;border:1px dashed #d6dbec;border-radius:10px;padding:6px 10px} .st-more summary{cursor:pointer;font-weight:600;color:#33406e}
+    html.fh-dark .st-card{background:#171e46;border-color:#273066} html.fh-dark .st-card .st-l{color:#c9d2ff} html.fh-dark .st-card .st-h{color:#e8ecff} .eb-t .eb-ck{width:30px;padding-right:0} .eb-t .eb-ck input{width:16px;height:16px;margin:0;cursor:pointer} .eb-logo.tx{background:#eef1fb;color:#1E2A6E;font-weight:800;font-size:11px}
     .eb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
     .eb-k{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:11px 14px;box-shadow:0 8px 18px -14px rgba(20,28,80,.35);position:relative}
     .eb-k[data-go]{cursor:pointer} .eb-k[data-go]:hover{border-color:#b9c3ee} .eb-k.on{outline:2px solid #4a5bc2}
@@ -248,6 +252,7 @@
   function logo(c, h) {
     h = h || 26; c = c || {};
     const k = lc(c.code);
+    if (k === 'zyp') return `<span class="eb-logo zypw" style="height:${h}px;width:${Math.round(h * 2.9)}px" title="${esc(c.name || c.code)}"><img src="${ZYP_WIDE}" alt="${esc(c.name || c.code)}" loading="lazy"></span>`;   // v234: wide ZYP badge everywhere (same size as ESwap)
     if (LOGO[k]) return `<span class="eb-logo ${k}" style="height:${h}px;width:${k === 'jbr' ? Math.round(h * 2.9) : h}px" title="${esc(c.name || c.code)}"><img src="${LOGO[k]}" alt="${esc(c.name || c.code)}" loading="lazy"></span>`;
     return `<span class="eb-logo tx" style="height:${h}px;min-width:${h}px;padding:0 6px" title="${esc(c.name || '')}">${esc((c.code || c.name || '?').slice(0, 4).toUpperCase())}</span>`;
   }
@@ -1477,7 +1482,7 @@
       <tbody>${rows.map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${n0(x.km)}</td><td class="n">${n0(x.bill)}</td><td class="n">${x.km ? n2(x.bill / x.km) : '—'}</td><td class="n">${x.km ? n2(x.fuel / x.km) : '—'}</td><td class="n">${n0(x.fuel)}</td><td class="n ${x.fuel - x.bill >= 0 ? 'eb-good' : 'eb-bad'}">${n0(x.fuel - x.bill)}</td><td class="n">${pct(x.fuel - x.bill, x.fuel)}%</td></tr>`).join('') || '<tr><td colspan="8" class="hint" style="padding:18px">Add monthly bills (with KM) on the Billing page to see savings.</td></tr>'}</tbody>
       <tfoot><tr><td>Total</td><td class="n">${n0(T.km)}</td><td class="n">${n0(T.bill)}</td><td class="n">${n2(T.km ? T.bill / T.km : 0)}</td><td class="n">${n2(T.km ? T.fuel / T.km : 0)}</td><td class="n">${n0(T.fuel)}</td><td class="n">${n0(save)}</td><td class="n">${pct(save, T.fuel)}%</td></tr></tfoot></table></div>`;
     wireBar(() => pageSavings()); wireRange(o, 'eb-s', () => pageSavings());
-    document.getElementById('eb-sdl').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((x) => ({ [GROUPS[o.by]]: x.name, KM: x.km, 'E-bike bill': x.bill, 'E-bike Rs/km': x.km ? +(x.bill / x.km).toFixed(2) : '', 'Fuel Rs/km': x.km ? +(x.fuel / x.km).toFixed(2) : '', 'Fuel cost (same KM)': Math.round(x.fuel), Saving: Math.round(x.fuel - x.bill), 'Saving %': pct(x.fuel - x.bill, x.fuel) }))), 'Savings'); XLSX.writeFile(wb, `e-bike-savings-${o.from}-to-${o.to}.xlsx`); } catch (e) { toast(String(e.message || e)); } };
+    const dlb = document.getElementById('eb-sdl'); if (dlb) dlb.onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((x) => ({ [GROUPS[o.by]]: x.name, KM: x.km, 'E-bike bill': x.bill, 'E-bike Rs/km': x.km ? +(x.bill / x.km).toFixed(2) : '', 'Fuel Rs/km': x.km ? +(x.fuel / x.km).toFixed(2) : '', 'Fuel cost (same KM)': Math.round(x.fuel), Saving: Math.round(x.fuel - x.bill), 'Saving %': pct(x.fuel - x.bill, x.fuel) }))), 'Savings'); XLSX.writeFile(wb, `e-bike-savings-${o.from}-to-${o.to}.xlsx`); } catch (e) { toast(String(e.message || e)); } };
   }
 
   // ---------------------------------------------------------------- ACCESS & SETTINGS
@@ -1666,60 +1671,72 @@
     const su = document.getElementById('eb-sup'); if (su) su.onclick = () => stUpload(all);
     const where = (x) => (x.in_premises ? 'Chughtai Lab — ' + (x.premises_name || 'premises') : [x.location_type, x.location_detail].filter(Boolean).join(' — ') || 'Outside');
     const q = lc(S2.q);
-    const list = all.filter((x) => (!S2.st || x.status === S2.st) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
-      && (!q || [x.name, x.code, x.city, x.address, x.premises_name, x.location_detail, x.contact_name, ebName(x.eb_region_id)].some((y) => lc(y).includes(q))));
-    const c = (st) => all.filter((x) => x.status === st).length;
-    const bat = all.reduce((a, x) => a + (+x.batteries_total || 0), 0), ch = all.reduce((a, x) => a + (+x.batteries_charged || 0), 0);
-    const kk = (label, v, sub, st, cls) => `<div class="eb-k ${cls || ''} ${S2.st === st && st ? 'on' : ''}" data-sst="${st}"><small>${label}</small><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+    const list = all.filter((x) => (!S2.st || (S2.st === 'notop' ? x.status !== 'operational' : x.status === S2.st)) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
+      && (!q || [x.name, x.code, x.city, x.address, x.premises_name, x.location_detail, x.contact_name, x.contact_phone, ebName(x.eb_region_id), regName(x.hs_region_id)].some((y) => lc(y).includes(q))));
+    // v234: top cards — totals with batteries and slots, in / outside Chughtai Lab premises, operational / not
+    const sumB = (L) => L.reduce((a, x) => a + (+x.batteries_total || 0), 0), sumS = (L) => L.reduce((a, x) => a + (+x.slots || 0), 0);
+    const inL = all.filter((x) => x.in_premises), outL = all.filter((x) => !x.in_premises), opL = all.filter((x) => x.status === 'operational'), noL = all.filter((x) => x.status !== 'operational');
+    const bs = (L) => `🔋 ${n0(sumB(L))} batteries · 🔌 ${n0(sumS(L))} slots`;
+    const kk = (label, v, sub, key, cls) => `<div class="eb-k ${cls || ''} ${key && (S2.st === key || S2.pr === key) ? 'on' : ''}" data-sk="${key}"><small>${label}</small><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+    const phoneE = (v) => { const d = String(v || '').replace(/\D/g, ''); if (!d) return ''; return d.length === 11 && d[0] === '0' ? '92' + d.slice(1) : d.length === 10 && d[0] === '3' ? '92' + d : d; };
+    const callBtns = (x) => { const ph = phoneE(x.contact_phone); if (!ph) return '<span class="eb-sub">no number</span>'; return `<a class="btn small outline st-call" href="tel:+${ph}" title="Call">📞 Call</a><a class="btn small outline st-wa" href="https://wa.me/${ph}" target="_blank" rel="noopener" title="WhatsApp chat">💬 WhatsApp</a>`; };
+    const place = (x) => [ebName(x.eb_region_id), regName(x.hs_region_id), x.city].filter(Boolean);
+    const wide = window.innerWidth > 760 && stEdit();
     main.innerHTML = `
-      <div class="eb-kpis">${kk('Charging stations', n0(all.length), `${all.filter((x) => x.in_premises).length} in Chughtai Lab premises`, '', 'hero')}${kk('Operational', n0(c('operational')), '', 'operational', 'good')}${kk('Under process', n0(c('under_process')), 'being set up', 'under_process')}${kk('Under repair', n0(c('under_repair')), '', 'under_repair', c('under_repair') ? 'warn' : '')}${kk('Not working / closed', n0(c('not_working') + c('closed')), '', 'not_working', c('not_working') ? 'bad' : '')}${kk('Batteries', n0(bat), ch ? `${n0(ch)} charged now` : 'total at all stations', '')}</div>
-      <div class="eb-bar"><input type="search" id="eb-sq" placeholder="Search site, code, city, address, contact…" value="${esc(S2.q)}">
+      <div class="eb-kpis">${kk('All charging stations', n0(all.length), bs(all), '', 'hero')}${kk('At Chughtai Lab premises', n0(inL.length), bs(inL), 'in', 'good')}${kk('At other places', n0(outL.length), bs(outL), 'out', '')}${kk('Operational', n0(opL.length), bs(opL), 'operational', 'good')}${kk('Not operational', n0(noL.length), noL.length ? 'set-up, repair, not working or closed' : 'none', 'notop', noL.length ? 'bad' : '')}</div>
+      <div class="eb-bar"><input type="search" id="eb-sq" placeholder="Search code, site, region, city, POC…" value="${esc(S2.q)}">
         <select id="eb-sco"><option value="">All companies</option>${d.companies.map((x) => `<option value="${x.id}" ${S2.co === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         ${EBR.list.length ? `<select id="eb-sreg"><option value="">All regions</option>${ebrFor(null).map((x) => `<option value="${x.id}" ${S2.reg === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        <select id="eb-sst"><option value="">Any status</option>${Object.keys(SST).map((k) => `<option value="${k}" ${S2.st === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select>
-        <select id="eb-spr"><option value="">In or outside premises</option><option value="in" ${S2.pr === 'in' ? 'selected' : ''}>In Chughtai Lab premises</option><option value="out" ${S2.pr === 'out' ? 'selected' : ''}>Outside</option></select>
-        <button class="btn outline small" type="button" id="eb-sdl">⬇ Download Excel</button></div>
-      ${stEdit() ? '' : '<div class="eb-note">View only — ask the Super Admin for “E-Bike Charging Stations — Add / Edit” to make changes.</div>'}
-      <div class="eb-tw"><table class="eb-t"><thead><tr><th>Site</th><th>Company</th><th>Region · City</th><th>Where</th><th>Map</th><th class="n">Batteries</th><th class="n">Slots / chargers</th><th>Status</th><th>Contact</th><th>Last check</th><th></th></tr></thead>
-      <tbody>${list.map((x) => { const co = d.coById.get(x.company_id); return `<tr><td class="w"><b>${esc(x.name)}</b>${x.code ? `<div class="eb-sub">${esc(x.code)}</div>` : ''}${x.address ? `<div class="eb-sub">${esc(x.address)}</div>` : ''}</td>
-        <td>${co ? logo(co, 22) : '—'}</td><td>${esc(ebName(x.eb_region_id) || '—')}<div class="eb-sub">${esc(x.city || '')}</div></td>
-        <td class="w">${x.in_premises ? '<span class="eb-chip g">Chughtai Lab premises</span>' : '<span class="eb-chip a">Outside</span>'}<div class="eb-sub">${esc(x.in_premises ? (x.premises_name || '') : [x.location_type, x.location_detail].filter(Boolean).join(' — '))}</div></td>
+        <select id="eb-sst"><option value="">Any status</option><option value="notop" ${S2.st === 'notop' ? 'selected' : ''}>Not operational (all)</option>${Object.keys(SST).map((k) => `<option value="${k}" ${S2.st === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select>
+        <select id="eb-spr"><option value="">In or outside premises</option><option value="in" ${S2.pr === 'in' ? 'selected' : ''}>In Chughtai Lab premises</option><option value="out" ${S2.pr === 'out' ? 'selected' : ''}>Other places</option></select>
+        ${stEdit() ? '<button class="btn outline small" type="button" id="eb-sdl">⬇ Download Excel</button>' : ''}</div>
+      ${wide ? `<div class="eb-tw"><table class="eb-t"><thead><tr><th>Code</th><th>Company</th><th>Region · HS region · City</th><th>Where</th><th>Map</th><th class="n">Batteries</th><th class="n">Slots</th><th>Status</th><th>POC</th><th></th></tr></thead>
+      <tbody>${list.map((x) => { const co = d.coById.get(x.company_id); const pl = place(x); return `<tr><td><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? `<div class="eb-sub">${esc(x.name)}</div>` : ''}</td>
+        <td>${co ? logo(co, 22) : '—'}</td><td class="w">${esc(pl[0] || '—')}${pl.length > 1 ? `<div class="eb-sub">${esc(pl.slice(1).join(' · '))}</div>` : ''}</td>
+        <td>${x.in_premises ? '<span class="eb-chip g">Chughtai Lab</span>' : '<span class="eb-chip a">Other place</span>'}${x.in_premises && x.premises_name ? `<div class="eb-sub">${esc(x.premises_name)}</div>` : ''}</td>
         <td>${x.lat != null && x.lng != null ? `<a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="btn small outline">📍 Map</a>` : '—'}</td>
-        <td class="n">${x.batteries_charged != null ? n0(x.batteries_charged) + ' / ' : ''}${x.batteries_total != null ? n0(x.batteries_total) : '—'}</td><td class="n">${x.slots != null ? n0(x.slots) : '—'} / ${x.chargers != null ? n0(x.chargers) : '—'}</td>
-        <td>${chip(SST, x.status)}</td><td>${esc(x.contact_name || '—')}<div class="eb-sub">${esc(x.contact_phone || '')}</div></td><td>${fd(x.last_check)}</td>
-        <td class="acts">${stEdit() ? `<button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button>` : `<button class="btn small outline" type="button" data-sv="${x.id}">Details</button>`}<button class="btn small outline" type="button" data-sl="${x.id}" title="History">🕘</button>${isSuperAdmin() ? `<button class="btn small outline" type="button" data-sd="${x.id}" title="Delete">✕</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="11" class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet.' + (stEdit() ? ' Use “+ Add charging station”.' : '')}</td></tr>`}</tbody></table></div>`;
+        <td class="n">${x.batteries_total != null ? n0(x.batteries_total) : '—'}</td><td class="n">${x.slots != null ? n0(x.slots) : '—'}</td>
+        <td>${chip(SST, x.status)}</td><td class="w"><b>${esc(x.contact_name || '—')}</b><div class="eb-sub">${esc(x.contact_phone || '')}</div><div class="st-cb">${callBtns(x)}</div></td>
+        <td class="acts"><button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button><button class="btn small outline" type="button" data-sl="${x.id}" title="History">🕘</button>${isSuperAdmin() ? `<button class="btn small outline" type="button" data-sd="${x.id}" title="Delete">✕</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="10" class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet. Use “+ Add charging station”.'}</td></tr>`}</tbody></table></div>`
+      : `<div class="st-cards">${list.map((x) => { const co = d.coById.get(x.company_id); const pl = place(x); return `<div class="st-card">
+          <div class="st-h"><div><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? ` <span class="eb-sub">${esc(x.name)}</span>` : ''}</div>${co ? logo(co, 20) : ''}</div>
+          <div class="st-l">📍 ${esc(pl.join(' · ') || '—')} · ${x.in_premises ? `<span class="eb-chip g">Chughtai Lab${x.premises_name ? ' — ' + esc(x.premises_name) : ''}</span>` : '<span class="eb-chip a">Other place</span>'}</div>
+          <div class="st-l">${chip(SST, x.status)} · 🔋 ${x.batteries_total != null ? n0(x.batteries_total) : '—'} batteries · 🔌 ${x.slots != null ? n0(x.slots) : '—'} slots</div>
+          <div class="st-l">👤 <b>${esc(x.contact_name || 'No POC')}</b>${x.contact_phone ? ' · ' + esc(x.contact_phone) : ''}</div>
+          <div class="st-cb">${callBtns(x)}${x.lat != null && x.lng != null ? `<a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="btn small outline">🗺 Map</a>` : ''}${stEdit() ? `<button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button>` : ''}</div></div>`; }).join('') || `<div class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet.'}</div>`}</div>`}`;
     const redo = () => pageStations();
     const on = (id, k) => { const el = document.getElementById(id); if (el) el.onchange = () => { S2[k] = el.value; redo(); }; };
     on('eb-sco', 'co'); on('eb-sreg', 'reg'); on('eb-sst', 'st'); on('eb-spr', 'pr');
     const sq = document.getElementById('eb-sq'); sq.oninput = () => { S2.q = sq.value; clearTimeout(E.sqt); E.sqt = setTimeout(async () => { await redo(); const n = document.getElementById('eb-sq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
-    main.querySelectorAll('.eb-k[data-sst]').forEach((x) => { x.style.cursor = 'pointer'; x.onclick = () => { S2.st = S2.st === x.dataset.sst ? '' : x.dataset.sst; redo(); }; });
+    main.querySelectorAll('.eb-k[data-sk]').forEach((x) => { x.style.cursor = 'pointer'; x.onclick = () => { const k = x.dataset.sk; if (!k) { S2.st = ''; S2.pr = ''; } else if (k === 'in' || k === 'out') S2.pr = S2.pr === k ? '' : k; else S2.st = S2.st === k ? '' : k; redo(); }; });
     main.querySelectorAll('[data-se]').forEach((x) => { x.onclick = () => stForm(all.find((y) => y.id === x.dataset.se)); });
     main.querySelectorAll('[data-sv]').forEach((x) => { x.onclick = () => stForm(all.find((y) => y.id === x.dataset.sv), true); });
     main.querySelectorAll('[data-sl]').forEach((x) => { x.onclick = () => stLog(all.find((y) => y.id === x.dataset.sl)); });
     main.querySelectorAll('[data-sd]').forEach((x) => { x.onclick = async () => { const st = all.find((y) => y.id === x.dataset.sd); if (!confirm(`Delete the charging station “${st.name}”? This cannot be undone (the log keeps a line).`)) return; const { error } = await sb.from('ebike_stations').delete().eq('id', st.id); if (error) { toast(err(error)); return; } toast('Deleted'); redo(); }; });
-    document.getElementById('eb-sdl').onclick = async () => {
-      try { await ensureXLSX(); const rows = list.map((x) => ({ Site: x.name, Code: x.code || '', Company: (d.coById.get(x.company_id) || {}).name || '', Region: ebName(x.eb_region_id), City: x.city || '', Address: x.address || '', Latitude: x.lat ?? '', Longitude: x.lng ?? '', 'In Chughtai Lab premises': x.in_premises ? 'Yes' : 'No', Premises: x.premises_name || '', 'Location type': x.location_type || '', 'Location detail': x.location_detail || '', Status: (SST[x.status] || [x.status])[0], 'Batteries total': x.batteries_total ?? '', 'Batteries charged': x.batteries_charged ?? '', Slots: x.slots ?? '', Chargers: x.chargers ?? '', 'Power (kW)': x.power_kw ?? '', Hours: x.hours || '', Contact: x.contact_name || '', Phone: x.contact_phone || '', Installed: x.installed_date || '', 'Last check': x.last_check || '', 'Monthly rent': x.monthly_rent ?? '', 'Electricity paid by': x.electricity_by || '', Remarks: x.remarks || '' }));
+    const dlb = document.getElementById('eb-sdl'); if (dlb) dlb.onclick = async () => {
+      try { await ensureXLSX(); const rows = list.map((x) => ({ Code: x.code || '', Site: x.name && x.name !== x.code ? x.name : '', Company: (d.coById.get(x.company_id) || {}).name || '', Region: ebName(x.eb_region_id), 'HS region': regName(x.hs_region_id), City: x.city || '', 'POC name': x.contact_name || '', 'POC number': x.contact_phone || '', Address: x.address || '', Latitude: x.lat ?? '', Longitude: x.lng ?? '', 'In Chughtai Lab premises': x.in_premises ? 'Yes' : 'No', Premises: x.premises_name || '', 'Location type': x.location_type || '', 'Location detail': x.location_detail || '', Status: (SST[x.status] || [x.status])[0], 'Batteries total': x.batteries_total ?? '', 'Batteries charged': x.batteries_charged ?? '', Slots: x.slots ?? '', Chargers: x.chargers ?? '', 'Power (kW)': x.power_kw ?? '', Hours: x.hours || '', Installed: x.installed_date || '', 'Last check': x.last_check || '', 'Monthly rent': x.monthly_rent ?? '', 'Electricity paid by': x.electricity_by || '', Remarks: x.remarks || '' }));
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Site: 'No stations' }]), 'Charging stations'); XLSX.writeFile(wb, 'e-bike-charging-stations-' + today() + '.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
   }
   // v217: Super Admin — add / update many charging stations from Excel. Same columns as "Download Excel", so: download, edit, upload back.
   // Matched by Code first, then by Site name (+ company). Nothing is ever deleted. The file itself is not stored.
-  const ST_COLS = ['Site', 'Code', 'Company', 'Region', 'City', 'Address', 'Latitude', 'Longitude', 'In Chughtai Lab premises', 'Premises', 'Location type', 'Location detail', 'Status', 'Batteries total', 'Batteries charged', 'Slots', 'Chargers', 'Power (kW)', 'Hours', 'Contact', 'Phone', 'Installed', 'Last check', 'Monthly rent', 'Electricity paid by', 'Remarks'];
-  const ST_LAB = { name: 'Site', code: 'Code', company_id: 'Company', eb_region_id: 'Region', city: 'City', address: 'Address', lat: 'Latitude', lng: 'Longitude', in_premises: 'In premises', premises_name: 'Premises', location_type: 'Location type', location_detail: 'Location detail', status: 'Status', batteries_total: 'Batteries total', batteries_charged: 'Batteries charged', slots: 'Slots', chargers: 'Chargers', power_kw: 'Power', hours: 'Hours', contact_name: 'Contact', contact_phone: 'Phone', installed_date: 'Installed', last_check: 'Last check', monthly_rent: 'Monthly rent', electricity_by: 'Electricity paid by', remarks: 'Remarks' };
+  const ST_COLS = ['Code', 'Site', 'Company', 'Region', 'HS region', 'City', 'POC name', 'POC number', 'Address', 'Latitude', 'Longitude', 'In Chughtai Lab premises', 'Premises', 'Location type', 'Location detail', 'Status', 'Batteries total', 'Batteries charged', 'Slots', 'Chargers', 'Power (kW)', 'Hours', 'Installed', 'Last check', 'Monthly rent', 'Electricity paid by', 'Remarks'];
+  const ST_LAB = { name: 'Site', code: 'Code', company_id: 'Company', eb_region_id: 'Region', hs_region_id: 'HS region', city: 'City', address: 'Address', lat: 'Latitude', lng: 'Longitude', in_premises: 'In premises', premises_name: 'Premises', location_type: 'Location type', location_detail: 'Location detail', status: 'Status', batteries_total: 'Batteries total', batteries_charged: 'Batteries charged', slots: 'Slots', chargers: 'Chargers', power_kw: 'Power', hours: 'Hours', contact_name: 'POC name', contact_phone: 'POC number', installed_date: 'Installed', last_check: 'Last check', monthly_rent: 'Monthly rent', electricity_by: 'Electricity paid by', remarks: 'Remarks' };
   function stUpload(all) {
     if (!isSuperAdmin()) { toast('Only the Super Admin can upload'); return; }
     const d = E.d;
     openModal(`<h2 style="margin-top:0">Upload charging stations (Excel)</h2>
-      <p class="hint">One row per station, with the same columns as <b>Download Excel</b> (only <b>Site</b> is required). Tip: press “⬇ Download Excel” first, edit it, then upload it back. A row whose <b>Code</b> (or Site name) already exists updates that station; any other row adds a new one. Nothing is deleted. The file itself is not stored.</p>
+      <p class="hint">One row per station, with the same columns as <b>Download Excel</b>. <b>Required for a new station: POC name and POC number.</b> Code is given automatically (CS-001 …) when left empty; Site name is optional. <b>HS region</b> = the Home Sampling region. Tip: press “⬇ Download Excel” first, edit it, then upload it back. A row whose <b>Code</b> (or Site name) already exists updates that station; any other row adds a new one. Nothing is deleted. The file itself is not stored.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><input type="file" id="su-f" accept=".xlsx,.xls,.csv"><button class="btn small outline" type="button" id="su-t">⬇ Blank template</button></div>
       <label class="fh-risk" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="su-ov" checked> Update stations that already exist (blank cells in the file keep the old value)</label>
       <div id="su-p" class="hint"></div><button class="btn-primary" type="button" id="su-go" disabled>Save stations</button>`);
     const $ = (id) => document.getElementById(id);
-    $('su-t').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const ex = { Site: 'Gulberg Collection Centre', Code: 'ST-001', Company: (d.companies[0] || {}).name || '', Region: (EBR.list[0] || {}).name || '', City: 'Lahore', 'In Chughtai Lab premises': 'Yes', Premises: 'Chughtai Lab, Gulberg', Status: 'Operational', 'Batteries total': 10, 'Batteries charged': 6, Slots: 8, Chargers: 4, 'Installed': '2026-12-01' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([Object.fromEntries(ST_COLS.map((c) => [c, ex[c] ?? '']))]), 'Charging stations'); XLSX.writeFile(wb, 'charging-stations-template.xlsx'); } catch (e) { toast(String(e.message || e)); } };
+    $('su-t').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const ex = { Code: '', Site: 'Gulberg Collection Centre', Company: (d.companies[0] || {}).name || '', Region: (EBR.list[0] || {}).name || '', 'HS region': (regAll()[0] || {}).name || '', City: 'Lahore', 'POC name': 'Ali Raza', 'POC number': '03001234567', 'In Chughtai Lab premises': 'Yes', Premises: 'Chughtai Lab, Gulberg', Status: 'Operational', 'Batteries total': 10, 'Batteries charged': 6, Slots: 8, Chargers: 4, 'Installed': '2026-12-01' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([Object.fromEntries(ST_COLS.map((c) => [c, ex[c] ?? '']))]), 'Charging stations'); XLSX.writeFile(wb, 'charging-stations-template.xlsx'); } catch (e) { toast(String(e.message || e)); } };
     let plan = [];
     const norm = (k) => lc(String(k).replace(/[^a-z0-9]+/gi, ' ').trim());
     const coByName = new Map(d.companies.map((c) => [lc(c.name), c.id])); d.companies.forEach((c) => { if (c.code) coByName.set(lc(c.code), c.id); const first = lc(c.name).split(' ')[0]; if (first && !coByName.has(first)) coByName.set(first, c.id); });
     const regByName = new Map(EBR.list.map((r) => [lc(r.name), r.id]));
+    const hsByName = new Map(regAll().map((r) => [lc(r.name), r.id]));
     const stKey = (v) => { const t = lc(v); if (!t) return null; const k = Object.keys(SST).find((k) => k === t.replace(/\s+/g, '_') || lc(SST[k][0]) === t || lc(SST[k][0]).startsWith(t)); return k || null; };
     const yes = (v) => /^(y|yes|true|1|haan|ha)$/i.test(String(v).trim()); const no = (v) => /^(n|no|false|0)$/i.test(String(v).trim());
     const num = (v, f) => { if (v === '' || v == null) return undefined; const x = +String(v).replace(/[, ]/g, ''); return isNaN(x) ? f : x; };
@@ -1727,29 +1744,33 @@
     $('su-f').onchange = async () => {
       const f = $('su-f').files[0]; if (!f) return; let raw;
       try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); } catch (e) { toast('Could not read the file'); return; }   // CSV: dates stay as typed (day/month/year)
-      const want = new Map(ST_COLS.map((c) => [norm(c), c])); want.set('site name', 'Site'); want.set('name', 'Site'); want.set('contact person', 'Contact'); want.set('contact phone', 'Phone'); want.set('lat', 'Latitude'); want.set('lng', 'Longitude'); want.set('longitude', 'Longitude');
+      const want = new Map(ST_COLS.map((c) => [norm(c), c])); want.set('site name', 'Site'); want.set('name', 'Site'); ['contact', 'contact person', 'contact name', 'poc', 'poc person'].forEach((k) => want.set(k, 'POC name')); ['phone', 'contact phone', 'contact number', 'poc phone', 'poc mobile', 'number', 'mobile'].forEach((k) => want.set(k, 'POC number')); ['hs', 'home sampling region', 'hs regions', 'region hs'].forEach((k) => want.set(k, 'HS region')); want.set('lat', 'Latitude'); want.set('lng', 'Longitude'); want.set('longitude', 'Longitude');
       const byCode = new Map(all.filter((x) => x.code).map((x) => [lc(x.code), x])), byName = new Map(all.map((x) => [lc(x.name) + '|' + (x.company_id || ''), x])), byName2 = new Map(all.map((x) => [lc(x.name), x]));
       plan = []; const warns = [], seen = new Set();
       raw.forEach((r0, i) => {
         const r = {}; Object.keys(r0).forEach((k) => { const c = want.get(norm(k)); if (c) r[c] = typeof r0[k] === 'string' ? r0[k].trim() : r0[k]; });
         const row = i + 2;
         if (!Object.values(r).some((v) => v !== '' && v != null)) return;
-        if (!r.Site) { warns.push(`Row ${row}: no Site name — skipped`); return; }
         const p = {}; const bad = [];
         const put = (k, v) => { if (v !== undefined) p[k] = v; };
-        put('name', String(r.Site)); if (r.Code !== '' && r.Code != null) put('code', String(r.Code));
+        if (r.Site !== '' && r.Site != null) put('name', String(r.Site)); if (r.Code !== '' && r.Code != null) put('code', String(r.Code));
+        r.Site = r.Site || r.Code || '(new)';
         if (r.Company) { const id = coByName.get(lc(r.Company)) || coByName.get(lc(String(r.Company)).split(' ')[0]); if (id) p.company_id = id; else bad.push(`company “${r.Company}” not found`); }
-        if (r.Region) { const id = regByName.get(lc(r.Region)); if (id) p.eb_region_id = id; else bad.push(`region “${r.Region}” not found`); }
-        ['City', 'Address', 'Premises', 'Location type', 'Location detail', 'Hours', 'Contact', 'Phone', 'Electricity paid by', 'Remarks'].forEach((c) => { if (r[c] !== '' && r[c] != null) p[{ City: 'city', Address: 'address', Premises: 'premises_name', 'Location type': 'location_type', 'Location detail': 'location_detail', Hours: 'hours', Contact: 'contact_name', Phone: 'contact_phone', 'Electricity paid by': 'electricity_by', Remarks: 'remarks' }[c]] = String(r[c]); });
+        if (r['HS region']) { const id = hsByName.get(lc(r['HS region'])); if (id) p.hs_region_id = id; else bad.push(`HS region “${r['HS region']}” not found`); }
+        if (r.Region) { const id = regByName.get(lc(r.Region)); if (id) p.eb_region_id = id; else if (hsByName.get(lc(r.Region))) { p.hs_region_id = p.hs_region_id || hsByName.get(lc(r.Region)); const e = hsToEb(p.hs_region_id, null); if (e) p.eb_region_id = e.id; } else bad.push(`region “${r.Region}” not found`); }
+        if (p.hs_region_id && !p.eb_region_id && !r.Region) { const e = hsToEb(p.hs_region_id, null); if (e) p.eb_region_id = e.id; }
+        ['City', 'Address', 'Premises', 'Location type', 'Location detail', 'Hours', 'POC name', 'POC number', 'Electricity paid by', 'Remarks'].forEach((c) => { if (r[c] !== '' && r[c] != null) p[{ City: 'city', Address: 'address', Premises: 'premises_name', 'Location type': 'location_type', 'Location detail': 'location_detail', Hours: 'hours', 'POC name': 'contact_name', 'POC number': 'contact_phone', 'Electricity paid by': 'electricity_by', Remarks: 'remarks' }[c]] = String(r[c]); });
+        if (p.contact_phone) { const dd = p.contact_phone.replace(/\D/g, ''); const loc = dd.length === 12 && dd.startsWith('92') ? '0' + dd.slice(2) : dd.length === 10 && dd[0] === '3' ? '0' + dd : dd; if (!/^0\d{9,10}$/.test(loc)) bad.push(`POC number “${p.contact_phone}” is not a phone number (e.g. 03001234567)`); else p.contact_phone = loc; }
         const ip = r['In Chughtai Lab premises']; if (ip !== '' && ip != null) { if (yes(ip)) p.in_premises = true; else if (no(ip)) p.in_premises = false; else bad.push('“In Chughtai Lab premises” must be Yes or No'); }
         if (r.Status !== '' && r.Status != null) { const k = stKey(r.Status); if (k) p.status = k; else bad.push(`status “${r.Status}” not known`); }
         [['Latitude', 'lat'], ['Longitude', 'lng'], ['Batteries total', 'batteries_total'], ['Batteries charged', 'batteries_charged'], ['Slots', 'slots'], ['Chargers', 'chargers'], ['Power (kW)', 'power_kw'], ['Monthly rent', 'monthly_rent']].forEach(([c, k]) => { const v = num(r[c], NaN); if (v === undefined) return; if (isNaN(v) || v < (k === 'lat' || k === 'lng' ? -180 : 0)) bad.push(`${c} must be a number`); else p[k] = v; });
         if (p.lat != null && (p.lat < -90 || p.lat > 90)) bad.push('Latitude out of range');
         [['Installed', 'installed_date'], ['Last check', 'last_check']].forEach(([c, k]) => { const v = dt(r[c]); if (v === undefined) return; if (!v) bad.push(`${c} is not a date (use 2026-12-01)`); else p[k] = v; });
         if (bad.length) { warns.push(`Row ${row} (${r.Site}): ${bad.join('; ')} — skipped`); return; }
-        const key = lc(p.code || '') || lc(p.name) + '|' + (p.company_id || '');
+        const key = lc(p.code || '') || (p.name ? lc(p.name) + '|' + (p.company_id || '') : 'row' + row);
         if (seen.has(key)) { warns.push(`Row ${row} (${r.Site}): same station twice in the file — later row skipped`); return; } seen.add(key);
-        const old = (p.code && byCode.get(lc(p.code))) || byName.get(lc(p.name) + '|' + (p.company_id || '')) || (!p.company_id ? byName2.get(lc(p.name)) : null) || null;
+        const old = (p.code && byCode.get(lc(p.code))) || (p.name ? byName.get(lc(p.name) + '|' + (p.company_id || '')) || (!p.company_id ? byName2.get(lc(p.name)) : null) : null) || null;
+        if (!(p.contact_name || (old && old.contact_name)) || !(p.contact_phone || (old && old.contact_phone))) { warns.push(`Row ${row} (${r.Site}): POC name and POC number are required — skipped`); return; }
         const tb = p.batteries_total ?? (old && old.batteries_total), tc = p.batteries_charged ?? (old && old.batteries_charged);
         if (tb != null && tc != null && +tc > +tb) { warns.push(`Row ${row} (${r.Site}): charged batteries are more than the total — skipped`); return; }
         if (!old) { if (p.in_premises == null) p.in_premises = !!p.premises_name || !(p.location_type || p.location_detail); if (!p.status) p.status = 'operational'; }
@@ -1758,7 +1779,7 @@
       });
       const nNew = plan.filter((x) => !x.old).length, nUpd = plan.filter((x) => x.old && x.ch.length).length, nSame = plan.filter((x) => x.old && !x.ch.length).length;
       $('su-p').innerHTML = `<p><b>${raw.length}</b> row(s) read: <b>${nNew}</b> new station(s), <b>${nUpd}</b> to update${nSame ? `, ${nSame} already the same` : ''}${warns.length ? `, <b style="color:#b3261e">${warns.length} skipped</b>` : ''}.</p>
-        ${nUpd ? `<div class="fh-risk-note hot">⚠ Review before saving — these existing stations will change: ${plan.filter((x) => x.old && x.ch.length).slice(0, 12).map((x) => `<b>${esc(x.old.name)}</b> (${esc(x.ch.map((k) => ST_LAB[k] || k).join(', '))})`).join('; ')}${nUpd > 12 ? ` … and ${nUpd - 12} more` : ''}</div>` : ''}
+        ${nUpd ? `<div class="fh-risk-note hot">⚠ Review before saving — these existing stations will change: ${plan.filter((x) => x.old && x.ch.length).slice(0, 12).map((x) => `<b>${esc(x.old.code || x.old.name)}</b> (${esc(x.ch.map((k) => ST_LAB[k] || k).join(', '))})`).join('; ')}${nUpd > 12 ? ` … and ${nUpd - 12} more` : ''}</div>` : ''}
         ${warns.length ? `<details style="margin-top:6px" open><summary>Rows skipped (${warns.length})</summary><div style="max-height:160px;overflow:auto;font-size:12px">${warns.map((w) => esc(w)).join('<br>')}</div></details>` : ''}`;
       $('su-go').disabled = !(nNew || nUpd);
     };
@@ -1777,22 +1798,26 @@
   function stForm(x, ro) {
     const d = E.d; const v = (k) => esc(x && x[k] != null ? x[k] : '');
     openModal(`<h2 style="margin-top:0">${ro ? 'Charging station' : x ? 'Edit charging station' : 'Add charging station'}</h2><form id="eb-stf"><fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
-      <div class="eb-three"><div class="form-row"><label>Site name</label><input id="st-n" value="${v('name')}" required placeholder="e.g. Gulberg Collection Centre"></div><div class="form-row"><label>Station / site code</label><input id="st-c" value="${v('code')}"></div>
+      <div class="eb-two"><div class="form-row"><label>POC name *</label><input id="st-cn" value="${v('contact_name')}" required placeholder="Person riders call"></div><div class="form-row"><label>POC number * (call / WhatsApp)</label><input id="st-cp" value="${v('contact_phone')}" required inputmode="tel" placeholder="03001234567"></div></div>
+      <div class="eb-three"><div class="form-row"><label>Site name (optional)</label><input id="st-n" value="${x && x.name !== x.code ? v('name') : ''}" placeholder="e.g. Gulberg Collection Centre"></div><div class="form-row"><label>Station code</label><input id="st-c" value="${v('code')}" placeholder="Automatic (CS-001 …)"></div>
         <div class="form-row"><label>Company</label><select id="st-co"><option value="">—</option>${d.companies.map((c) => `<option value="${c.id}" ${x && x.company_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
       ${EBR.ok ? `<div class="eb-two"><div class="form-row"><label>Region</label><select id="st-pl-eb"></select></div><div class="form-row"><label>City / sub-area</label><select id="st-pl-cs"></select></div></div>` : `<div class="form-row"><label>City</label><input id="st-city" value="${v('city')}"></div>`}
+      <div class="form-row"><label>HS region (Home Sampling)</label><select id="st-hs"><option value="">—</option>${regAll().filter((r) => r.active !== false || (x && x.hs_region_id === r.id)).map((r) => `<option value="${r.id}" ${x && x.hs_region_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
       <div class="form-row"><label>Address</label><input id="st-a" value="${v('address')}"></div>
       <div class="form-row"><label>Location (coordinates)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="st-lat" type="number" step="any" placeholder="Latitude e.g. 31.5204" value="${v('lat')}" style="flex:1 1 140px"><input id="st-lng" type="number" step="any" placeholder="Longitude e.g. 74.3587" value="${v('lng')}" style="flex:1 1 140px">
         ${ro ? '' : '<button class="btn small outline" type="button" id="st-gps">📍 Use my location</button>'}</div>
         ${ro ? '' : '<input id="st-paste" placeholder="…or paste a Google Maps link / “31.52, 74.35” here" style="margin-top:6px">'}</div>
       <div class="form-row"><label>Placed in Chughtai Lab premises?</label><div class="eb-seg"><label><input type="radio" name="st-in" value="1" ${!x || x.in_premises ? 'checked' : ''}> Yes</label><label><input type="radio" name="st-in" value="0" ${x && !x.in_premises ? 'checked' : ''}> No — somewhere else</label></div></div>
       <div id="st-yes" class="form-row"><label>Which lab / collection centre</label><input id="st-pn" value="${v('premises_name')}" placeholder="e.g. Chughtai Lab, Jail Road"></div>
-      <div id="st-no" class="eb-two"><div class="form-row"><label>Type of place</label><select id="st-lt"><option value="">—</option>${LOCT.map((t) => `<option ${x && x.location_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-row"><label>Where exactly</label><input id="st-ld" value="${v('location_detail')}" placeholder="e.g. Shell pump, Main Boulevard"></div></div>
+      <div id="st-no" class="eb-two" style="display:none"><div class="form-row"><label>Type of place</label><select id="st-lt"><option value="">—</option>${LOCT.map((t) => `<option ${x && x.location_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-row"><label>Where exactly</label><input id="st-ld" value="${v('location_detail')}" placeholder="e.g. Shell pump, Main Boulevard"></div></div>
       <div class="eb-three"><div class="form-row"><label>Status</label><select id="st-s">${Object.keys(SST).map((k) => `<option value="${k}" ${(x ? x.status : 'operational') === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select></div>
-        <div class="form-row"><label>Batteries (total)</label><input id="st-bt" type="number" min="0" value="${v('batteries_total')}"></div><div class="form-row"><label>Batteries charged now</label><input id="st-bc" type="number" min="0" value="${v('batteries_charged')}"></div></div>
-      <div class="eb-three"><div class="form-row"><label>Charging slots</label><input id="st-sl" type="number" min="0" value="${v('slots')}"></div><div class="form-row"><label>Chargers</label><input id="st-ch" type="number" min="0" value="${v('chargers')}"></div><div class="form-row"><label>Power (kW)</label><input id="st-kw" type="number" min="0" step="any" value="${v('power_kw')}"></div></div>
-      <div class="eb-three"><div class="form-row"><label>Opening hours</label><input id="st-h" value="${v('hours')}" placeholder="e.g. 24 hours / 8am–10pm"></div><div class="form-row"><label>Contact person</label><input id="st-cn" value="${v('contact_name')}"></div><div class="form-row"><label>Contact phone</label><input id="st-cp" value="${v('contact_phone')}"></div></div>
+        <div class="form-row"><label>Batteries (total)</label><input id="st-bt" type="number" min="0" value="${v('batteries_total')}"></div><div class="form-row"><label>Charging slots</label><input id="st-sl" type="number" min="0" value="${v('slots')}"></div></div>
+      <details class="st-more"><summary>More details (optional)</summary>
+      <div class="eb-three"><div class="form-row"><label>Batteries charged now</label><input id="st-bc" type="number" min="0" value="${v('batteries_charged')}"></div><div class="form-row"><label>Chargers</label><input id="st-ch" type="number" min="0" value="${v('chargers')}"></div><div class="form-row"><label>Power (kW)</label><input id="st-kw" type="number" min="0" step="any" value="${v('power_kw')}"></div></div>
+      <div class="form-row"><label>Opening hours</label><input id="st-h" value="${v('hours')}" placeholder="e.g. 24 hours / 8am–10pm"></div>
       <div class="eb-three"><div class="form-row"><label>Installed on</label><input id="st-id" type="date" value="${v('installed_date')}"></div><div class="form-row"><label>Last checked on</label><input id="st-lc" type="date" value="${v('last_check')}"></div><div class="form-row"><label>Monthly rent (Rs)</label><input id="st-mr" type="number" min="0" value="${v('monthly_rent')}"></div></div>
       <div class="eb-two"><div class="form-row"><label>Electricity paid by</label><select id="st-eb"><option value="">—</option>${['Chughtai Lab', 'Company (JBR / ZYP)', 'Shared', 'Site owner'].map((t) => `<option ${x && x.electricity_by === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-row"><label>Remarks</label><input id="st-r" value="${v('remarks')}"></div></div>
+      </details>
       </fieldset>${ro ? '' : '<button class="btn-primary" type="submit" id="st-go">Save</button>'}</form>`);
     const $ = (id) => document.getElementById(id);
     const inP = () => document.querySelector('input[name=st-in]:checked').value === '1';
@@ -1807,14 +1832,16 @@
       const t = (id) => ($(id).value || '').trim() || null, n = (id) => ($(id).value === '' ? null : +$(id).value);
       const lat = n('st-lat'), lng = n('st-lng');
       if ((lat != null && (lat < -90 || lat > 90)) || (lng != null && (lng < -180 || lng > 180))) { toast('Please check the coordinates'); return; }
-      const p = { name: t('st-n'), code: t('st-c'), company_id: $('st-co').value || null, address: t('st-a'), lat, lng, in_premises: inP(), premises_name: inP() ? t('st-pn') : null, location_type: inP() ? null : t('st-lt'), location_detail: inP() ? null : t('st-ld'),
+      if (!t('st-cn') || !t('st-cp')) { toast('POC name and POC number are required'); return; }
+      { const dd = t('st-cp').replace(/\D/g, ''); const loc = dd.length === 12 && dd.startsWith('92') ? '0' + dd.slice(2) : dd.length === 10 && dd[0] === '3' ? '0' + dd : dd; if (!/^0\d{9,10}$/.test(loc)) { toast('POC number should look like 03001234567'); return; } $('st-cp').value = loc; }
+      const p = { name: t('st-n') || (x ? x.code : null), code: t('st-c'), hs_region_id: $('st-hs').value || null, company_id: $('st-co').value || null, address: t('st-a'), lat, lng, in_premises: inP(), premises_name: inP() ? t('st-pn') : null, location_type: inP() ? null : t('st-lt'), location_detail: inP() ? null : t('st-ld'),
         status: $('st-s').value, batteries_total: n('st-bt'), batteries_charged: n('st-bc'), slots: n('st-sl'), chargers: n('st-ch'), power_kw: n('st-kw'), hours: t('st-h'), contact_name: t('st-cn'), contact_phone: t('st-cp'), installed_date: $('st-id').value || null, last_check: $('st-lc').value || null, monthly_rent: n('st-mr'), electricity_by: $('st-eb').value || null, remarks: t('st-r') };
       if (pl) Object.assign(p, { eb_region_id: pl.get().eb_region_id, city: pl.get().city }); else p.city = t('st-city');
       if (p.batteries_charged != null && p.batteries_total != null && p.batteries_charged > p.batteries_total) { toast('Charged batteries cannot be more than the total'); return; }
       $('st-go').disabled = true;
       const r = x ? await sb.from('ebike_stations').update(p).eq('id', x.id) : await sb.from('ebike_stations').insert(p);
       $('st-go').disabled = false;
-      if (r.error) { toast(err(r.error)); return; }
+      if (r.error) { toast(/hs_region_id|null value in column "name"/i.test(r.error.message || '') ? 'Please run migration_115.sql in Supabase first (HS region and automatic code).' : err(r.error)); return; }
       closeModal(); toast('Saved'); pageStations();
     };
   }
@@ -1824,7 +1851,7 @@
     const box = document.getElementById('eb-slg'); if (!box) return;
     if (error) { box.innerHTML = `<p class="hint">${esc(err(error))}</p>`; return; }
     const mine = (data || []).filter((l) => (l.detail || {}).station === x.name || ((l.detail || {}).name && ((l.detail.name.old || l.detail.name) === x.name || l.detail.name.new === x.name)));
-    const lab = { name: 'Site', status: 'Status', batteries_total: 'Batteries', batteries_charged: 'Charged', in_premises: 'In premises', premises_name: 'Premises', location_detail: 'Where', contact_name: 'Contact', contact_phone: 'Phone', last_check: 'Last check', lat: 'Latitude', lng: 'Longitude', slots: 'Slots', chargers: 'Chargers' };
+    const lab = { name: 'Site', status: 'Status', batteries_total: 'Batteries', batteries_charged: 'Charged', in_premises: 'In premises', premises_name: 'Premises', location_detail: 'Where', contact_name: 'POC name', contact_phone: 'POC number', last_check: 'Last check', lat: 'Latitude', lng: 'Longitude', slots: 'Slots', chargers: 'Chargers' };
     const val = (k, v) => (k === 'status' ? (SST[v] || [v])[0] : k === 'in_premises' ? (v ? 'Yes' : 'No') : v == null || v === '' ? '—' : String(v));
     box.innerHTML = `<div class="eb-log">${mine.map((l) => { const dd = l.detail || {}; const ch = Object.keys(dd).filter((k) => lab[k] && dd[k] && typeof dd[k] === 'object' && 'new' in dd[k]).map((k) => `${lab[k]}: ${esc(val(k, dd[k].old))} → ${esc(val(k, dd[k].new))}`).join(' · ');
       return `<div><small>${fdt(l.at)}<br>${esc(l.by_name || '')}</small><span>${l.action === 'station_added' ? 'Station added' : l.action === 'station_deleted' ? 'Station deleted' : (ch || 'Details changed')}</span></div>`; }).join('') || '<p class="hint">No changes logged yet.</p>'}</div>`;
