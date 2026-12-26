@@ -999,6 +999,9 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
 .myd-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.myd-save{margin-left:auto;min-height:42px;padding:0 18px!important;font-size:15px!important}
 .myd-pic{display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border-radius:999px;border:1px dashed #b9c1de;color:#33406e;font-size:13px;cursor:pointer;background:#f7f8fd}.myd-phs{font-size:12px;color:#2e7d4f}
 .myd-km{font-size:13px;font-weight:700;min-height:16px}.myd-km.ok{color:#1f7a45}.myd-km.warn{color:#b3261e}.myd-km.bad{color:#b3261e}
+.myd-warn{background:#fff3df;border:1px solid #f3d29a;color:#7a4a00;border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45}.myd-step.blk .myd-n{background:#d9822b;color:#fff;box-shadow:none}
+.myd-remind{margin:12px 0 0;background:#fffbea;border:1px solid #f1e2a6;color:#6b5400;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+html.fh-dark .myd-warn,html.fh-dark .myd-remind{background:#3a2c10;border-color:#6b5020;color:#ffe2a8}
 .myd-sum{padding:10px 16px;background:#eef7f1;color:#14532d;font-size:14px;border-top:1px solid #d7eedf}.myd-sum span{opacity:.7;font-size:12px}
 .myd-note{padding:10px 16px;background:#fff3df;color:#8a5200;font-size:13px;border-top:1px solid #f3dfbb}
 .myd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}.myd-stats>div{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:10px 12px}
@@ -1032,6 +1035,16 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const veh = (FR.d.vehicles || []).find((v) => v.id === me.vehicle_type_id) || {};
     const maxDay = veh.max_km_day ? +veh.max_km_day : null;
     const prevV = (() => { const ds = Object.keys(by).filter((d) => d < today).sort(); for (let i = ds.length - 1; i >= 0; i--) { const r = by[ds[i]]; if (r.closing != null) return r.closing; if (r.opening != null) return r.opening; } return null; })();
+    // v237: the last day with a reading must be closed before a new Opening (migration_117 refuses it too)
+    const lastDay = Object.keys(by).filter((d) => d < today && (by[d].opening != null || by[d].closing != null)).sort().pop();
+    const halfDay = lastDay && by[lastDay].opening != null && by[lastDay].closing == null ? lastDay : null;
+    const prevClose = lastDay && by[lastDay].closing != null ? +by[lastDay].closing : null;
+    // gentle reminder: an empty day (not the Roster day off) that can still be filled in
+    let offDays = [];
+    try { const { data: ro } = await sb.from('roster_entries').select('day_off, status').eq('rider_id', me.profile_id); (ro || []).forEach((e) => { if (e.status !== 'removed' && e.day_off) offDays = offDays.concat(String(e.day_off).split(/[,;/]+/).map((x) => x.trim().toLowerCase().slice(0, 3)).filter(Boolean)); }); } catch (_e) {}
+    const WD3 = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const emptyDays = days.filter((d) => d < today && d >= addDays(today, -back) && !by[d] && !offDays.includes(WD3[new Date(d + 'T12:00:00').getDay()]));
+    const emptyDays2 = emptyDays.filter((d) => !by[d] || (by[d].opening == null && by[d].closing == null));
     const photoBtn = (k) => rule === 'off' ? '' : `<label class="myd-pic">📷 ${rule === 'required' ? 'Picture *' : 'Add picture'}<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden></label><span class="myd-phs" data-phs="${k}"></span>`;
     const stepDone = (n, label, v, kind) => `<div class="myd-step done"><div class="myd-n">✓</div><div class="myd-b"><small>${n}. ${label}</small><b>${num(v)}</b></div><button class="myd-x" type="button" data-fix="${kind}" title="Saved readings cannot be changed — ask the Super Admin">✎ Correct</button></div>`;
     const kmT = km(t);
@@ -1044,8 +1057,11 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       <div class="fr-card myd-today">
         <div class="myd-hd"><div><small>TODAY</small><b>${h(fmtDay(today))}</b></div><div class="myd-cyc">Cycle ${h(cycLabel(cs))}</div></div>
         <div class="myd-steps">
-          ${t.opening != null ? stepDone(1, 'Opening (start of day)', t.opening, 'open') : `<div class="myd-step now"><div class="myd-n">1</div><div class="myd-b"><small>1. Opening — meter reading when you START</small>
-            <input id="my-o" type="number" inputmode="decimal" placeholder="${prevV != null ? 'last reading ' + num(prevV) : 'e.g. 5030'}">
+          ${t.opening != null ? stepDone(1, 'Opening (start of day)', t.opening, 'open') : halfDay ? `<div class="myd-step now blk"><div class="myd-n">!</div><div class="myd-b"><small>1. Opening — first close ${h(fmtDay(halfDay))}</small>
+            <div class="myd-warn">⚠ ${h(fmtDay(halfDay))} has an Opening (${num(by[halfDay].opening)}) but <b>no Closing</b>. Add that Closing first — then you can start today.</div>
+            <div class="myd-act">${halfDay >= addDays(today, -back) ? `<button class="fv-btn myd-save" type="button" data-day="${halfDay}">Add Closing of ${h(fmtDay(halfDay))}</button>` : `<span class="fr-hint">That day is older than you can fill in — ask your Area Incharge.</span>`}</div></div></div>` : `<div class="myd-step now"><div class="myd-n">1</div><div class="myd-b"><small>1. Opening — meter reading when you START</small>
+            <input id="my-o" type="number" inputmode="decimal" placeholder="${prevV != null ? 'more than ' + num(prevV) : 'e.g. 5030'}">
+            ${prevClose != null ? `<div class="fr-hint" style="margin:0">Last Closing: ${num(prevClose)} (${h(fmtDay(lastDay))}). Type the reading when you <b>start duty</b> — home-to-duty km are not official mileage.</div>` : ''}
             <div class="myd-act">${photoBtn('o')}<button class="fv-btn myd-save" id="my-so" type="button">Save Opening</button></div></div></div>`}
           ${t.closing != null ? stepDone(2, 'Closing (end of day)', t.closing, 'close') : `<div class="myd-step ${t.opening != null ? 'now' : 'wait'}"><div class="myd-n">2</div><div class="myd-b"><small>2. Closing — meter reading when you FINISH</small>
             <input id="my-c" type="number" inputmode="decimal" placeholder="${t.opening == null ? 'Save Opening first' : 'more than ' + num(t.opening)}"${t.opening == null ? ' disabled' : ''}>
@@ -1055,6 +1071,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         ${kmT != null ? `<div class="myd-sum">🏍 Today you covered <b>${num(kmT)} km</b>${maxDay ? ` <span>(daily limit ${num(maxDay)} km)</span>` : ''}</div>` : ''}
         ${t.status === 'check' ? `<div class="myd-note">⏳ Waiting for a check by your Area Incharge: ${h(t.check_note || '')}</div>` : ''}
       </div>
+      ${emptyDays2.length ? `<div class="myd-remind">🟡 ${emptyDays2.map((d) => h(fmtDay(d))).join(', ')} ${emptyDays2.length > 1 ? 'have' : 'has'} no reading — if you worked that day, fill it in (only the last ${back} days can be filled in). If it was a day off, ignore this.</div>` : ''}
       <div class="myd-stats"><div><small>KM this cycle</small><b>${num(total)}</b></div><div class="${missing ? 'bad' : 'good'}"><small>Days missing</small><b>${missing}</b></div><div><small>Days done</small><b>${days.filter((d) => km(by[d]) != null).length}</b></div></div>
       <div class="fr-card myd-list"><h4>This cycle</h4><p class="fr-hint">Fill in <b>missing</b> readings of the last ${back} day(s). A saved reading cannot be changed — tap <b>✎</b> to ask the Super Admin. Closed months cannot be corrected.</p>
         <div class="myd-rows">${days.map(dayRow).join('')}</div></div>`;
@@ -1085,7 +1102,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         if (r) { say(r.status === 'check' ? 'Saved and sent for a check' : 'Saved ✓'); pageMy(main); }
       } finally { if (document.body.contains(btn)) { btn.disabled = false; btn.textContent = old; } }
     };
-    const so = main.querySelector('#my-so'); if (so) so.onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.currentTarget);
+    const so = main.querySelector('#my-so'); if (so) so.onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.currentTarget);   // equal-to-last-Closing and "close the last day first" are refused by the database (migration_117) and shown in the red box
     const sc = main.querySelector('#my-sc'); if (sc) sc.onclick = (e) => go('close', today, main.querySelector('#my-c').value.trim(), 'c', e.currentTarget);
     main.querySelectorAll('[data-fix]').forEach((b) => (b.onclick = () => { const k = b.dataset.fix; corrModal(me.id, today, k, k === 'open' ? t.opening : t.closing, null, () => pageMy(main)); }));
     main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => readingModal(me.id, b.dataset.day, by[b.dataset.day] || {}, () => pageMy(main)));
@@ -1291,7 +1308,10 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         html.fh-dark .frd td.frd-c.miss{background:rgba(229,72,77,.20);color:#ffb3b3} html.fh-dark .frd td.frd-c.half,html.fh-dark .frd td.frd-c.chk{background:rgba(224,178,59,.20);color:#ffd88a}
         html.fh-dark .frd td.frd-c.ok{background:rgba(52,210,123,.14);color:#a8f0c6} html.fh-dark .frd td.frd-c.off{background:#070b22;color:#6f79a8} html.fh-dark .frd td.frd-c.offrd{background:#070b22;color:#a8f0c6}
         html.fh-dark .frd td.frd-c:hover{filter:brightness(1.25)}
-        html.fh-dark .frd-key i{border-color:rgba(255,255,255,.12)}`;
+        html.fh-dark .frd-key i{border-color:rgba(255,255,255,.12)}
+        .frd-c.gapx{position:relative;box-shadow:inset 0 0 0 2px #7c4dff} .frd-c .frd-gap{position:absolute;top:0;right:1px;font-style:normal;font-size:9px;line-height:1}
+        .frd-key .gapx{background:#f1ebff;border:2px solid #7c4dff!important;font-style:normal;font-size:10px;display:inline-flex!important;align-items:center;justify-content:center}
+        html.fh-dark .frd-c.gapx{box-shadow:inset 0 0 0 2px #b39dff} html.fh-dark .frd-key .gapx{background:#2a1f55}`;
       document.head.appendChild(st);
     }
     const checks = (rd || []).filter(r => r.status === 'check');
@@ -1299,20 +1319,25 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const canEnter = (p) => S || (A.can_enter && (A.regions || []).includes(p.region_id) && (!(A.groups || []).length || A.groups.includes(p.group_id)));
     const canReview = S || A.can_review;
     const shown = days.filter(d => d <= today);
+    // v238: overnight km (last Closing → this Opening) above the vehicle's overnight limit (60) — shown, never blocked
+    const gapLim = (p) => { const v = (FR.d.vehicles || []).find((x) => x.id === p.vehicle_type_id); return v && v.max_gap_km != null ? +v.max_gap_km : 60; };
+    const gapOf = (p, d) => { const r = by[p.id + '|' + d]; if (!r || r.opening == null) return null; for (let i = days.indexOf(d) - 1; i >= 0; i--) { const q = by[p.id + '|' + days[i]]; if (q && (q.closing != null || q.opening != null)) return { km: r.opening - (q.closing != null ? q.closing : q.opening), from: days[i] }; } return null; };
+    const gapMark = (p, d) => { const g = gapOf(p, d), L = gapLim(p); return g && g.km > L ? { cls: ' gapx', tip: ` · 🌙 overnight ${num(g.km)} km since ${fmtDay(g.from)} (limit ${num(L)})`, ic: `<i class="frd-gap">🌙</i>` } : { cls: '', tip: '', ic: '' }; };
     const cell = (p, d) => {
       const r = by[p.id + '|' + d], off = isOff(p, d), tc = d === today ? ' today' : '', dl = fmtDay(d);
+      const gm = gapMark(p, d);
       if (!r || r.opening == null) {
         if (off) return `<td class="frd-c off${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · day off (Roster)">Off</td>`;
         if (d === today) return `<td class="frd-c${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · today, nothing yet">–</td>`;
         return `<td class="frd-c miss${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · missing">✕</td>`;
       }
-      if (r.closing == null) return `<td class="frd-c ${r.status === 'check' ? 'chk' : 'half'}${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · Opening ${num(r.opening)} · no Closing${off ? ' · day off (Roster)' : ''}">${r.status === 'check' ? '⚠' : '½'}</td>`;
-      return `<td class="frd-c ${r.status === 'check' ? 'chk' : off ? 'offrd' : 'ok'}${tc}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · ${num(r.opening)} → ${num(r.closing)}${off ? ' · worked on day off' : ''}">${r.status === 'check' ? '⚠ ' : ''}${num(r.closing - r.opening)}</td>`;
+      if (r.closing == null) return `<td class="frd-c ${r.status === 'check' ? 'chk' : 'half'}${tc}${gm.cls}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · Opening ${num(r.opening)} · no Closing${off ? ' · day off (Roster)' : ''}${h(gm.tip)}">${r.status === 'check' ? '⚠' : '½'}${gm.ic}</td>`;
+      return `<td class="frd-c ${r.status === 'check' ? 'chk' : off ? 'offrd' : 'ok'}${tc}${gm.cls}" data-cell="${h(p.id)}|${d}" title="${h(dl)} · ${num(r.opening)} → ${num(r.closing)}${off ? ' · worked on day off' : ''}${h(gm.tip)}">${r.status === 'check' ? '⚠ ' : ''}${num(r.closing - r.opening)}${gm.ic}</td>`;
     };
     const tot = (p) => shown.reduce((t, d) => { const r = by[p.id + '|' + d]; return t + (r && r.opening != null && r.closing != null ? r.closing - r.opening : 0); }, 0);
     const miss = (p) => shown.filter(d => d < today && !isOff(p, d) && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;   // a day off is not missing
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
-      <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span></div>
+      <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span><span><i class="sw gapx">🌙</i>Overnight more than 60 KM (personal use — for information, saved without approval)</span></div>
       ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
         ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
@@ -1451,8 +1476,11 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         const r = by[d] || {}, km = r.opening != null && r.closing != null ? r.closing - r.opening : null; if (km != null) tot += km;
         const cls = d === day ? ' me' : r.status === 'check' ? ' chk' : r.opening == null && r.closing == null ? ' miss' : r.closing == null ? ' half' : max && km > max ? ' big' : '';
         if (r.opening == null && r.closing == null) miss++;
+        const prevD = days.slice(0, days.indexOf(d)).reverse().find((x) => by[x] && (by[x].closing != null || by[x].opening != null));
+        const gap = r.opening != null && prevD ? r.opening - (by[prevD].closing != null ? by[prevD].closing : by[prevD].opening) : null;
+        const gapLimit = veh && veh.max_gap_km != null ? +veh.max_gap_km : 60;
         const cc = (cor[d] || []).map((c) => `${c.kind === 'open' ? 'O' : 'C'} ${num(c.old_value)}→${num(c.new_value)} (${c.status})`).join('; ');
-        return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${cc ? '<i>✎</i>' : ''}</div>`;
+        return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${gap != null && gap > gapLimit ? `<em class="frm-gap" title="overnight km since the last reading">🌙 ${num(gap)} overnight</em>` : ''}${cc ? '<i>✎</i>' : ''}</div>`;
       }).join('');
       box.innerHTML = `<div class="frm-h"><b>${h(pp && pp.data ? pp.data.full_name : '')}</b> · ${h(cycLabel(st))} · <b>${num(tot)} km</b> so far · ${miss} day(s) missing${max ? ' · daily limit ' + num(max) + ' km' : ''} <span class="frm-k"><i class="me"></i>this day <i class="chk"></i>check <i class="big"></i>over limit <i class="miss"></i>missing</span></div><div class="frm-g">${cells}</div><div class="fr-hint" style="margin:6px 0 0">Each box: Opening · Closing · KM. ✎ = a correction was asked for that day (hover for details).</div>`;
     });
@@ -1460,7 +1488,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     st.textContent = `.frm-row>td{background:#f6f8fd!important;padding:8px!important}.frm-box{font-size:12px}.frm-h{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .frm-k{margin-left:auto;display:inline-flex;gap:8px;align-items:center;font-size:11px;color:#5c6480}.frm-k i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:2px;vertical-align:-2px}
 .frm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}.frm-d{position:relative;background:#fff;border:1px solid #e3e7f2;border-radius:8px;padding:5px 6px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
-.frm-d small{color:#6a7397;font-size:10.5px}.frm-d span{font-size:11.5px;color:#33406e}.frm-d b{font-size:11.5px}.frm-d i{position:absolute;top:3px;right:5px;font-style:normal;color:#5b6fd6}
+.frm-gap{font-style:normal;font-size:10.5px;color:#6a3df0;font-weight:700}.frm-d small{color:#6a7397;font-size:10.5px}.frm-d span{font-size:11.5px;color:#33406e}.frm-d b{font-size:11.5px}.frm-d i{position:absolute;top:3px;right:5px;font-style:normal;color:#5b6fd6}
 .frm-d.me,.frm-k i.me{outline:2px solid #1E2A6E;background:#eef1ff}.frm-d.chk,.frm-k i.chk{background:#fff3df}.frm-d.big,.frm-k i.big{background:#fdeceb}.frm-d.big b{color:#b3261e}.frm-d.miss,.frm-k i.miss{background:#f3f4f8;color:#9aa1b8}.frm-d.half{background:#fff8ec}
 [data-mon].on{background:#1E2A6E!important;color:#fff!important}
 html.fh-dark .frm-row>td{background:#11173d!important}html.fh-dark .frm-d{background:#1b2350;border-color:#2c3672}html.fh-dark .frm-d span{color:#c9d2ff}html.fh-dark .frm-d.me{background:#2a3580}`;
