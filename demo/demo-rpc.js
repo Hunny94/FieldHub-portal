@@ -275,6 +275,7 @@
       return D.ins('fr_corrections', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, old_value: old, new_value: +a.p_value, reason: a.p_reason, status: 'pending', requested_by: c.uid, requested_at: now() })[0].id;
     },
     fh_client_seen_set: (a, c) => { const uid = c && c.uid; if (!uid) return null; const x = T('fh_client_seen').find((y) => y.user_id === uid); if (x) D.upd('fh_client_seen', [x], { portal_ver: a.p_portal, app_ver: a.p_app, device: a.p_device, seen_at: now() }); else D.ins('fh_client_seen', { user_id: uid, portal_ver: a.p_portal, app_ver: a.p_app, device: a.p_device, seen_at: now() }); return null; },   // v231
+    fr_unsaved_seen: (a, c) => { const ids = (a.p_ids || []).map(String); const rows = T('fr_unsaved').filter((u) => ids.includes(String(u.id)) && !u.seen_at); D.upd('fr_unsaved', rows, { seen_at: now(), seen_by: c && c.uid }); return rows.length; },   // v236
     fr_unsaved_note: (a, c) => { D.ins('fr_unsaved', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, value: a.p_value, problem: a.p_problem, tried_at: now() }); return null; },   // v228
     fr_correction_cancel: (a, c) => { const x = T('fr_corrections').find((y) => String(y.id) === String(a.p_id) && y.status === 'pending'); if (!x) throw new Error('This request cannot be cancelled.'); D.upd('fr_corrections', [x], { status: 'cancelled', decided_at: now() }); return null; },
     fr_correction_decide: (a, c) => {
