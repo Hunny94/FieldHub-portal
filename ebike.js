@@ -126,7 +126,7 @@
     .eb-logo.jbr{background:#fff;padding:0 6px} .eb-logo.zyp{background:#000;border-color:#000} .eb-logo.zypw{background:#000;border-color:#000;padding:0} .st-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px} .st-card{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;font-size:13px}
     .st-card .st-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;color:#1E2A6E} .st-card .st-l{color:#33406e;line-height:1.45}
     .st-cb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px} .st-cb .btn{text-decoration:none} .st-call{color:#1E2A6E!important} .st-wa{color:#128c4a!important;border-color:#9fd8b6!important}
-    .st-more{margin:6px 0 10px;border:1px dashed #d6dbec;border-radius:10px;padding:6px 10px} .st-more summary{cursor:pointer;font-weight:600;color:#33406e}
+    .st-rsum{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:10px 12px;font-size:13px;color:#33406e;margin-bottom:10px} html.fh-dark .st-rsum{background:#171e46;border-color:#273066;color:#c9d2ff} .st-dist{display:inline-block;margin-top:2px;font-size:12px;font-weight:700;color:#1E2A6E;background:#eef1ff;border-radius:999px;padding:1px 8px} html.fh-dark .st-dist{background:#2a3580;color:#fff} .st-more{margin:6px 0 10px;border:1px dashed #d6dbec;border-radius:10px;padding:6px 10px} .st-more summary{cursor:pointer;font-weight:600;color:#33406e}
     html.fh-dark .st-card{background:#171e46;border-color:#273066} html.fh-dark .st-card .st-l{color:#c9d2ff} html.fh-dark .st-card .st-h{color:#e8ecff} .eb-t .eb-ck{width:30px;padding-right:0} .eb-t .eb-ck input{width:16px;height:16px;margin:0;cursor:pointer} .eb-logo.tx{background:#eef1fb;color:#1E2A6E;font-weight:800;font-size:11px}
     .eb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
     .eb-k{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:11px 14px;box-shadow:0 8px 18px -14px rgba(20,28,80,.35);position:relative}
@@ -1659,7 +1659,7 @@
   // ---------------------------------------------------------------- CHARGING STATIONS (v187)
   const SST = { operational: ['Operational', 'g'], under_process: ['Under process (being set up)', 'n'], under_repair: ['Under repair', 'a'], not_working: ['Not working', 'r'], closed: ['Closed', 'x'] };
   const LOCT = ['Company (JBR / ZYP) station', 'Petrol pump', 'Shop / market', 'Hospital / clinic', 'Office / building', 'Other'];
-  const S2 = { q: '', st: '', co: '', reg: '', pr: '' };
+  const S2 = { q: '', st: '', co: '', reg: '', pr: '', hs: null, near: null };
   async function pageStations() {
     const d = E.d; const main = document.getElementById('main-content');
     const top = document.getElementById('topbar-actions');
@@ -1671,8 +1671,16 @@
     const su = document.getElementById('eb-sup'); if (su) su.onclick = () => stUpload(all);
     const where = (x) => (x.in_premises ? 'Chughtai Lab — ' + (x.premises_name || 'premises') : [x.location_type, x.location_detail].filter(Boolean).join(' — ') || 'Outside');
     const q = lc(S2.q);
-    const list = all.filter((x) => (!S2.st || (S2.st === 'notop' ? x.status !== 'operational' : x.status === S2.st)) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
+    // v236: HS region filter — riders / staff start on their own region(s); "📍 Nearest to me" sorts by distance
+    const mine = (state.myRegionIds || []).filter(Boolean);
+    if (S2.hs === null) S2.hs = !stEdit() && mine.length ? 'mine' : '';
+    const ebHs = (x) => { const er = EBR.list.find((r) => r.id === x.eb_region_id); return er && Array.isArray(er.hs_region_ids) ? er.hs_region_ids : []; };
+    const inHs = (x, ids) => (x.hs_region_id && ids.includes(x.hs_region_id)) || (!x.hs_region_id && ebHs(x).some((i) => ids.includes(i)));
+    const dist = (x) => { if (!S2.near || x.lat == null || x.lng == null) return null; const R = 6371, rad = (v) => v * Math.PI / 180, dLa = rad(x.lat - S2.near.lat), dLo = rad(x.lng - S2.near.lng); const a = Math.sin(dLa / 2) ** 2 + Math.cos(rad(S2.near.lat)) * Math.cos(rad(x.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); };
+    const kmTxt = (x) => { const v = dist(x); return v == null ? '' : `<span class="st-dist">📍 ${v < 1 ? Math.round(v * 1000) + ' m' : v.toFixed(v < 10 ? 1 : 0) + ' km'} away</span>`; };
+    let list = all.filter((x) => (!S2.near || true) && (S2.near || !S2.hs || (S2.hs === 'mine' ? inHs(x, mine) : inHs(x, [S2.hs]))) && (!S2.st || (S2.st === 'notop' ? x.status !== 'operational' : x.status === S2.st)) && (!S2.co || x.company_id === S2.co) && (!S2.reg || x.eb_region_id === S2.reg) && (!S2.pr || (S2.pr === 'in' ? x.in_premises : !x.in_premises))
       && (!q || [x.name, x.code, x.city, x.address, x.premises_name, x.location_detail, x.contact_name, x.contact_phone, ebName(x.eb_region_id), regName(x.hs_region_id)].some((y) => lc(y).includes(q))));
+    if (S2.near) list = list.slice().sort((a, b) => { const da = dist(a), db = dist(b); return (da == null ? 1e9 : da) - (db == null ? 1e9 : db); });
     // v234: top cards — totals with batteries and slots, in / outside Chughtai Lab premises, operational / not
     const sumB = (L) => L.reduce((a, x) => a + (+x.batteries_total || 0), 0), sumS = (L) => L.reduce((a, x) => a + (+x.slots || 0), 0);
     const inL = all.filter((x) => x.in_premises), outL = all.filter((x) => !x.in_premises), opL = all.filter((x) => x.status === 'operational'), noL = all.filter((x) => x.status !== 'operational');
@@ -1683,15 +1691,17 @@
     const place = (x) => [ebName(x.eb_region_id), regName(x.hs_region_id), x.city].filter(Boolean);
     const wide = window.innerWidth > 760 && stEdit();
     main.innerHTML = `
-      <div class="eb-kpis">${kk('All charging stations', n0(all.length), bs(all), '', 'hero')}${kk('At Chughtai Lab premises', n0(inL.length), bs(inL), 'in', 'good')}${kk('At other places', n0(outL.length), bs(outL), 'out', '')}${kk('Operational', n0(opL.length), bs(opL), 'operational', 'good')}${kk('Not operational', n0(noL.length), noL.length ? 'set-up, repair, not working or closed' : 'none', 'notop', noL.length ? 'bad' : '')}</div>
+      ${!stEdit() && window.innerWidth <= 760 ? `<div class="st-rsum">⚡ <b>${n0(opL.length)}</b> of ${n0(all.length)} stations operational · 🔋 ${n0(sumB(opL))} batteries · 🔌 ${n0(sumS(opL))} slots</div>` : `<div class="eb-kpis">${kk('All charging stations', n0(all.length), bs(all), '', 'hero')}${kk('At Chughtai Lab premises', n0(inL.length), bs(inL), 'in', 'good')}${kk('At other places', n0(outL.length), bs(outL), 'out', '')}${kk('Operational', n0(opL.length), bs(opL), 'operational', 'good')}${kk('Not operational', n0(noL.length), noL.length ? 'set-up, repair, not working or closed' : 'none', 'notop', noL.length ? 'bad' : '')}</div>`}
       <div class="eb-bar"><input type="search" id="eb-sq" placeholder="Search code, site, region, city, POC…" value="${esc(S2.q)}">
-        <select id="eb-sco"><option value="">All companies</option>${d.companies.map((x) => `<option value="${x.id}" ${S2.co === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        ${stEdit() ? `<select id="eb-sco"><option value="">All companies</option>${d.companies.map((x) => `<option value="${x.id}" ${S2.co === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         ${EBR.list.length ? `<select id="eb-sreg"><option value="">All regions</option>${ebrFor(null).map((x) => `<option value="${x.id}" ${S2.reg === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        <select id="eb-sst"><option value="">Any status</option><option value="notop" ${S2.st === 'notop' ? 'selected' : ''}>Not operational (all)</option>${Object.keys(SST).map((k) => `<option value="${k}" ${S2.st === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select>
-        <select id="eb-spr"><option value="">In or outside premises</option><option value="in" ${S2.pr === 'in' ? 'selected' : ''}>In Chughtai Lab premises</option><option value="out" ${S2.pr === 'out' ? 'selected' : ''}>Other places</option></select>
+        ` : ''}<select id="eb-sst" ${stEdit() ? '' : 'style="display:none"'}><option value="">Any status</option><option value="notop" ${S2.st === 'notop' ? 'selected' : ''}>Not operational (all)</option>${Object.keys(SST).map((k) => `<option value="${k}" ${S2.st === k ? 'selected' : ''}>${SST[k][0]}</option>`).join('')}</select>
+        <select id="eb-shs" ${S2.near ? 'disabled title="Showing all regions, nearest first"' : ''}><option value="">All HS regions</option>${mine.length ? `<option value="mine" ${S2.hs === 'mine' ? 'selected' : ''}>My region${mine.length > 1 ? 's' : ''} (${esc(mine.map(regName).filter(Boolean).join(', '))})</option>` : ''}${regAll().map((r) => `<option value="${r.id}" ${S2.hs === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+        <button class="btn small ${S2.near ? '' : 'outline'}" type="button" id="eb-snear">${S2.near ? '✓ Nearest first — clear' : '📍 Nearest to me'}</button>
+        <select id="eb-spr" ${stEdit() ? '' : 'style="display:none"'}><option value="">In or outside premises</option><option value="in" ${S2.pr === 'in' ? 'selected' : ''}>In Chughtai Lab premises</option><option value="out" ${S2.pr === 'out' ? 'selected' : ''}>Other places</option></select>
         ${stEdit() ? '<button class="btn outline small" type="button" id="eb-sdl">⬇ Download Excel</button>' : ''}</div>
       ${wide ? `<div class="eb-tw"><table class="eb-t"><thead><tr><th>Code</th><th>Company</th><th>Region · HS region · City</th><th>Where</th><th>Map</th><th class="n">Batteries</th><th class="n">Slots</th><th>Status</th><th>POC</th><th></th></tr></thead>
-      <tbody>${list.map((x) => { const co = d.coById.get(x.company_id); const pl = place(x); return `<tr><td><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? `<div class="eb-sub">${esc(x.name)}</div>` : ''}</td>
+      <tbody>${list.map((x) => { const co = d.coById.get(x.company_id); const pl = place(x); return `<tr><td><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? `<div class="eb-sub">${esc(x.name)}</div>` : ''}${kmTxt(x) ? '<div>' + kmTxt(x) + '</div>' : ''}</td>
         <td>${co ? logo(co, 22) : '—'}</td><td class="w">${esc(pl[0] || '—')}${pl.length > 1 ? `<div class="eb-sub">${esc(pl.slice(1).join(' · '))}</div>` : ''}</td>
         <td>${x.in_premises ? '<span class="eb-chip g">Chughtai Lab</span>' : '<span class="eb-chip a">Other place</span>'}${x.in_premises && x.premises_name ? `<div class="eb-sub">${esc(x.premises_name)}</div>` : ''}</td>
         <td>${x.lat != null && x.lng != null ? `<a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="btn small outline">📍 Map</a>` : '—'}</td>
@@ -1699,14 +1709,23 @@
         <td>${chip(SST, x.status)}</td><td class="w"><b>${esc(x.contact_name || '—')}</b><div class="eb-sub">${esc(x.contact_phone || '')}</div><div class="st-cb">${callBtns(x)}</div></td>
         <td class="acts"><button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button><button class="btn small outline" type="button" data-sl="${x.id}" title="History">🕘</button>${isSuperAdmin() ? `<button class="btn small outline" type="button" data-sd="${x.id}" title="Delete">✕</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="10" class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet. Use “+ Add charging station”.'}</td></tr>`}</tbody></table></div>`
       : `<div class="st-cards">${list.map((x) => { const co = d.coById.get(x.company_id); const pl = place(x); return `<div class="st-card">
-          <div class="st-h"><div><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? ` <span class="eb-sub">${esc(x.name)}</span>` : ''}</div>${co ? logo(co, 20) : ''}</div>
+          <div class="st-h"><div><b>${esc(x.code || '—')}</b>${x.name && x.name !== x.code ? ` <span class="eb-sub">${esc(x.name)}</span>` : ''}${kmTxt(x) ? '<br>' + kmTxt(x) : ''}</div>${co ? logo(co, 20) : ''}</div>
           <div class="st-l">📍 ${esc(pl.join(' · ') || '—')} · ${x.in_premises ? `<span class="eb-chip g">Chughtai Lab${x.premises_name ? ' — ' + esc(x.premises_name) : ''}</span>` : '<span class="eb-chip a">Other place</span>'}</div>
           <div class="st-l">${chip(SST, x.status)} · 🔋 ${x.batteries_total != null ? n0(x.batteries_total) : '—'} batteries · 🔌 ${x.slots != null ? n0(x.slots) : '—'} slots</div>
           <div class="st-l">👤 <b>${esc(x.contact_name || 'No POC')}</b>${x.contact_phone ? ' · ' + esc(x.contact_phone) : ''}</div>
           <div class="st-cb">${callBtns(x)}${x.lat != null && x.lng != null ? `<a href="https://www.google.com/maps?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="btn small outline">🗺 Map</a>` : ''}${stEdit() ? `<button class="btn small outline" type="button" data-se="${x.id}">✎ Edit</button>` : ''}</div></div>`; }).join('') || `<div class="hint" style="padding:18px">${all.length ? 'No station matches these filters.' : 'No charging stations yet.'}</div>`}</div>`}`;
     const redo = () => pageStations();
     const on = (id, k) => { const el = document.getElementById(id); if (el) el.onchange = () => { S2[k] = el.value; redo(); }; };
-    on('eb-sco', 'co'); on('eb-sreg', 'reg'); on('eb-sst', 'st'); on('eb-spr', 'pr');
+    on('eb-sco', 'co'); on('eb-sreg', 'reg'); on('eb-sst', 'st'); on('eb-spr', 'pr'); on('eb-shs', 'hs');
+    const nb = document.getElementById('eb-snear');
+    if (nb) nb.onclick = () => {
+      if (S2.near) { S2.near = null; redo(); return; }
+      if (!navigator.geolocation) { toast('This phone cannot share its location.'); return; }
+      nb.disabled = true; nb.textContent = 'Finding you…';
+      navigator.geolocation.getCurrentPosition((pos) => { S2.near = { lat: pos.coords.latitude, lng: pos.coords.longitude }; redo(); },
+        (e) => { nb.disabled = false; nb.textContent = '📍 Nearest to me'; toast(e && e.code === 1 ? 'Please allow location for FieldHub (phone Settings → Apps → FieldHub → Location), then try again.' : 'Could not find your location — turn on GPS and try again.'); },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    };
     const sq = document.getElementById('eb-sq'); sq.oninput = () => { S2.q = sq.value; clearTimeout(E.sqt); E.sqt = setTimeout(async () => { await redo(); const n = document.getElementById('eb-sq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
     main.querySelectorAll('.eb-k[data-sk]').forEach((x) => { x.style.cursor = 'pointer'; x.onclick = () => { const k = x.dataset.sk; if (!k) { S2.st = ''; S2.pr = ''; } else if (k === 'in' || k === 'out') S2.pr = S2.pr === k ? '' : k; else S2.st = S2.st === k ? '' : k; redo(); }; });
     main.querySelectorAll('[data-se]').forEach((x) => { x.onclick = () => stForm(all.find((y) => y.id === x.dataset.se)); });
