@@ -916,6 +916,35 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     });
   }
   window.frStopBox = stopBox;
+  // v240: lower Opening on the 16th → "Typing mistake" or "My meter was changed" (reason + photo of the new meter)
+  function meterBox(host, cfg) {
+    frStopCss();
+    return new Promise((resolve) => {
+      host.querySelectorAll('.fr-stop').forEach((b) => b.remove());
+      const box = document.createElement('div'); box.className = 'fr-stop'; box.setAttribute('role', 'alert');
+      box.innerHTML = `<div class="fr-stop-t">⚠ NOT SAVED — ${h(cfg.problem)}</div>
+        <p>Is it a <b>typing mistake</b>, or was the bike's <b>meter changed</b>? A meter change is allowed only on the first day of the month and goes to the Super Admin for approval.</p>
+        <div class="fr-stop-m" hidden><label>Why was the meter changed? *</label><textarea rows="2" class="fr-stop-in" placeholder="e.g. old meter broken, new meter fitted on 15 Dec"></textarea>
+          ${cfg.needPhoto ? '<label style="margin-top:8px">📷 Photo of the NEW meter *</label><input type="file" accept="image/*" capture="environment" class="fr-stop-f">' : cfg.staff ? '' : '<div class="fr-hint" style="margin:6px 0 0">✓ Your photo will be sent with it.</div>'}</div>
+        <div class="fr-stop-e"></div>
+        <div class="fr-stop-b"><button type="button" class="fv-btn ghost" data-sx="change">✎ Typing mistake — change it</button><button type="button" class="fv-btn fr-stop-go" data-sx="meter">🔧 My meter was changed</button></div>`;
+      if (cfg.after && cfg.after.parentNode) cfg.after.after(box); else host.appendChild(box);
+      const others = [...host.querySelectorAll('button, input, textarea, select')].filter((el) => !box.contains(el) && !el.disabled);
+      others.forEach((el) => { el.disabled = true; });
+      frHoldModal(true);
+      const end = (res) => { box.remove(); others.forEach((el) => { el.disabled = false; }); frHoldModal(false); resolve(res); };
+      const err = box.querySelector('.fr-stop-e'), more = box.querySelector('.fr-stop-m'), go = box.querySelector('[data-sx="meter"]');
+      box.querySelector('[data-sx="change"]').onclick = () => end({ action: 'change' });
+      go.onclick = () => {
+        if (more.hidden) { more.hidden = false; go.textContent = '🔧 Send meter change for approval'; box.querySelector('.fr-stop-in').focus(); return; }
+        const reason = box.querySelector('.fr-stop-in').value.trim(); const f = box.querySelector('.fr-stop-f');
+        if (reason.length < 3) { err.textContent = 'Please write why the meter was changed.'; return; }
+        if (f && !f.files[0]) { err.textContent = 'Please add a photo of the new meter.'; return; }
+        end({ action: 'meter', reason, file: f ? f.files[0] : null });
+      };
+      setTimeout(() => { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_e) {} }, 40);
+    });
+  }
 
   // Saving one reading (shared by riders and staff). opts2: host (where the NOT SAVED box goes), input (the box to empty), after (box placed after this)
   async function saveReading(person, day, kind, value, photo, opts2) {
@@ -947,6 +976,15 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
       const reason = prompt('Why is this reading correct? (e.g. meter replaced, bike changed, long trip)', '');
       if (!reason || !reason.trim()) { say('A reason is needed. Nothing was saved.'); return null; }
       return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { reason: reason.trim(), confirm: true }));
+    }
+    if (m.includes('LOWER|')) {   // v240: lower Opening on the first day of the month — typing mistake, or a new meter?
+      const why = m.split('LOWER|')[1];
+      if (!host) { say(why); return null; }
+      const a = await meterBox(host, { problem: why.split('. If')[0], value, needPhoto: !photo && !!opts2.upload, after: opts2.after, staff: !opts2.upload });
+      if (a.action !== 'meter') { empty(); return null; }
+      let pid = photo;
+      if (!pid && a.file && opts2.upload) { try { pid = await opts2.upload(a.file); } catch (e) { say('The photo could not be saved (' + em(e) + '). Please try again.'); return null; } if (!pid) { say('The photo could not be saved. Please try again.'); return null; } }
+      return saveReading(person, day, kind, value, pid, Object.assign({}, opts2, { reason: 'METER|' + a.reason, confirm: true }));
     }
     if (m.includes('LOCKED|')) {   // v227: a saved reading cannot be changed — offer a correction request
       if (host) { const a = await box('locked', 'this reading is already saved'); if (a.action === 'go') { if (host.closest('#active-modal')) closeModal(); corrModal(person, day, kind, null, value, opts2.done); } else empty(); return null; }
@@ -991,7 +1029,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
 .myd-hd small{display:block;font-size:11px;letter-spacing:1.2px;opacity:.75}.myd-hd b{font-size:20px}.myd-cyc{font-size:12px;opacity:.85;text-align:right}
 .myd-steps{display:grid;grid-template-columns:1fr 1fr;gap:0}.myd-step{display:flex;gap:12px;padding:14px 16px;border-top:1px solid #eef0f6}.myd-step+.myd-step{border-left:1px solid #eef0f6}
 .myd-n{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;background:#e8ebf7;color:#1E2A6E}
-.myd-step.now .myd-n{background:#1E2A6E;color:#fff;box-shadow:0 0 0 4px rgba(30,42,110,.15)}.myd-step.done .myd-n{background:#2e9e5b;color:#fff}.myd-step.wait{opacity:.55}
+.myd-step.now .myd-n{background:#1E2A6E;color:#fff;box-shadow:0 0 0 4px rgba(30,42,110,.15)}.myd-step.done .myd-n{background:#2e9e5b;color:#fff}.myd-step.done.ck .myd-n{background:#d9822b}.myd-step.done.ck .myd-b b{color:#9a5b00}.myd-step.wait{opacity:.55}
 .myd-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.myd-b small{font-size:12px;font-weight:700;color:#4a5578}
 .myd-b input{width:100%;box-sizing:border-box;font-size:22px;font-weight:700;padding:10px 12px;border-radius:12px;border:1.5px solid #cfd5ea;background:#fff;color:#1E2A6E;font-variant-numeric:tabular-nums}
 .myd-b input:focus{outline:none;border-color:#1E2A6E;box-shadow:0 0 0 3px rgba(30,42,110,.15)}
@@ -1046,12 +1084,12 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const emptyDays = days.filter((d) => d < today && d >= addDays(today, -back) && !by[d] && !offDays.includes(WD3[new Date(d + 'T12:00:00').getDay()]));
     const emptyDays2 = emptyDays.filter((d) => !by[d] || (by[d].opening == null && by[d].closing == null));
     const photoBtn = (k) => rule === 'off' ? '' : `<label class="myd-pic">📷 ${rule === 'required' ? 'Picture *' : 'Add picture'}<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden></label><span class="myd-phs" data-phs="${k}"></span>`;
-    const stepDone = (n, label, v, kind) => `<div class="myd-step done"><div class="myd-n">✓</div><div class="myd-b"><small>${n}. ${label}</small><b>${num(v)}</b></div><button class="myd-x" type="button" data-fix="${kind}" title="Saved readings cannot be changed — ask the Super Admin">✎ Correct</button></div>`;
+    const stepDone = (n, label, v, kind) => { const ck = t.status === 'check' && t.check_kind === kind; return `<div class="myd-step done${ck ? ' ck' : ''}"><div class="myd-n">${ck ? '⏳' : '✓'}</div><div class="myd-b"><small>${n}. ${label}${ck ? ' — waiting for a check' : ''}</small><b>${num(v)}</b></div><button class="myd-x" type="button" data-fix="${kind}" title="${ck ? 'Not final yet — change it' : 'Saved readings cannot be changed — ask the Super Admin'}">✎ ${ck ? 'Change' : 'Correct'}</button></div>`; };
     const kmT = km(t);
     const open = d0 => d0 >= addDays(today, -back);
     const dayRow = (d) => { const r = by[d] || {}, k = km(r), has = r.opening != null || r.closing != null;
       const state = r.status === 'check' ? ['chk', '⏳ check'] : r.opening != null && r.closing != null ? ['ok', num(k) + ' km'] : r.opening != null ? ['half', 'no closing'] : ['miss', 'missing'];
-      const act = (r.opening == null || r.closing == null) && open(d) && d !== today ? `<button class="myd-a fill" type="button" data-day="${d}">Fill in</button>` : has ? `<button class="myd-a" type="button" data-corr="${d}" title="Ask the Super Admin to correct">✎</button>` : '';
+      const act = r.status === 'check' && open(d) ? `<button class="myd-a fill" type="button" data-day="${d}" title="Waiting for a check — not final, you can change it">✎ Change</button>` : (r.opening == null || r.closing == null) && open(d) && d !== today ? `<button class="myd-a fill" type="button" data-day="${d}">Fill in</button>` : has ? `<button class="myd-a" type="button" data-corr="${d}" title="Ask the Super Admin to correct">✎</button>` : '';
       return `<div class="myd-row ${state[0]}${d === today ? ' today' : ''}"><div class="myd-dt"><b>${h(fmtDay(d).split(' ')[1] || '')}</b><small>${h(fmtDay(d).split(' ')[0])} ${h(fmtDay(d).split(' ')[2] || '')}</small></div><div class="myd-rd"><span>${r.opening != null ? num(r.opening) : '—'}</span><i>→</i><span>${r.closing != null ? num(r.closing) : '—'}</span></div><span class="myd-st">${state[1]}</span>${act}</div>`; };
     main.innerHTML = `
       <div class="fr-card myd-today">
@@ -1069,7 +1107,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
             <div class="myd-act">${photoBtn('c')}<button class="fv-btn myd-save" id="my-sc" type="button"${t.opening == null ? ' disabled' : ''}>Save Closing</button></div></div></div>`}
         </div>
         ${kmT != null ? `<div class="myd-sum">🏍 Today you covered <b>${num(kmT)} km</b>${maxDay ? ` <span>(daily limit ${num(maxDay)} km)</span>` : ''}</div>` : ''}
-        ${t.status === 'check' ? `<div class="myd-note">⏳ Waiting for a check by your Area Incharge: ${h(t.check_note || '')}</div>` : ''}
+        ${t.status === 'check' ? `<div class="myd-note">${String(t.check_note || '').startsWith('🔧') ? '⏳ Meter change sent — waiting for the Super Admin to approve it. You can still add the Closing.<br>' : '⏳ Waiting for a check by your Area Incharge: '}${h(t.check_note || '')}</div>` : ''}
       </div>
       ${emptyDays2.length ? `<div class="myd-remind">🟡 ${emptyDays2.map((d) => h(fmtDay(d))).join(', ')} ${emptyDays2.length > 1 ? 'have' : 'has'} no reading — if you worked that day, fill it in (only the last ${back} days can be filled in). If it was a day off, ignore this.</div>` : ''}
       <div class="myd-stats"><div><small>KM this cycle</small><b>${num(total)}</b></div><div class="${missing ? 'bad' : 'good'}"><small>Days missing</small><b>${missing}</b></div><div><small>Days done</small><b>${days.filter((d) => km(by[d]) != null).length}</b></div></div>
@@ -1098,13 +1136,14 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         let pid = null;
         if (photoKey && photos[photoKey]) { try { pid = await upload(photoKey, day); } catch (e) { pid = rule === 'required' ? 'failed' : null; say('The picture could not be saved in Google Drive (' + em(e) + '). Your reading is saved without it.'); } }
         const inp = main.querySelector(kind === 'open' ? '#my-o' : '#my-c'), card = inp ? inp.closest('.myd-step') : null;
-        const r = await saveReading(me.id, day, kind, +value, pid, { host: card || main, input: inp, after: card ? card.querySelector('.myd-act') : null, done: () => pageMy(main) });
+        const upMeter = async (file) => { photos.o = await shrinkPhoto(file, `${me.full_name} · ${me.employee_id || ''} · NEW METER · ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}`); return upload('o', day); };
+        const r = await saveReading(me.id, day, kind, +value, pid, { host: card || main, input: inp, after: card ? card.querySelector('.myd-act') : null, done: () => pageMy(main), upload: kind === 'open' ? upMeter : null });
         if (r) { say(r.status === 'check' ? 'Saved and sent for a check' : 'Saved ✓'); pageMy(main); }
       } finally { if (document.body.contains(btn)) { btn.disabled = false; btn.textContent = old; } }
     };
     const so = main.querySelector('#my-so'); if (so) so.onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.currentTarget);   // equal-to-last-Closing and "close the last day first" are refused by the database (migration_117) and shown in the red box
     const sc = main.querySelector('#my-sc'); if (sc) sc.onclick = (e) => go('close', today, main.querySelector('#my-c').value.trim(), 'c', e.currentTarget);
-    main.querySelectorAll('[data-fix]').forEach((b) => (b.onclick = () => { const k = b.dataset.fix; corrModal(me.id, today, k, k === 'open' ? t.opening : t.closing, null, () => pageMy(main)); }));
+    main.querySelectorAll('[data-fix]').forEach((b) => (b.onclick = () => { const k = b.dataset.fix; if (t.status === 'check' && t.check_kind === k) { readingModal(me.id, today, Object.assign({}, t), () => pageMy(main)); return; } corrModal(me.id, today, k, k === 'open' ? t.opening : t.closing, null, () => pageMy(main)); }));
     main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => readingModal(me.id, b.dataset.day, by[b.dataset.day] || {}, () => pageMy(main)));
     main.querySelectorAll('[data-corr]').forEach(b => b.onclick = () => { const d = b.dataset.corr, r = by[d] || {};
       if (r.opening != null && r.closing != null) { const k = prompt('Which reading is wrong?\n1 = Opening (' + num(r.opening) + ')\n2 = Closing (' + num(r.closing) + ')', '1'); if (k === null) return; corrModal(me.id, d, String(k).trim() === '2' ? 'close' : 'open', String(k).trim() === '2' ? r.closing : r.opening, null, () => pageMy(main)); }
@@ -1115,7 +1154,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       if (!ce && cr && cr.length) {
         const ST = { pending: ['⏳ Waiting', 'o'], approved: ['✓ Corrected', 'g'], rejected: ['✗ Rejected', 'r'], cancelled: ['Cancelled', ''] };
         main.insertAdjacentHTML('beforeend', `<div class="fr-card"><h4>✎ My correction requests</h4><div class="fr-wrap"><table class="fv-table"><thead><tr><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Status</th><th></th></tr></thead><tbody>
-          ${cr.map(c => `<tr><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b></td><td><span class="fr-pill ${(ST[c.status] || ['', ''])[1]}">${(ST[c.status] || [c.status])[0]}</span>${c.decision_note ? `<div class="fr-hint">${h(c.decision_note)}</div>` : ''}</td><td>${c.status === 'pending' ? `<button class="fv-btn ghost" data-ccx="${c.id}" type="button">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`);
+          ${cr.map(c => `<tr><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b></td><td><span class="fr-pill ${(ST[c.status] || ['', ''])[1]}">${(ST[c.status] || [c.status])[0]}</span>${c.decision_note ? `<div class="fr-hint">${h(c.decision_note)}</div>` : ''}</td><td>${c.status === 'pending' ? `<button class="fv-btn ghost" data-ccx="${c.id}" type="button">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`);
         main.querySelectorAll('[data-ccx]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this correction request?')) return; const { error } = await sb.rpc('fr_correction_cancel', { p_id: b.dataset.ccx }); if (error) { say(errText(error)); return; } say('Cancelled'); pageMy(main); });
       }
     } catch (_e) {}
@@ -1130,6 +1169,10 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const ppl = {}, usr = {};
     try { const { data } = await sb.from('fr_people').select('id, full_name, employee_id, region_id').in('id', pids); (data || []).forEach((x) => { ppl[x.id] = x; }); } catch (_e) {}
     try { const { data } = await sb.from('profiles').select('id, full_name').in('id', uids); (data || []).forEach((x) => { usr[x.id] = x.full_name; }); } catch (_e) {}
+    // v240: is the same reading also waiting for a check?
+    const rst = {};
+    try { const { data } = await sb.from('fr_readings').select('person_id, day, status, check_kind').in('person_id', pids).in('day', [...new Set(list.map((c) => c.day))]); (data || []).forEach((r) => { rst[r.person_id + '|' + r.day] = r; }); } catch (_e) {}
+    const alsoChk = (c) => { const r = rst[c.person_id + '|' + c.day]; return c.kind !== 'meter' && r && r.status === 'check' && r.check_kind === c.kind; };
     const sel = new Set();
     const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#b9c6ff'; host.id = 'fr-corr';
     const paint = () => {
@@ -1137,7 +1180,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="crq-all" ${sel.size === list.length ? 'checked' : ''}> Select all</label><span class="fr-hint">${sel.size} selected</span><span style="flex:1"></span>
           <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button></div>
         <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Reason</th><th>Asked by</th><th></th></tr></thead><tbody>
-        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div></td><td>${h(c.reason)}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
+        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${c.kind === 'meter' ? `<div class="fr-hint" style="margin:0">last reading</div>${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">new meter starts</div>` : `${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div>`}${alsoChk(c) ? '<div class="fr-tag-also">⚠ also waiting for a check</div>' : ''}</td><td>${h(c.reason)}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
           <td style="white-space:nowrap"><button class="fv-btn ghost" type="button" data-mon="${h(c.person_id + '|' + c.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
       host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) list.forEach((c) => sel.add(String(c.id))); paint(); };
       host.querySelectorAll('[data-cs]').forEach((cb) => (cb.onchange = () => { const id = cb.dataset.cs; cb.checked ? sel.add(id) : sel.delete(id); paint(); }));
@@ -1187,11 +1230,12 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     if (!isSuperAdmin()) {   // v227: saved values are locked for everyone but the Super Admin
       [['m-o', 'open', r.opening], ['m-c', 'close', r.closing]].forEach(([id, kind, v]) => {
         if (v == null) return; const inp = document.getElementById(id); if (!inp) return;
+        if (r.status === 'check' && r.check_kind === kind) { inp.title = 'Waiting for a check — you can still change it'; inp.insertAdjacentHTML('afterend', '<div class="fr-hint" style="margin:4px 0 0">⏳ Waiting for a check — not final yet, you can change it here.</div>'); return; }   // v240
         inp.readOnly = true; inp.style.background = '#f3f5fb'; inp.title = 'Saved — ask for a correction to change it';
         inp.insertAdjacentHTML('afterend', `<button type="button" class="fv-btn ghost" data-mcorr="${kind}" style="margin-top:6px">✎ Ask for correction</button>`);
       });
       document.querySelectorAll('[data-mcorr]').forEach(b => b.onclick = () => { const kind = b.dataset.mcorr; closeModal(); corrModal(person, day, kind, kind === 'open' ? r.opening : r.closing, null, done); });
-      if (r.opening != null && r.closing != null) { const sv = document.getElementById('m-s'); if (sv) sv.style.display = 'none'; }
+      if (r.opening != null && r.closing != null && r.status !== 'check') { const sv = document.getElementById('m-s'); if (sv) sv.style.display = 'none'; }
     }
     document.getElementById('m-s').onclick = async () => {
       const o = document.getElementById('m-o').value.trim(), c = document.getElementById('m-c').value.trim();
@@ -1309,12 +1353,13 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         html.fh-dark .frd td.frd-c.ok{background:rgba(52,210,123,.14);color:#a8f0c6} html.fh-dark .frd td.frd-c.off{background:#070b22;color:#6f79a8} html.fh-dark .frd td.frd-c.offrd{background:#070b22;color:#a8f0c6}
         html.fh-dark .frd td.frd-c:hover{filter:brightness(1.25)}
         html.fh-dark .frd-key i{border-color:rgba(255,255,255,.12)}
-        .frd-c.gapx{position:relative;box-shadow:inset 0 0 0 2px #7c4dff} .frd-c .frd-gap{position:absolute;top:0;right:1px;font-style:normal;font-size:9px;line-height:1}
+        .frd-c.gapx,.frd-c.mtr{position:relative;box-shadow:inset 0 0 0 2px #7c4dff} .frd-c.mtr{box-shadow:inset 0 0 0 2px #0e8f8f} .frd-c .frd-gap{position:absolute;top:0;right:1px;font-style:normal;font-size:9px;line-height:1}
         .frd-key .gapx{background:#f1ebff;border:2px solid #7c4dff!important;font-style:normal;font-size:10px;display:inline-flex!important;align-items:center;justify-content:center}
         html.fh-dark .frd-c.gapx{box-shadow:inset 0 0 0 2px #b39dff} html.fh-dark .frd-key .gapx{background:#2a1f55}`;
       document.head.appendChild(st);
     }
-    const checks = (rd || []).filter(r => r.status === 'check');
+    const checksAll = (rd || []).filter(r => r.status === 'check');
+    const checks = checksAll.filter((r) => !String(r.check_note || '').startsWith('🔧'));   // v240: meter changes are decided in Correction requests
     const pById = {}; people.forEach(p => { pById[p.id] = p; });
     const canEnter = (p) => S || (A.can_enter && (A.regions || []).includes(p.region_id) && (!(A.groups || []).length || A.groups.includes(p.group_id)));
     const canReview = S || A.can_review;
@@ -1322,7 +1367,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     // v238: overnight km (last Closing → this Opening) above the vehicle's overnight limit (60) — shown, never blocked
     const gapLim = (p) => { const v = (FR.d.vehicles || []).find((x) => x.id === p.vehicle_type_id); return v && v.max_gap_km != null ? +v.max_gap_km : 60; };
     const gapOf = (p, d) => { const r = by[p.id + '|' + d]; if (!r || r.opening == null) return null; for (let i = days.indexOf(d) - 1; i >= 0; i--) { const q = by[p.id + '|' + days[i]]; if (q && (q.closing != null || q.opening != null)) return { km: r.opening - (q.closing != null ? q.closing : q.opening), from: days[i] }; } return null; };
-    const gapMark = (p, d) => { const g = gapOf(p, d), L = gapLim(p); return g && g.km > L ? { cls: ' gapx', tip: ` · 🌙 overnight ${num(g.km)} km since ${fmtDay(g.from)} (limit ${num(L)})`, ic: `<i class="frd-gap">🌙</i>` } : { cls: '', tip: '', ic: '' }; };
+    const gapMark = (p, d) => { const rr = by[p.id + '|' + d]; if (rr && (rr.meter_change || String(rr.check_note || '').startsWith('🔧'))) return { cls: ' mtr', tip: ' · 🔧 meter changed (new meter)', ic: '<i class="frd-gap">🔧</i>' }; const g = gapOf(p, d), L = gapLim(p); return g && g.km > L ? { cls: ' gapx', tip: ` · 🌙 overnight ${num(g.km)} km since ${fmtDay(g.from)} (limit ${num(L)})`, ic: `<i class="frd-gap">🌙</i>` } : { cls: '', tip: '', ic: '' }; };
     const cell = (p, d) => {
       const r = by[p.id + '|' + d], off = isOff(p, d), tc = d === today ? ' today' : '', dl = fmtDay(d);
       const gm = gapMark(p, d);
@@ -1339,7 +1384,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
       <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span><span><i class="sw gapx">🌙</i>Overnight more than 60 KM (personal use — for information, saved without approval)</span></div>
       ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
-        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
+        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><span class="fr-tag-also" data-chktag="${h(r.person_id + '|' + r.day + '|' + r.check_kind)}" hidden>⚠ also has a correction request</span> <button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
       <div class="fr-tb frd-tb stuck">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
@@ -1443,6 +1488,8 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     cntPaint();
     drBar(main, { corr: isSuperAdmin(), chk: canReview, uns: true });
     drAttach('chk', main.querySelector('.frd-checks'), checks.length);
+    // v240: mark checks whose reading also has a correction request waiting
+    if (checks.length) (async () => { try { const { data } = await sb.from('fr_corrections').select('person_id, day, kind').eq('status', 'pending').in('person_id', [...new Set(checks.map((r) => r.person_id))]); const k = new Set((data || []).map((c) => c.person_id + '|' + c.day + '|' + c.kind)); const card = DR.cards.chk; if (card) card.querySelectorAll('[data-chktag]').forEach((t) => { if (k.has(t.dataset.chktag)) t.hidden = false; }); } catch (_e) {} })();
     if (isSuperAdmin()) corrCard(main, redraw);   // v227: correction requests waiting for the Super Admin
     unsavedCard(main, f.cycle, end, by, pById, canEnter, redraw);   // v228: readings stopped and not saved
   }
@@ -1461,7 +1508,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       const row = document.createElement('tr'); row.className = 'frm-row';
       row.innerHTML = `<td colspan="${cols}"><div class="frm-box">Loading the month…</div></td>`; tr.after(row); b.classList.add('on');
       const [rd, us, pp] = await Promise.all([
-        sb.from('fr_readings').select('day, opening, closing, status, check_note').eq('person_id', pid).gte('day', st).lte('day', en).order('day'),
+        sb.from('fr_readings').select('*').eq('person_id', pid).gte('day', st).lte('day', en).order('day'),
         sb.from('fr_corrections').select('day, kind, old_value, new_value, status').eq('person_id', pid).gte('day', st).lte('day', en),
         sb.from('fr_people').select('full_name, employee_id, vehicle_type_id').eq('id', pid).maybeSingle()]);
       const box = row.querySelector('.frm-box'); if (!box) return;
@@ -1477,10 +1524,11 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         const cls = d === day ? ' me' : r.status === 'check' ? ' chk' : r.opening == null && r.closing == null ? ' miss' : r.closing == null ? ' half' : max && km > max ? ' big' : '';
         if (r.opening == null && r.closing == null) miss++;
         const prevD = days.slice(0, days.indexOf(d)).reverse().find((x) => by[x] && (by[x].closing != null || by[x].opening != null));
-        const gap = r.opening != null && prevD ? r.opening - (by[prevD].closing != null ? by[prevD].closing : by[prevD].opening) : null;
+        const isMeter = r.meter_change || String(r.check_note || '').startsWith('🔧');
+        const gap = !isMeter && r.opening != null && prevD ? r.opening - (by[prevD].closing != null ? by[prevD].closing : by[prevD].opening) : null;
         const gapLimit = veh && veh.max_gap_km != null ? +veh.max_gap_km : 60;
         const cc = (cor[d] || []).map((c) => `${c.kind === 'open' ? 'O' : 'C'} ${num(c.old_value)}→${num(c.new_value)} (${c.status})`).join('; ');
-        return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${gap != null && gap > gapLimit ? `<em class="frm-gap" title="overnight km since the last reading">🌙 ${num(gap)} overnight</em>` : ''}${cc ? '<i>✎</i>' : ''}</div>`;
+        return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${isMeter ? '<em class="frm-gap" style="color:#0e8f8f">🔧 new meter</em>' : gap != null && gap > gapLimit ? `<em class="frm-gap" title="overnight km since the last reading">🌙 ${num(gap)} overnight</em>` : ''}${cc ? '<i>✎</i>' : ''}</div>`;
       }).join('');
       box.innerHTML = `<div class="frm-h"><b>${h(pp && pp.data ? pp.data.full_name : '')}</b> · ${h(cycLabel(st))} · <b>${num(tot)} km</b> so far · ${miss} day(s) missing${max ? ' · daily limit ' + num(max) + ' km' : ''} <span class="frm-k"><i class="me"></i>this day <i class="chk"></i>check <i class="big"></i>over limit <i class="miss"></i>missing</span></div><div class="frm-g">${cells}</div><div class="fr-hint" style="margin:6px 0 0">Each box: Opening · Closing · KM. ✎ = a correction was asked for that day (hover for details).</div>`;
     });
@@ -1513,6 +1561,7 @@ html.fh-dark .frm-row>td{background:#11173d!important}html.fh-dark .frm-d{backgr
 html.fh-dark .frd-pb{background:#1b2350;border-color:#2c3672;color:#c9d2ff}html.fh-dark .frd-pb.on{background:#5b6fd6;border-color:#5b6fd6;color:#fff}
 .frd-pop .fr-card{margin:0;border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important}
 .frd-pop .fr-card>h4{display:none}
+.fr-tag-also{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:#8a4b00;background:#fff3df;border:1px solid #f3d29a;border-radius:999px;padding:1px 7px;white-space:nowrap}
 #main-content .frd-tb.stuck{position:sticky;top:var(--frd-top,0px);z-index:7;background:rgba(246,248,253,.97);margin-left:-6px;margin-right:-6px;padding:8px 6px;border-radius:12px;box-shadow:0 6px 14px -10px rgba(30,42,110,.35)}
 html.fh-dark #main-content .frd-tb.stuck{background:rgba(16,22,58,.97)}
 #main-content .frd-scroll{max-height:var(--frd-max,calc(100vh - 220px));overflow:auto;overscroll-behavior:contain}
