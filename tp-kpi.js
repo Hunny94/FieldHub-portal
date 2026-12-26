@@ -50,8 +50,15 @@
   .tpk td{padding:7px 8px;border-bottom:1px solid #eef0f6} .tpk td.n{text-align:right;font-variant-numeric:tabular-nums} .tpk .ok{color:#1f8a46;font-weight:700} .tpk .no{color:#c0392b;font-weight:700}
   .tpk tfoot td{font-weight:800;background:#f6f7fc}
   .tpk .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
-  @media (max-width:700px){.tpk{grid-template-columns:1fr;gap:12px}.tpk-pic{max-width:170px;margin:0 auto}.tpk-th{justify-content:center}.tpk h2{text-align:center;font-size:20px}.tpk .sub,.tpk .chip-row{text-align:center}
-    .tpk table{font-size:12px}.tpk td,.tpk th{padding:6px 5px}.tpk th{font-size:10px}.tpk .score b{font-size:26px}}
+  .tpk>div{min-width:0}
+  /* v236 phone: picture beside the name, tables fit the screen (no sideways scrolling) */
+  @media (max-width:700px){.tpk{grid-template-columns:92px minmax(0,1fr);gap:10px 12px}.tpk>div:first-child{grid-row:1 / span 3;align-self:center}.tpk>div:last-child{display:contents}
+    .tpk-pic{width:92px;max-width:92px;border-width:2px;border-radius:14px}.tpk-pic .cr{font-size:18px;top:2px;right:4px}.tpk-th{display:none}
+    .tpk h2{font-size:18px;grid-column:2;align-self:end;margin-top:2px}.tpk .sub{grid-column:2;margin:0}.tpk .chip-row{grid-column:2}
+    .tpk>div:last-child>*:not(h2):not(.sub):not(.chip-row){grid-column:1 / -1}
+    .tpk .score{margin:4px 0 0;padding:8px 10px}.tpk .score b{font-size:24px}.tpk .score span{font-size:11.5px}
+    .tpk h4{margin:10px 0 4px}.tpk table{font-size:11.5px;table-layout:fixed}.tpk td,.tpk th{padding:5px 4px;word-break:break-word;white-space:normal}.tpk th{font-size:9.5px;letter-spacing:.2px}
+    .tpk div[style*="overflow:auto"]{overflow:visible!important}.tpk .chip{font-size:11px}}
   html.fh-dark .tpk .sub{color:#b8c0e6} html.fh-dark .tpk .score{background:#1b2152;border-color:#2b3470} html.fh-dark .tpk .score b{color:#ffd36b} html.fh-dark .tpk .score span{color:#c3cae8}
   html.fh-dark .tpk th{border-color:#2b3470;color:#9aa6d6} html.fh-dark .tpk td{border-color:#222a5c} html.fh-dark .tpk tfoot td{background:#1b2152} html.fh-dark .tpk .ok{color:#6fe0a0} html.fh-dark .tpk .no{color:#ff9b8f}
   .tpk-ed input{width:100%;box-sizing:border-box;min-width:0;padding:5px 7px!important;font-size:12.5px} .tpk-ed td{padding:3px 4px!important} .tpk-ed select{padding:4px!important;font-size:12.5px}
