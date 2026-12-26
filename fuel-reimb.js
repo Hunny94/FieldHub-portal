@@ -996,6 +996,35 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     say(txt + ' Nothing was saved.'); return null;
   }
 
+  // v241: styles for rule problems + "approve anyway" second confirmation
+  function frCrCss() {
+    if (document.getElementById('fr-cr-css')) return;
+    const st = document.createElement('style'); st.id = 'fr-cr-css';
+    st.textContent = `.fr-cr-err{margin:6px 0 10px;padding:10px 12px;border:2px solid #d93025;background:#fdecea;color:#8c1d18;border-radius:10px;font-weight:600;font-size:13px;line-height:1.45}
+.fr-tag-bad{margin-top:4px;padding:4px 8px;border-radius:8px;background:#fdecea;border:1px solid #f3b3ad;color:#8c1d18;font-size:11.5px;font-weight:600;line-height:1.35;max-width:340px;white-space:normal}
+.fr-cf-ov{position:fixed;inset:0;z-index:100000;background:rgba(15,20,50,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.fr-cf{background:#fff;color:#1b1f3b;border-radius:16px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3);border-top:6px solid #d93025}
+.fr-cf h3{margin:0 0 6px;color:#b3261e;font-size:17px}.fr-cf ul{margin:8px 0 12px;padding-left:18px}.fr-cf li{margin:6px 0;font-size:13px;line-height:1.45}
+.fr-cf .fr-cf-b{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+html.fh-dark .fr-cf{background:#1c2340;color:#e8ebff}html.fh-dark .fr-cr-err,html.fh-dark .fr-tag-bad{background:#3a1c1f;color:#ffb4ab;border-color:#8c1d18}`;
+    document.head.appendChild(st);
+  }
+  function frConfirmBreak(lines) {
+    frCrCss();
+    return new Promise((resolve) => {
+      const ov = document.createElement('div'); ov.className = 'fr-cf-ov';
+      ov.innerHTML = `<div class="fr-cf" role="alertdialog"><h3>⚠ This breaks the reading rules</h3>
+        <p style="margin:0;font-size:13px">Approving will save readings that do not fit the readings around them. Please check the rider's 📅 Month first.</p>
+        <ul>${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>
+        <div class="fr-cf-b"><button type="button" class="fv-btn ghost" data-cf="no">← Go back</button><button type="button" class="fv-btn" data-cf="yes" style="background:#b3261e;border-color:#b3261e">Approve anyway</button></div></div>`;
+      document.body.appendChild(ov);
+      const end = (v) => { ov.remove(); resolve(v); };
+      ov.querySelector('[data-cf="no"]').onclick = () => end(false);
+      ov.querySelector('[data-cf="yes"]').onclick = () => end(true);
+      ov.addEventListener('click', (e) => { if (e.target === ov) end(false); });
+    });
+  }
+
   // v227: ask the Super Admin to correct a saved reading (not for a closed month)
   async function corrModal(person, day, kind, oldVal, newVal, done) {
     if (oldVal == null) { try { const { data } = await sb.from('fr_readings').select('opening, closing').eq('person_id', person).eq('day', day).maybeSingle(); if (data) oldVal = kind === 'open' ? data.opening : data.closing; } catch (_e) {} }
@@ -1004,14 +1033,22 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
       <div class="two-col"><div class="fr-f" style="margin:8px 0"><label>Saved ${h(lab)}</label><input value="${h(oldVal == null ? '' : num(oldVal))}" disabled></div>
       <div class="fr-f" style="margin:8px 0"><label>Correct ${h(lab)} *</label><input id="cr-v" type="number" inputmode="decimal" value="${h(newVal == null ? '' : newVal)}" placeholder="the right reading"></div></div>
       <div class="fr-f" style="margin:8px 0"><label>Why is the saved reading wrong? *</label><input id="cr-r" placeholder="e.g. typed one digit wrong"></div>
+      <div id="cr-err" class="fr-cr-err" hidden></div>
       <button class="btn-primary" id="cr-go" type="button">Send to the Super Admin</button>`);
+    frCrCss();
     document.getElementById('cr-go').onclick = async (e) => {
       const v = document.getElementById('cr-v').value.trim(), why = document.getElementById('cr-r').value.trim();
       if (v === '' || isNaN(+v)) { say('Please type the correct reading'); return; }
       if (!why) { say('Please write why the saved reading is wrong'); return; }
       e.target.disabled = true;
       const { error } = await sb.rpc('fr_correction_request', { p_person: person, p_day: day, p_kind: kind, p_value: +v, p_reason: why });
-      if (error) { e.target.disabled = false; say(/fr_correction_request/.test(error.message || '') && /not find|does not exist/i.test(error.message || '') ? 'Correction requests are not switched on yet (migration_110).' : errText(error).replace(/^.*\|/, '')); return; }
+      if (error) {
+        e.target.disabled = false;
+        const t = /fr_correction_request/.test(error.message || '') && /not find|does not exist/i.test(error.message || '') ? 'Correction requests are not switched on yet (migration_110).' : errText(error).replace(/^.*\|/, '');
+        const eb = document.getElementById('cr-err');   // v241: show the whole reason inside the form
+        if (eb) { eb.innerHTML = '⚠ ' + h(t).replace(/ · /g, '<br>⚠ '); eb.hidden = false; try { eb.scrollIntoView({ block: 'nearest' }); } catch (_e) {} } else say(t);
+        return;
+      }
       closeModal(); say('Correction request sent to the Super Admin'); if (done) done();
     };
   }
@@ -1172,6 +1209,10 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     // v240: is the same reading also waiting for a check?
     const rst = {};
     try { const { data } = await sb.from('fr_readings').select('person_id, day, status, check_kind').in('person_id', pids).in('day', [...new Set(list.map((c) => c.day))]); (data || []).forEach((r) => { rst[r.person_id + '|' + r.day] = r; }); } catch (_e) {}
+    // v241: what each waiting correction would break (judged together with the rider's other waiting corrections)
+    const bad = {};
+    try { const { data } = await sb.rpc('fr_correction_issues', { p_ids: list.map((c) => c.id) }); (data || []).forEach((x) => { if (x.issue) bad[x.id] = x.issue; }); } catch (_e) {}
+    frCrCss();
     const alsoChk = (c) => { const r = rst[c.person_id + '|' + c.day]; return c.kind !== 'meter' && r && r.status === 'check' && r.check_kind === c.kind; };
     const sel = new Set();
     const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#b9c6ff'; host.id = 'fr-corr';
@@ -1180,7 +1221,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="crq-all" ${sel.size === list.length ? 'checked' : ''}> Select all</label><span class="fr-hint">${sel.size} selected</span><span style="flex:1"></span>
           <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button></div>
         <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Reason</th><th>Asked by</th><th></th></tr></thead><tbody>
-        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${c.kind === 'meter' ? `<div class="fr-hint" style="margin:0">last reading</div>${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">new meter starts</div>` : `${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div>`}${alsoChk(c) ? '<div class="fr-tag-also">⚠ also waiting for a check</div>' : ''}</td><td>${h(c.reason)}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
+        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${c.kind === 'meter' ? `<div class="fr-hint" style="margin:0">last reading</div>${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">new meter starts</div>` : `${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div>`}${alsoChk(c) ? '<div class="fr-tag-also">⚠ also waiting for a check</div>' : ''}</td><td>${h(c.reason)}${bad[c.id] ? `<div class="fr-tag-bad">⚠ Breaks the rules: ${h(bad[c.id])}</div>` : ''}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
           <td style="white-space:nowrap"><button class="fv-btn ghost" type="button" data-mon="${h(c.person_id + '|' + c.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
       host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) list.forEach((c) => sel.add(String(c.id))); paint(); };
       host.querySelectorAll('[data-cs]').forEach((cb) => (cb.onchange = () => { const id = cb.dataset.cs; cb.checked ? sel.add(id) : sel.delete(id); paint(); }));
@@ -1190,8 +1231,14 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
           const ok = window.fhReview ? await fhReview({ title: `Approve ${items.length} correction(s)?`, intro: 'These saved readings will be changed. KM of those days, the month-end review and the fuel amount follow the new readings.', rows: items.map((c) => ({ what: `${(ppl[c.person_id] || {}).full_name || ''} · ${fmtDay(c.day)} · ${c.kind === 'open' ? 'Opening' : 'Closing'}`, old: num(c.old_value), now: num(c.new_value) })), ok: `Yes, approve ${items.length}` }) : confirm(`Approve ${items.length} correction(s)?`);
           if (!ok) return;
           const n = prompt('Note (optional, kept in the fuel log):', ''); if (n === null) return;
-          const res = await rpc('fr_correction_decide', { p_ids: ids, p_approve: true, p_note: n || null }, null); if (!res.ok) return;
-          say(`${res.data} correction(s) approved`);
+          let { data, error } = await sb.rpc('fr_correction_decide', { p_ids: ids, p_approve: true, p_note: n || null });
+          if (error && /CONFIRM\|/.test(error.message || '')) {   // v241: breaks the rules → ask again
+            const lines = String(error.message).split('CONFIRM|')[1].split('\n').filter(Boolean);
+            if (!(await frConfirmBreak(lines))) return;
+            ({ data, error } = await sb.rpc('fr_correction_decide', { p_ids: ids, p_approve: true, p_note: n || null, p_confirm: true }));
+          }
+          if (error) { say('Could not save: ' + errText(error).replace(/^.*\|/, '')); return; }
+          say(`${data} correction(s) approved`);
         } else {
           const n = prompt(`Why are these ${items.length} correction(s) rejected? (the rider sees this)`, ''); if (n === null) return; if (!n.trim()) { say('A note is needed to reject'); return; }
           const res = await rpc('fr_correction_decide', { p_ids: ids, p_approve: false, p_note: n.trim() }, null); if (!res.ok) return;
