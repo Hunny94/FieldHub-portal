@@ -122,7 +122,7 @@
         try { if (on) miniStart(); else miniStop(); } catch (_e) {}
         try {
           if (kind === 'login') { if (!on && document.body.classList.contains('fh-app')) hide(); }
-          else if (on) show('Loading ' + label(), { delay: 250 });
+          else if (on) show('Loading ' + label(), { delay: 1000 });   // v236: only for pages that take longer than ~1 s (the thin line shows at once)
           else hide();
         } catch (_e) {}
       }
