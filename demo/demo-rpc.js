@@ -454,6 +454,7 @@
         if (r && r.closing != null && v >= r.closing) return err('Opening must be less than this day\'s Closing (' + r.closing + ').');
         if (!isSuper(c) && prev && prev.opening != null && prev.closing == null) return err('Please add the Closing of ' + prev.day + ' first (its Opening is ' + prev.opening + '). A new day can start only after the last day is closed.');   // v237 (migration_117)
         if (!isSuper(c) && prev && prev.closing != null && v === +prev.closing) return err('Opening ' + v + ' is the same as your last Closing (' + prev.closing + ' on ' + prev.day + '). Home-to-duty distance must not be added — official mileage only. Please type the meter reading when you START duty today.');
+        if (prevV != null && v <= prevV && !isSuper(c)) return err('Opening ' + v + ' is ' + (v === +prevV ? 'the same as' : 'lower than') + ' your last reading ' + prevV + ' (' + prev.day + '). A meter cannot go back — please type the correct meter reading when you START duty (official mileage only). If the meter was changed, ask your Area Incharge.');   // v239 (migration_119)
         if (prevV != null && v <= prevV) problem = 'Opening ' + v + ' must be more than the last reading ' + prevV + ' (' + prev.day + ').';
         // v238 (migration_118): overnight km above the limit are saved without approval (shown with 🌙 on Daily Readings)
       } else {
