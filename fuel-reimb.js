@@ -863,11 +863,13 @@
     if (!window.__frRcmWrapped && typeof window.requestCloseModal === 'function') {
       const orig = window.requestCloseModal; window.__frRcmWrapped = true;
       window.requestCloseModal = function () {
-        if (frHold) { const b = document.querySelector('#active-modal .fr-stop'); if (b) { b.classList.remove('fr-shake'); void b.offsetWidth; b.classList.add('fr-shake'); try { b.scrollIntoView({ block: 'nearest' }); } catch (_e) {} } return; }
+        const b0 = document.querySelector('#active-modal .fr-stop');   // v236: only blocks while the red box is really inside the open window (a box left on a page no longer blocks every ✕)
+        if (!b0) frHold = 0;
+        if (frHold && b0) { const b = b0; if (b) { b.classList.remove('fr-shake'); void b.offsetWidth; b.classList.add('fr-shake'); try { b.scrollIntoView({ block: 'nearest' }); } catch (_e) {} } return; }
         return orig.apply(this, arguments);
       };
     }
-    const x = document.querySelector('#active-modal .modal-close'); if (x) x.style.visibility = frHold ? 'hidden' : '';
+    const x = document.querySelector('#active-modal .modal-close'); if (x) x.style.visibility = frHold && document.querySelector('#active-modal .fr-stop') ? 'hidden' : '';
   }
   function frStopCss() {
     if (document.getElementById('fr-stop-css')) return;
@@ -980,6 +982,38 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
   // =====================================================================================
   // RIDER: My Fuel Readings (no authenticator code needed)
   // =====================================================================================
+  // v236: styles for the rider's My Fuel Readings page
+  function myCss() {
+    if (document.getElementById('myd-css')) return;
+    const st = document.createElement('style'); st.id = 'myd-css';
+    st.textContent = `.myd-today{padding:0!important;overflow:hidden;border:1px solid #d9def0}
+.myd-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:14px 16px;background:linear-gradient(135deg,#1E2A6E,#3a4cb0);color:#fff}
+.myd-hd small{display:block;font-size:11px;letter-spacing:1.2px;opacity:.75}.myd-hd b{font-size:20px}.myd-cyc{font-size:12px;opacity:.85;text-align:right}
+.myd-steps{display:grid;grid-template-columns:1fr 1fr;gap:0}.myd-step{display:flex;gap:12px;padding:14px 16px;border-top:1px solid #eef0f6}.myd-step+.myd-step{border-left:1px solid #eef0f6}
+.myd-n{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;background:#e8ebf7;color:#1E2A6E}
+.myd-step.now .myd-n{background:#1E2A6E;color:#fff;box-shadow:0 0 0 4px rgba(30,42,110,.15)}.myd-step.done .myd-n{background:#2e9e5b;color:#fff}.myd-step.wait{opacity:.55}
+.myd-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.myd-b small{font-size:12px;font-weight:700;color:#4a5578}
+.myd-b input{width:100%;box-sizing:border-box;font-size:22px;font-weight:700;padding:10px 12px;border-radius:12px;border:1.5px solid #cfd5ea;background:#fff;color:#1E2A6E;font-variant-numeric:tabular-nums}
+.myd-b input:focus{outline:none;border-color:#1E2A6E;box-shadow:0 0 0 3px rgba(30,42,110,.15)}
+.myd-step.done .myd-b b{font-size:24px;color:#1f7a45;font-variant-numeric:tabular-nums}.myd-x{align-self:center;border:1px solid #d6dbec;background:#fff;color:#1E2A6E;border-radius:999px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+.myd-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.myd-save{margin-left:auto;min-height:42px;padding:0 18px!important;font-size:15px!important}
+.myd-pic{display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border-radius:999px;border:1px dashed #b9c1de;color:#33406e;font-size:13px;cursor:pointer;background:#f7f8fd}.myd-phs{font-size:12px;color:#2e7d4f}
+.myd-km{font-size:13px;font-weight:700;min-height:16px}.myd-km.ok{color:#1f7a45}.myd-km.warn{color:#b3261e}.myd-km.bad{color:#b3261e}
+.myd-sum{padding:10px 16px;background:#eef7f1;color:#14532d;font-size:14px;border-top:1px solid #d7eedf}.myd-sum span{opacity:.7;font-size:12px}
+.myd-note{padding:10px 16px;background:#fff3df;color:#8a5200;font-size:13px;border-top:1px solid #f3dfbb}
+.myd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}.myd-stats>div{background:#fff;border:1px solid #e3e7f2;border-radius:14px;padding:10px 12px}
+.myd-stats small{display:block;font-size:11.5px;color:#6a7397}.myd-stats b{font-size:22px;color:#1E2A6E}.myd-stats .bad b{color:#c0392b}.myd-stats .good b{color:#2e7d4f}
+.myd-rows{display:flex;flex-direction:column;gap:6px;margin-top:8px}.myd-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid #eceff7;background:#fff}
+.myd-row.today{border-color:#1E2A6E}.myd-dt{display:flex;flex-direction:column;line-height:1.1}.myd-dt b{font-size:18px;color:#1E2A6E}.myd-dt small{font-size:11px;color:#6a7397}
+.myd-rd{display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums;font-size:13.5px;color:#33406e;min-width:0}.myd-rd i{color:#a3abc8;font-style:normal}
+.myd-st{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}.myd-row.ok .myd-st{background:#e6f5ec;color:#1f7a45}.myd-row.miss .myd-st{background:#fdeceb;color:#c0392b}.myd-row.half .myd-st{background:#fff3df;color:#9a5b00}.myd-row.chk .myd-st{background:#fff3df;color:#9a5b00}
+.myd-a{border:1px solid #d6dbec;background:#fff;color:#1E2A6E;border-radius:999px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}.myd-a.fill{background:#1E2A6E;color:#fff;border-color:#1E2A6E}
+@media (max-width:640px){.myd-steps{grid-template-columns:1fr}.myd-step+.myd-step{border-left:0}.myd-hd b{font-size:18px}.myd-row{grid-template-columns:44px minmax(0,1fr) auto auto;gap:8px;padding:8px}.myd-rd{font-size:12.5px}}
+html.fh-dark .myd-today{border-color:#2c3672}html.fh-dark .myd-step{border-color:#232b5e}html.fh-dark .myd-b small{color:#c9d2ff}html.fh-dark .myd-b input{background:#10163a;color:#fff;border-color:#3a4585}
+html.fh-dark .myd-stats>div,html.fh-dark .myd-row{background:#171e46;border-color:#273066}html.fh-dark .myd-stats b,html.fh-dark .myd-dt b{color:#e8ecff}html.fh-dark .myd-rd{color:#c9d2ff}
+html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8ecff;border-color:#2c3672}html.fh-dark .myd-pic{background:#1b2350;color:#c9d2ff}html.fh-dark .myd-sum{background:#12301f;color:#bff0d0;border-color:#1d4a30}`;
+    document.head.appendChild(st);
+  }
   async function pageMy(main) {
     const me = window.__frMe;
     if (!me) { main.innerHTML = '<div class="fr-card fr-empty">You are not on the fuel list yet. Please ask your Area Incharge.</div>'; return; }
@@ -993,20 +1027,40 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     const total = days.reduce((t, d) => t + (km(by[d]) || 0), 0);
     const missing = days.filter(d => d < today && !(by[d] && by[d].opening != null && by[d].closing != null)).length;
     const t = by[today] || {};
-    const photoBtn = (k) => rule === 'off' ? '' : `<label class="fv-btn ghost" style="cursor:pointer;margin:0">📷 ${rule === 'required' ? 'Picture *' : 'Picture'}<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden></label><span class="fr-hint" data-phs="${k}"></span>`;
-    main.innerHTML = `<p class="fv-sub">Fuel cycle ${h(cycLabel(cs))}. Add your meter reading when you start (Opening) and when you finish (Closing) every day.</p>
-      <div class="fr-grid" style="margin-bottom:12px">
-        <div class="fr-card" style="margin:0"><div class="fr-hint">KM this cycle</div><div style="font-size:26px;font-weight:700;color:#1E2A6E">${num(total)}</div></div>
-        <div class="fr-card" style="margin:0"><div class="fr-hint">Days missing</div><div style="font-size:26px;font-weight:700;color:${missing ? '#c0392b' : '#2e7d4f'}">${missing}</div></div>
+    // v236: new look — a clear "Today" card with two steps, live KM preview, and a simple day list (no wide table)
+    myCss();
+    const veh = (FR.d.vehicles || []).find((v) => v.id === me.vehicle_type_id) || {};
+    const maxDay = veh.max_km_day ? +veh.max_km_day : null;
+    const prevV = (() => { const ds = Object.keys(by).filter((d) => d < today).sort(); for (let i = ds.length - 1; i >= 0; i--) { const r = by[ds[i]]; if (r.closing != null) return r.closing; if (r.opening != null) return r.opening; } return null; })();
+    const photoBtn = (k) => rule === 'off' ? '' : `<label class="myd-pic">📷 ${rule === 'required' ? 'Picture *' : 'Add picture'}<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden></label><span class="myd-phs" data-phs="${k}"></span>`;
+    const stepDone = (n, label, v, kind) => `<div class="myd-step done"><div class="myd-n">✓</div><div class="myd-b"><small>${n}. ${label}</small><b>${num(v)}</b></div><button class="myd-x" type="button" data-fix="${kind}" title="Saved readings cannot be changed — ask the Super Admin">✎ Correct</button></div>`;
+    const kmT = km(t);
+    const open = d0 => d0 >= addDays(today, -back);
+    const dayRow = (d) => { const r = by[d] || {}, k = km(r), has = r.opening != null || r.closing != null;
+      const state = r.status === 'check' ? ['chk', '⏳ check'] : r.opening != null && r.closing != null ? ['ok', num(k) + ' km'] : r.opening != null ? ['half', 'no closing'] : ['miss', 'missing'];
+      const act = (r.opening == null || r.closing == null) && open(d) && d !== today ? `<button class="myd-a fill" type="button" data-day="${d}">Fill in</button>` : has ? `<button class="myd-a" type="button" data-corr="${d}" title="Ask the Super Admin to correct">✎</button>` : '';
+      return `<div class="myd-row ${state[0]}${d === today ? ' today' : ''}"><div class="myd-dt"><b>${h(fmtDay(d).split(' ')[1] || '')}</b><small>${h(fmtDay(d).split(' ')[0])} ${h(fmtDay(d).split(' ')[2] || '')}</small></div><div class="myd-rd"><span>${r.opening != null ? num(r.opening) : '—'}</span><i>→</i><span>${r.closing != null ? num(r.closing) : '—'}</span></div><span class="myd-st">${state[1]}</span>${act}</div>`; };
+    main.innerHTML = `
+      <div class="fr-card myd-today">
+        <div class="myd-hd"><div><small>TODAY</small><b>${h(fmtDay(today))}</b></div><div class="myd-cyc">Cycle ${h(cycLabel(cs))}</div></div>
+        <div class="myd-steps">
+          ${t.opening != null ? stepDone(1, 'Opening (start of day)', t.opening, 'open') : `<div class="myd-step now"><div class="myd-n">1</div><div class="myd-b"><small>1. Opening — meter reading when you START</small>
+            <input id="my-o" type="number" inputmode="decimal" placeholder="${prevV != null ? 'last reading ' + num(prevV) : 'e.g. 5030'}">
+            <div class="myd-act">${photoBtn('o')}<button class="fv-btn myd-save" id="my-so" type="button">Save Opening</button></div></div></div>`}
+          ${t.closing != null ? stepDone(2, 'Closing (end of day)', t.closing, 'close') : `<div class="myd-step ${t.opening != null ? 'now' : 'wait'}"><div class="myd-n">2</div><div class="myd-b"><small>2. Closing — meter reading when you FINISH</small>
+            <input id="my-c" type="number" inputmode="decimal" placeholder="${t.opening == null ? 'Save Opening first' : 'more than ' + num(t.opening)}"${t.opening == null ? ' disabled' : ''}>
+            <div class="myd-km" id="my-km"></div>
+            <div class="myd-act">${photoBtn('c')}<button class="fv-btn myd-save" id="my-sc" type="button"${t.opening == null ? ' disabled' : ''}>Save Closing</button></div></div></div>`}
+        </div>
+        ${kmT != null ? `<div class="myd-sum">🏍 Today you covered <b>${num(kmT)} km</b>${maxDay ? ` <span>(daily limit ${num(maxDay)} km)</span>` : ''}</div>` : ''}
+        ${t.status === 'check' ? `<div class="myd-note">⏳ Waiting for a check by your Area Incharge: ${h(t.check_note || '')}</div>` : ''}
       </div>
-      <div class="fr-card"><h4>Today — ${h(fmtDay(today))}</h4><div class="fr-grid">
-        <div class="fr-f"><label>Opening reading</label><input id="my-o" type="number" inputmode="decimal" value="${h(t.opening == null ? '' : t.opening)}" placeholder="e.g. 5030"><div style="display:flex;gap:6px;align-items:center;margin-top:6px">${photoBtn('o')}<button class="fv-btn" id="my-so" type="button" style="margin-left:auto">Save Opening</button></div></div>
-        <div class="fr-f"><label>Closing reading</label><input id="my-c" type="number" inputmode="decimal" value="${h(t.closing == null ? '' : t.closing)}" placeholder="${t.opening == null ? 'Add Opening first' : 'more than ' + num(t.opening)}"${t.opening == null ? ' disabled' : ''}><div style="display:flex;gap:6px;align-items:center;margin-top:6px">${photoBtn('c')}<button class="fv-btn" id="my-sc" type="button" style="margin-left:auto"${t.opening == null ? ' disabled' : ''}>Save Closing</button></div></div>
-      </div>${t.status === 'check' ? `<p class="fr-hint" style="color:#a0672b;margin-top:8px">⏳ Waiting for a check: ${h(t.check_note || '')}</p>` : ''}</div>
-      <div class="fr-card"><h4>This cycle</h4><p class="fr-hint">You can fill in <b>missing</b> readings of the last ${back} day(s). A saved reading cannot be changed — tap <b>✎ Correct</b> to ask the Super Admin. Closed months cannot be corrected.</p>
-      <div class="fr-wrap" style="margin-top:8px"><table class="fv-table"><thead><tr><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th></th></tr></thead><tbody>
-      ${days.map(d => { const r = by[d], k = km(r), open = d >= addDays(today, -back); return `<tr><td>${h(fmtDay(d))}</td><td class="fr-n">${r && r.opening != null ? num(r.opening) : '<span class="fr-pill r">missing</span>'}</td><td class="fr-n">${r && r.closing != null ? num(r.closing) : (r && r.opening != null ? '<span class="fr-pill o">missing</span>' : '–')}</td><td class="fr-n">${k == null ? '–' : num(k)}${r && r.status === 'check' ? ' <span class="fr-pill o">check</span>' : ''}</td><td style="text-align:right;white-space:nowrap">${open && d !== today && !(r && r.opening != null && r.closing != null) ? `<button class="fv-btn ghost" data-day="${d}" type="button">Fill in</button>` : ''}${r && (r.opening != null || r.closing != null) ? ` <button class="fv-btn ghost" data-corr="${d}" type="button" title="Ask the Super Admin to correct a saved reading">✎ Correct</button>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div></div>`;
+      <div class="myd-stats"><div><small>KM this cycle</small><b>${num(total)}</b></div><div class="${missing ? 'bad' : 'good'}"><small>Days missing</small><b>${missing}</b></div><div><small>Days done</small><b>${days.filter((d) => km(by[d]) != null).length}</b></div></div>
+      <div class="fr-card myd-list"><h4>This cycle</h4><p class="fr-hint">Fill in <b>missing</b> readings of the last ${back} day(s). A saved reading cannot be changed — tap <b>✎</b> to ask the Super Admin. Closed months cannot be corrected.</p>
+        <div class="myd-rows">${days.map(dayRow).join('')}</div></div>`;
+    // live KM preview while typing the Closing
+    const ci = main.querySelector('#my-c'), kmEl = main.querySelector('#my-km');
+    if (ci && kmEl && t.opening != null) ci.addEventListener('input', () => { const v = +ci.value; if (!ci.value || isNaN(v)) { kmEl.textContent = ''; kmEl.className = 'myd-km'; return; } const k = v - t.opening; kmEl.className = 'myd-km' + (k <= 0 ? ' bad' : maxDay && k > maxDay ? ' warn' : ' ok'); kmEl.textContent = k <= 0 ? `Closing must be more than ${num(t.opening)}` : `= ${num(k)} km today${maxDay && k > maxDay ? ` — above the daily limit of ${num(maxDay)} km` : ''}`; });
     const photos = { o: null, c: null };
     main.querySelectorAll('[data-ph]').forEach(inp => inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return; const k = inp.dataset.ph, st = main.querySelector(`[data-phs="${k}"]`);
@@ -1022,22 +1076,19 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     const go = async (kind, day, value, photoKey, btn) => {
       if (value === '' || isNaN(+value)) { say('Please type the meter reading (numbers only)'); return; }
       if (photoKey && rule === 'required' && !photos[photoKey]) { say('Please add a picture of the meter'); return; }
-      if (kind === 'close') { const o = (by[day] || {}).opening; if (o != null && +value > o && !confirm(`Today you covered ${num(+value - o)} KM.\n\nSave Closing ${num(+value)}?`)) return; }
       btn.disabled = true; const old = btn.textContent; btn.textContent = 'Saving…';
       try {
         let pid = null;
         if (photoKey && photos[photoKey]) { try { pid = await upload(photoKey, day); } catch (e) { pid = rule === 'required' ? 'failed' : null; say('The picture could not be saved in Google Drive (' + em(e) + '). Your reading is saved without it.'); } }
-        const inp = main.querySelector(kind === 'open' ? '#my-o' : '#my-c'), card = inp ? inp.closest('.fr-card') : null;
-        const r = await saveReading(me.id, day, kind, +value, pid, { host: card, input: inp, after: card ? card.querySelector('.fr-grid') : null, done: () => pageMy(main) });
+        const inp = main.querySelector(kind === 'open' ? '#my-o' : '#my-c'), card = inp ? inp.closest('.myd-step') : null;
+        const r = await saveReading(me.id, day, kind, +value, pid, { host: card || main, input: inp, after: card ? card.querySelector('.myd-act') : null, done: () => pageMy(main) });
         if (r) { say(r.status === 'check' ? 'Saved and sent for a check' : 'Saved ✓'); pageMy(main); }
-      } finally { btn.disabled = false; btn.textContent = old; }
+      } finally { if (document.body.contains(btn)) { btn.disabled = false; btn.textContent = old; } }
     };
-    main.querySelector('#my-so').onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.target);
-    main.querySelector('#my-sc').onclick = (e) => go('close', today, main.querySelector('#my-c').value.trim(), 'c', e.target);
+    const so = main.querySelector('#my-so'); if (so) so.onclick = (e) => go('open', today, main.querySelector('#my-o').value.trim(), 'o', e.currentTarget);
+    const sc = main.querySelector('#my-sc'); if (sc) sc.onclick = (e) => go('close', today, main.querySelector('#my-c').value.trim(), 'c', e.currentTarget);
+    main.querySelectorAll('[data-fix]').forEach((b) => (b.onclick = () => { const k = b.dataset.fix; corrModal(me.id, today, k, k === 'open' ? t.opening : t.closing, null, () => pageMy(main)); }));
     main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => readingModal(me.id, b.dataset.day, by[b.dataset.day] || {}, () => pageMy(main)));
-    // v227: saved values are locked — today's boxes become read-only with "✎ Correct"; pick which reading to correct
-    const lockBox = (inpId, btnId, kind) => { const inp = main.querySelector('#' + inpId), b = main.querySelector('#' + btnId); const v = kind === 'open' ? t.opening : t.closing; if (!inp || !b || v == null) return; inp.readOnly = true; inp.style.background = '#f3f5fb'; b.textContent = '✎ Correct'; b.classList.add('ghost'); b.onclick = () => corrModal(me.id, today, kind, v, null, () => pageMy(main)); };
-    lockBox('my-o', 'my-so', 'open'); lockBox('my-c', 'my-sc', 'close');
     main.querySelectorAll('[data-corr]').forEach(b => b.onclick = () => { const d = b.dataset.corr, r = by[d] || {};
       if (r.opening != null && r.closing != null) { const k = prompt('Which reading is wrong?\n1 = Opening (' + num(r.opening) + ')\n2 = Closing (' + num(r.closing) + ')', '1'); if (k === null) return; corrModal(me.id, d, String(k).trim() === '2' ? 'close' : 'open', String(k).trim() === '2' ? r.closing : r.opening, null, () => pageMy(main)); }
       else corrModal(me.id, d, r.opening != null ? 'open' : 'close', r.opening != null ? r.opening : r.closing, null, () => pageMy(main)); });
@@ -1070,7 +1121,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
           <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button></div>
         <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Reason</th><th>Asked by</th><th></th></tr></thead><tbody>
         ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div></td><td>${h(c.reason)}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
-          <td style="white-space:nowrap"><button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
+          <td style="white-space:nowrap"><button class="fv-btn ghost" type="button" data-mon="${h(c.person_id + '|' + c.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
       host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) list.forEach((c) => sel.add(String(c.id))); paint(); };
       host.querySelectorAll('[data-cs]').forEach((cb) => (cb.onchange = () => { const id = cb.dataset.cs; cb.checked ? sel.add(id) : sel.delete(id); paint(); }));
       const decide = async (ids, approve) => {
@@ -1263,7 +1314,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
       <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span></div>
       ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
-        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
+        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
       <div class="fr-tb frd-tb stuck">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
@@ -1273,7 +1324,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
         <span class="frd-cnt" id="d-cnt"></span>
         <span style="flex:1"></span>${isSuperAdmin() ? '<button class="fv-btn ghost" id="d-del" type="button" style="color:#b3261e">🗑 Delete readings…</button>' : ''}<button class="fv-btn ghost" id="d-csv" type="button">Download (CSV)</button>
       </div>
-      <div class="fr-wrap"><table class="fv-table frd" style="font-size:12px"><thead><tr><th class="frd-name">Rider</th><th class="frd-num">KM</th><th class="frd-num">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
+      <div class="fr-wrap frd-scroll"><table class="fv-table frd" style="font-size:12px"><thead><tr><th class="frd-name">Rider</th><th class="frd-num">KM</th><th class="frd-num">Missing</th>${shown.map(d => `<th class="frd-d${d === today ? ' today' : ''}" title="${h(fmtDay(d))}"><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00').getDay()]}</small>${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
       ${people.map(p => `<tr><td class="frd-name">${h(p.full_name)}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')} · ${h(nm(FR.d.regions, p.region_id))}</div></td><td class="frd-num"><b>${num(tot(p))}</b></td><td class="frd-num">${miss(p) ? `<span class="fr-pill r">${miss(p)}</span>` : '0'}</td>${shown.map(d => cell(p, d)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + shown.length}" class="fr-empty">No riders with a login in this selection.</td></tr>`}
       </tbody></table></div>
       <p class="fr-hint">People without a login (couriers etc.) are entered monthly on the "Monthly entry" page.</p>`;
@@ -1371,6 +1422,51 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     unsavedCard(main, f.cycle, end, by, pById, canEnter, redraw);   // v228: readings stopped and not saved
   }
 
+  // v236: "📅 Month" — the rider's whole cycle opens right under the row (inside the pop-up), click again to close
+  if (!window.__frMonth) {
+    window.__frMonth = true;
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest && e.target.closest('[data-mon]'); if (!b) return;
+      e.preventDefault();
+      const tr = b.closest('tr'); if (!tr) return;
+      const nx = tr.nextElementSibling;
+      if (nx && nx.classList.contains('frm-row')) { nx.remove(); b.classList.remove('on'); return; }
+      const [pid, day] = b.dataset.mon.split('|');
+      const cols = tr.children.length, st = cycleStart(day), en = cycleEnd(st);
+      const row = document.createElement('tr'); row.className = 'frm-row';
+      row.innerHTML = `<td colspan="${cols}"><div class="frm-box">Loading the month…</div></td>`; tr.after(row); b.classList.add('on');
+      const [rd, us, pp] = await Promise.all([
+        sb.from('fr_readings').select('day, opening, closing, status, check_note').eq('person_id', pid).gte('day', st).lte('day', en).order('day'),
+        sb.from('fr_corrections').select('day, kind, old_value, new_value, status').eq('person_id', pid).gte('day', st).lte('day', en),
+        sb.from('fr_people').select('full_name, employee_id, vehicle_type_id').eq('id', pid).maybeSingle()]);
+      const box = row.querySelector('.frm-box'); if (!box) return;
+      if (rd.error) { box.textContent = 'Could not load: ' + rd.error.message; return; }
+      const by = {}; (rd.data || []).forEach((r) => { by[r.day] = r; });
+      const cor = {}; ((us && us.data) || []).forEach((c) => { (cor[c.day] = cor[c.day] || []).push(c); });
+      const veh = pp && pp.data ? (FR.d.vehicles || []).find((v) => v.id === pp.data.vehicle_type_id) : null;
+      const max = veh && veh.max_km_day ? +veh.max_km_day : null;
+      const today = pkToday(); let tot = 0, miss = 0;
+      const days = cycleDays(st).filter((d) => d <= today);
+      const cells = days.map((d) => {
+        const r = by[d] || {}, km = r.opening != null && r.closing != null ? r.closing - r.opening : null; if (km != null) tot += km;
+        const cls = d === day ? ' me' : r.status === 'check' ? ' chk' : r.opening == null && r.closing == null ? ' miss' : r.closing == null ? ' half' : max && km > max ? ' big' : '';
+        if (r.opening == null && r.closing == null) miss++;
+        const cc = (cor[d] || []).map((c) => `${c.kind === 'open' ? 'O' : 'C'} ${num(c.old_value)}→${num(c.new_value)} (${c.status})`).join('; ');
+        return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${cc ? '<i>✎</i>' : ''}</div>`;
+      }).join('');
+      box.innerHTML = `<div class="frm-h"><b>${h(pp && pp.data ? pp.data.full_name : '')}</b> · ${h(cycLabel(st))} · <b>${num(tot)} km</b> so far · ${miss} day(s) missing${max ? ' · daily limit ' + num(max) + ' km' : ''} <span class="frm-k"><i class="me"></i>this day <i class="chk"></i>check <i class="big"></i>over limit <i class="miss"></i>missing</span></div><div class="frm-g">${cells}</div><div class="fr-hint" style="margin:6px 0 0">Each box: Opening · Closing · KM. ✎ = a correction was asked for that day (hover for details).</div>`;
+    });
+    const st = document.createElement('style');
+    st.textContent = `.frm-row>td{background:#f6f8fd!important;padding:8px!important}.frm-box{font-size:12px}.frm-h{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.frm-k{margin-left:auto;display:inline-flex;gap:8px;align-items:center;font-size:11px;color:#5c6480}.frm-k i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:2px;vertical-align:-2px}
+.frm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}.frm-d{position:relative;background:#fff;border:1px solid #e3e7f2;border-radius:8px;padding:5px 6px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
+.frm-d small{color:#6a7397;font-size:10.5px}.frm-d span{font-size:11.5px;color:#33406e}.frm-d b{font-size:11.5px}.frm-d i{position:absolute;top:3px;right:5px;font-style:normal;color:#5b6fd6}
+.frm-d.me,.frm-k i.me{outline:2px solid #1E2A6E;background:#eef1ff}.frm-d.chk,.frm-k i.chk{background:#fff3df}.frm-d.big,.frm-k i.big{background:#fdeceb}.frm-d.big b{color:#b3261e}.frm-d.miss,.frm-k i.miss{background:#f3f4f8;color:#9aa1b8}.frm-d.half{background:#fff8ec}
+[data-mon].on{background:#1E2A6E!important;color:#fff!important}
+html.fh-dark .frm-row>td{background:#11173d!important}html.fh-dark .frm-d{background:#1b2350;border-color:#2c3672}html.fh-dark .frm-d span{color:#c9d2ff}html.fh-dark .frm-d.me{background:#2a3580}`;
+    document.head.appendChild(st);
+  }
+
   // v233: buttons for "Correction requests", "Waiting for a check" and "Stopped — not saved".
   //   Something waiting → dark button with the count; nothing → plain button. Click → the list in a pop-up.
   //   After an Approve / Reject the page is drawn again and the open pop-up shows the new list (closes when empty).
@@ -1383,6 +1479,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
 .frd-pb{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;border:1px solid #d6dbec;background:#fff;color:#4a5578;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:transform .15s,box-shadow .2s}
 .frd-pb:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,42,110,.12)}
 .frd-pb.on{background:#1E2A6E;border-color:#1E2A6E;color:#fff;box-shadow:0 4px 12px rgba(30,42,110,.25)}
+#main-content #frd-pend .frd-pb.on{background:#1E2A6E!important;border-color:#1E2A6E!important;color:#fff!important}
 .frd-pb .n{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e5484d;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
 .frd-pb.wait{opacity:.6;cursor:progress}
 html.fh-dark .frd-pb{background:#1b2350;border-color:#2c3672;color:#c9d2ff}html.fh-dark .frd-pb.on{background:#5b6fd6;border-color:#5b6fd6;color:#fff}
@@ -1390,6 +1487,10 @@ html.fh-dark .frd-pb{background:#1b2350;border-color:#2c3672;color:#c9d2ff}html.
 .frd-pop .fr-card>h4{display:none}
 #main-content .frd-tb.stuck{position:sticky;top:var(--frd-top,0px);z-index:7;background:rgba(246,248,253,.97);margin-left:-6px;margin-right:-6px;padding:8px 6px;border-radius:12px;box-shadow:0 6px 14px -10px rgba(30,42,110,.35)}
 html.fh-dark #main-content .frd-tb.stuck{background:rgba(16,22,58,.97)}
+#main-content .frd-scroll{max-height:var(--frd-max,calc(100vh - 220px));overflow:auto;overscroll-behavior:contain}
+#main-content .frd-scroll thead th{position:sticky;top:0;z-index:4;background-color:#1E2A6E}
+#main-content .frd-scroll th.frd-name{left:0;z-index:5} #main-content .frd-scroll td.frd-name{position:sticky;left:0;z-index:2;background:#fff;box-shadow:2px 0 4px -2px rgba(30,42,110,.18)}
+html.fh-dark #main-content .frd-scroll td.frd-name{background:#141b44}
 @media (max-width:700px){#main-content .frd-tb.stuck{position:static;box-shadow:none;background:transparent;margin:0;padding:0}}
 .frd-cnt{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 12px;border-radius:999px;background:#eef1fb;color:#1E2A6E;font-size:13px;white-space:nowrap}
 .frd-cnt small{opacity:.7}.frd-cnt .pk{color:#b3261e;font-weight:700}
@@ -1399,7 +1500,11 @@ html.fh-dark .frd-cnt{background:#1d2558;color:#d6dcff}html.fh-dark .frd-cnt .pk
   function drBar(main, show) {
     drCss();
     // the filter row sticks just under the page title bar (which itself stays on top while scrolling)
-    const setTop = () => { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); if (!t) return; const cs = getComputedStyle(t); const v = /sticky|fixed/.test(cs.position) ? t.offsetHeight + (parseFloat(cs.top) || 0) : 0; main.style.setProperty('--frd-top', v + 'px'); };
+    const setTop = () => { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); if (!t) return; const cs = getComputedStyle(t); const v = /sticky|fixed/.test(cs.position) ? t.offsetHeight + (parseFloat(cs.top) || 0) : 0; main.style.setProperty('--frd-top', v + 'px');
+      // v236: the rider grid scrolls inside itself so its heading row (dates) stays visible; it fits the screen under the title bar + filter row
+      const tb = main.querySelector('.frd-tb'); const tbH = tb && getComputedStyle(tb).position === 'sticky' ? tb.offsetHeight + 8 : 0;
+      main.style.setProperty('--frd-max', Math.max(320, window.innerHeight - v - tbH - 24) + 'px'); };
+    if (!window.__frdResize) { window.__frdResize = true; window.addEventListener('resize', () => { const m = document.getElementById('main-content'); if (m && m.querySelector('.frd-tb')) { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); const v = t ? t.offsetHeight : 0; const tb = m.querySelector('.frd-tb'); m.style.setProperty('--frd-max', Math.max(320, window.innerHeight - v - (tb && getComputedStyle(tb).position === 'sticky' ? tb.offsetHeight + 8 : 0) - 24) + 'px'); } }); }
     setTop(); if (!window.__frdTopRO && window.ResizeObserver) { const t = document.querySelector('#app-shell .topbar, .main-area .topbar'); if (t) { window.__frdTopRO = new ResizeObserver(() => { const m = document.getElementById('main-content'); if (m && m.querySelector('.frd-tb')) setTop(); }); window.__frdTopRO.observe(t); } }
     DR.cards = {}; DR.n = {}; DR.ready = {}; DR.show = show;
     const bar = document.createElement('div'); bar.className = 'frd-pend'; bar.id = 'frd-pend';
@@ -1444,12 +1549,36 @@ html.fh-dark .frd-cnt{background:#1d2558;color:#d6dcff}html.fh-dark .frd-cnt .pk
     try { const { data, error } = await sb.from('fr_unsaved').select('*').gte('day', from).lte('day', to).order('tried_at', { ascending: false }).limit(1000); if (error) { drAttach('uns', null, 0); return; } list = data || []; } catch (_e) { drAttach('uns', null, 0); return; }
     const seen = new Set();
     list = list.filter((u) => { const p = pById[u.person_id]; if (!p) return false; const r = by[u.person_id + '|' + u.day] || {}; if ((u.kind === 'open' ? r.opening : r.closing) != null) return false; const k = u.person_id + '|' + u.day + '|' + u.kind; if (seen.has(k)) return false; seen.add(k); return true; });
+    list = list.filter((u) => !u.seen_at);   // v236: "✓ Mark read" hides a line (migration_116)
     if (!list.length) { drAttach('uns', null, 0); return; }
+    // riders' mobile numbers for WhatsApp
+    const phone = {};
+    try { const pids = [...new Set(list.map((u) => (pById[u.person_id] || {}).profile_id).filter(Boolean))]; if (pids.length) { const { data } = await sb.from('profiles').select('id, phone').in('id', pids); (data || []).forEach((x) => { phone[x.id] = x.phone; }); } } catch (_e) {}
+    const waNum = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '0' ? '92' + d.slice(1) : d.length === 10 && d[0] === '3' ? '92' + d : d.length >= 11 ? d : ''; };
+    const back = FR.d.settings.back_days == null ? 2 : FR.d.settings.back_days;
+    const waText = (u, p) => `Assalam o Alaikum ${p.full_name || ''},\nFieldHub: aap ki ${fmtDay(u.day)} ki ${u.kind === 'open' ? 'Opening' : 'Closing'} reading ${num(u.value)} SAVE NAHI HUI (${String(u.problem || 'limit se zyada').split('\n')[0]}).\nBarah-e-karam app mein My Fuel Readings khol kar sahi reading dobara likhein. Agar reading bilkul theek hai to wajah likh kar "Send for check" dabayein.\nShukriya.`;
+    const sel = new Set();
     const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#f1b3ad'; host.id = 'fr-unsaved';
-    host.innerHTML = `<h4>⚠ Stopped — not saved (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">These riders typed a reading above the limit and did <b>not</b> send it for a check, so nothing was saved and the day is still missing. Call the rider: he can type it again within the last ${FR.d.settings.back_days == null ? 2 : FR.d.settings.back_days} days${canEnter ? ', or click <b>Enter</b> to type the right reading yourself' : ''}. A line goes away when the reading is saved.</p>
-      <div class="fr-wrap"><table class="fv-table"><thead><tr><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Typed</th><th>Problem</th><th>When</th><th></th></tr></thead><tbody>
-      ${list.map((u) => { const p = pById[u.person_id]; return `<tr><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:320px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${canEnter(p) ? `<button class="fv-btn ghost" type="button" data-unen="${h(u.person_id + '|' + u.day)}">Enter</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
-    host.querySelectorAll('[data-unen]').forEach((b) => (b.onclick = () => { const [pid, d] = b.dataset.unen.split('|'), p = pById[pid]; readingModal(pid, d, Object.assign({}, by[pid + '|' + d] || {}), redraw, p.full_name + ' · ' + (p.employee_id || '')); }));
+    const markRead = async (ids) => {
+      if (!ids.length) return;
+      const { data, error } = await sb.rpc('fr_unsaved_seen', { p_ids: ids.map((x) => +x || x) });
+      if (error) { say(/fr_unsaved_seen|function/i.test(error.message || '') ? 'Please run migration_116.sql in Supabase first.' : errText(error)); return; }
+      say((data || ids.length) + ' marked as read'); redraw();
+    };
+    const paint = () => {
+      host.innerHTML = `<h4>⚠ Stopped — not saved (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">These riders typed a reading above the limit and did <b>not</b> send it for a check, so nothing was saved and the day is still missing. Send the rider a <b>💬 WhatsApp</b> message (ready-made text) — he can type it again within the last ${back} days${canEnter ? ', or click <b>Enter</b> to type the right reading yourself' : ''}. <b>✓ Mark read</b> takes a line off this list (it also goes away by itself once the reading is saved).</p>
+      <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uns-all" ${sel.size && sel.size === list.length ? 'checked' : ''}> Select all</label>
+        <button class="fv-btn" type="button" id="uns-read" ${sel.size ? '' : 'disabled'}>✓ Mark selected as read${sel.size ? ' (' + sel.size + ')' : ''}</button></div>
+      <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Typed</th><th>Problem</th><th>When</th><th></th></tr></thead><tbody>
+      ${list.map((u) => { const p = pById[u.person_id]; const wn = waNum(phone[p.profile_id]); return `<tr><td><input type="checkbox" data-us="${h(u.id)}" ${sel.has(String(u.id)) ? 'checked' : ''}></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:300px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td>
+        <td style="white-space:nowrap">${wn ? `<a class="fv-btn ghost" style="color:#128c4a;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${wn}?text=${encodeURIComponent(waText(u, p))}" title="Open WhatsApp with a ready-made message">💬 WhatsApp</a>` : '<span class="fr-hint" title="No mobile number on his login">no number</span>'} <button class="fv-btn ghost" type="button" data-mon="${h(u.person_id + '|' + u.day)}">📅 Month</button> ${canEnter(p) ? `<button class="fv-btn ghost" type="button" data-unen="${h(u.person_id + '|' + u.day)}">Enter</button>` : ''} <button class="fv-btn" type="button" data-usr="${h(u.id)}">✓ Mark read</button></td></tr>`; }).join('')}</tbody></table></div>`;
+      host.querySelectorAll('[data-unen]').forEach((b) => (b.onclick = () => { const [pid, d] = b.dataset.unen.split('|'), p = pById[pid]; readingModal(pid, d, Object.assign({}, by[pid + '|' + d] || {}), redraw, p.full_name + ' · ' + (p.employee_id || '')); }));
+      host.querySelectorAll('[data-us]').forEach((x) => (x.onchange = () => { x.checked ? sel.add(x.dataset.us) : sel.delete(x.dataset.us); paint(); }));
+      const all = host.querySelector('#uns-all'); if (all) all.onchange = () => { sel.clear(); if (all.checked) list.forEach((u) => sel.add(String(u.id))); paint(); };
+      const rd = host.querySelector('#uns-read'); if (rd) rd.onclick = () => markRead([...sel]);
+      host.querySelectorAll('[data-usr]').forEach((x) => (x.onclick = () => markRead([x.dataset.usr])));
+    };
+    paint();
     drAttach('uns', host, list.length);
   }
 
