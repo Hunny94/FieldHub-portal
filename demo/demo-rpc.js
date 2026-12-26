@@ -270,6 +270,7 @@
     fr_correction_request: (a, c) => {
       const r = T('fr_readings').find((y) => y.person_id === a.p_person && y.day === a.p_day); const old = r ? (a.p_kind === 'open' ? r.opening : r.closing) : null;
       if (old == null) throw new Error('There is no saved reading to correct — just fill it in.');
+      if (r.status === 'check' && r.check_kind === a.p_kind) throw new Error('This reading is still waiting for a check — just tap ✎ Change and type the right value.');   // v240
       if (!String(a.p_reason || '').trim()) throw new Error('Please write why the reading is wrong.');
       if (T('fr_corrections').some((x) => x.person_id === a.p_person && x.day === a.p_day && x.kind === a.p_kind && x.status === 'pending')) throw new Error('A correction for this reading is already waiting for the Super Admin.');
       return D.ins('fr_corrections', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, old_value: old, new_value: +a.p_value, reason: a.p_reason, status: 'pending', requested_by: c.uid, requested_at: now() })[0].id;
@@ -282,7 +283,9 @@
       if (!isSuper(c)) throw new Error('Only the Super Admin can do this.');
       if (!a.p_approve && !String(a.p_note || '').trim()) throw new Error('Please write why the correction is rejected.');
       let n = 0; T('fr_corrections').filter((x) => (a.p_ids || []).map(String).includes(String(x.id)) && x.status === 'pending').forEach((x) => {
-        if (a.p_approve) { const r = T('fr_readings').find((y) => y.person_id === x.person_id && y.day === x.day); if (r) D.upd('fr_readings', [r], x.kind === 'open' ? { opening: x.new_value } : { closing: x.new_value }); }
+        const r = T('fr_readings').find((y) => y.person_id === x.person_id && y.day === x.day);
+        if (x.kind === 'meter') { if (r) D.upd('fr_readings', [r], a.p_approve ? { status: 'ok', check_kind: null, meter_change: true, check_note: (r.check_note || '') + ' — Meter change approved' } : { opening: null, open_photo: null, status: 'ok', check_kind: null, check_note: 'Cleared by reviewer: meter change rejected — ' + a.p_note }); }   // v240
+        else if (a.p_approve && r) { const ck = r.status === 'check' && r.check_kind === x.kind; D.upd('fr_readings', [r], Object.assign(x.kind === 'open' ? { opening: x.new_value } : { closing: x.new_value }, ck ? { status: 'ok', check_kind: null, check_note: (r.check_note || '') + ' — replaced by correction' } : {})); }
         D.upd('fr_corrections', [x], { status: a.p_approve ? 'approved' : 'rejected', decided_by: c.uid, decided_at: now(), decision_note: a.p_note || null }); n++; });
       return n;
     },
@@ -446,7 +449,7 @@
       const veh = D.find('fr_vehicle_types', x.vehicle_type_id) || {};
       let r = T('fr_readings').find((y) => y.person_id === x.id && y.day === a.p_day);
       // v227: like migration_110 — a saved value is locked except for the Super Admin
-      if (r && !isSuper(c) && ((a.p_kind === 'open' && r.opening != null && +r.opening !== v) || (a.p_kind === 'close' && r.closing != null && +r.closing !== v))) return err('LOCKED|This reading is already saved and cannot be changed. Please send a correction request to the Super Admin.');
+      if (r && !isSuper(c) && !(r.status === 'check' && r.check_kind === a.p_kind) && ((a.p_kind === 'open' && r.opening != null && +r.opening !== v) || (a.p_kind === 'close' && r.closing != null && +r.closing !== v))) return err('LOCKED|This reading is already saved and cannot be changed. Please send a correction request to the Super Admin.');
       const prev = T('fr_readings').filter((y) => y.person_id === x.id && y.day < a.p_day && (y.closing != null || y.opening != null)).sort((p, q) => q.day < p.day ? -1 : 1)[0];
       const prevV = prev ? (prev.closing != null ? prev.closing : prev.opening) : null;
       let problem = null;
@@ -454,6 +457,17 @@
         if (r && r.closing != null && v >= r.closing) return err('Opening must be less than this day\'s Closing (' + r.closing + ').');
         if (!isSuper(c) && prev && prev.opening != null && prev.closing == null) return err('Please add the Closing of ' + prev.day + ' first (its Opening is ' + prev.opening + '). A new day can start only after the last day is closed.');   // v237 (migration_117)
         if (!isSuper(c) && prev && prev.closing != null && v === +prev.closing) return err('Opening ' + v + ' is the same as your last Closing (' + prev.closing + ' on ' + prev.day + '). Home-to-duty distance must not be added — official mileage only. Please type the meter reading when you START duty today.');
+        const csd = String((T('fr_settings')[0] || {}).cycle_start_day || 16).padStart(2, '0'), first = a.p_day.slice(8) === csd;   // v240 meter change on the first day
+        if (prevV != null && v < prevV && String(a.p_reason || '').startsWith('METER|')) {
+          if (!first && !isSuper(c)) return err('A meter change can only be entered on the first day of the month, not in the middle of the month. Ask your Area Incharge.');
+          const why = String(a.p_reason).slice(6).trim(); if (!why) return err('Please write why the meter was changed.');
+          const patch = { opening: v, open_photo: a.p_photo || null, status: 'check', check_kind: 'open', check_note: '🔧 Meter changed: last reading ' + prevV + ' (' + prev.day + ') → new meter starts at ' + v + ' — Reason: ' + why, entered_by: c.uid, updated_at: now() };
+          if (r) D.upd('fr_readings', [r], patch); else r = D.ins('fr_readings', Object.assign({ person_id: x.id, day: a.p_day, closing: null }, patch))[0];
+          const ex = T('fr_corrections').find((q) => q.person_id === x.id && q.day === a.p_day && q.kind === 'meter' && q.status === 'pending');
+          if (ex) D.upd('fr_corrections', [ex], { new_value: v, old_value: prevV, reason: why }); else D.ins('fr_corrections', { person_id: x.id, day: a.p_day, kind: 'meter', old_value: prevV, new_value: v, reason: why, status: 'pending', requested_by: c.uid, requested_at: now() });
+          return { id: r.id, status: 'check' };
+        }
+        if (prevV != null && v < prevV && first && !isSuper(c)) return err('LOWER|Opening ' + v + ' is lower than your last reading ' + prevV + ' (' + prev.day + '). If it is a typing mistake, change it. If your meter was changed, choose "My meter was changed" and add a photo of the new meter.');
         if (prevV != null && v <= prevV && !isSuper(c)) return err('Opening ' + v + ' is ' + (v === +prevV ? 'the same as' : 'lower than') + ' your last reading ' + prevV + ' (' + prev.day + '). A meter cannot go back — please type the correct meter reading when you START duty (official mileage only). If the meter was changed, ask your Area Incharge.');   // v239 (migration_119)
         if (prevV != null && v <= prevV) problem = 'Opening ' + v + ' must be more than the last reading ' + prevV + ' (' + prev.day + ').';
         // v238 (migration_118): overnight km above the limit are saved without approval (shown with 🌙 on Daily Readings)
@@ -466,7 +480,7 @@
       if (ref != null && String(Math.trunc(v)).length > String(Math.trunc(ref)).length && !a.p_confirm) return err('DIGITS|' + v + ' has more digits than the last reading ' + ref + '. Please type it again to confirm.');
       if (problem && !String(a.p_reason || '').trim()) return err('CHECK|' + problem);
       const patch = a.p_kind === 'open' ? { opening: v, open_photo: a.p_photo || (r && r.open_photo) || null } : { closing: v, close_photo: a.p_photo || (r && r.close_photo) || null };
-      Object.assign(patch, problem ? { status: 'check', check_kind: a.p_kind, check_note: problem + ' — Reason: ' + String(a.p_reason).trim() } : {}, { entered_by: c.uid, updated_at: now() });
+      Object.assign(patch, problem ? { status: 'check', check_kind: a.p_kind, check_note: problem + ' — Reason: ' + String(a.p_reason).trim() } : (r && r.status === 'check' && r.check_kind === a.p_kind ? { status: 'ok', check_kind: null, check_note: null } : {}), { entered_by: c.uid, updated_at: now() });
       if (r) D.upd('fr_readings', [r], patch); else r = D.ins('fr_readings', Object.assign({ person_id: x.id, day: a.p_day, opening: null, closing: null, status: 'ok' }, patch))[0];
       return { id: r.id, status: problem ? 'check' : 'ok' };
     },
