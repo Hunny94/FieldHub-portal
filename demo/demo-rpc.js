@@ -20,6 +20,23 @@
   const ok = (data) => D.J(200, data === undefined ? null : data);
   const prof = (id) => D.find('profiles', id);
   const isSuper = (c) => c.me && c.me.role === 'super_admin';
+  // v241 (migration_121): reading rules for corrections and the next saved day
+  const frIsMtr = (pid, day) => T('fr_readings').some((r) => r.person_id === pid && r.day === day && r.meter_change) || T('fr_corrections').some((q) => q.person_id === pid && q.day === day && q.kind === 'meter' && q.status === 'pending');
+  const frNext = (pid, day) => { const n = T('fr_readings').filter((r) => r.person_id === pid && r.day > day && (r.opening != null || r.closing != null)).sort((x, y) => x.day < y.day ? -1 : 1)[0]; if (!n || frIsMtr(pid, n.day)) return null; return { day: n.day, v: +(n.opening != null ? n.opening : n.closing) }; };
+  const frEff = (pid, day, kind, batch) => { const q = T('fr_corrections').filter((x) => x.person_id === pid && x.day === day && x.kind === kind && x.status === 'pending' && (!batch || batch.includes(String(x.id)))).pop(); if (q) return +q.new_value; const r = T('fr_readings').find((x) => x.person_id === pid && x.day === day); const v = r ? (kind === 'open' ? r.opening : r.closing) : null; return v == null ? null : +v; };
+  function frRuleIssue(pid, day, kind, v, batch, rider, old) {
+    const out = []; const o = kind === 'open' ? v : frEff(pid, day, 'open', batch), cl = kind === 'close' ? v : frEff(pid, day, 'close', batch);
+    const hint = (d) => rider ? ' If the reading of ' + d + ' is wrong, send a correction for ' + d + ' first, then this one.' : '';
+    if (o != null && cl != null && cl <= o && (old == null || (kind === 'open' && old < cl) || (kind === 'close' && old > o))) out.push('the Closing ' + cl + ' would not be more than the Opening ' + o + ' of the same day (' + day + ').' + (rider ? ' If the ' + (kind === 'open' ? 'Closing' : 'Opening') + ' of ' + day + ' is wrong, send a correction for it first, then this one.' : ''));
+    const rows = T('fr_readings').filter((r) => r.person_id === pid && (r.opening != null || r.closing != null)).sort((x, y) => x.day < y.day ? -1 : 1);
+    if (kind === 'open' && !frIsMtr(pid, day)) { const p = rows.filter((r) => r.day < day).pop(); if (p) { const po = frEff(pid, p.day, 'open', batch), pc = frEff(pid, p.day, 'close', batch), pv = pc != null ? pc : po;
+      if (pc != null && v === pc) out.push('Opening ' + v + ' is the same as the Closing of ' + p.day + ' (' + pc + ') — home-to-duty distance must not be added, official mileage only.');
+      else if (pv != null && v <= pv && (old == null || old > pv)) out.push('Opening ' + v + ' is ' + (v === pv ? 'the same as' : 'lower than') + ' the ' + (pc != null ? 'Closing' : 'Opening') + ' of ' + p.day + ' (' + pv + ') — a meter cannot go back.' + hint(p.day)); } }
+    if (kind === 'close' || cl == null) { const n = rows.find((r) => r.day > day); if (n && !frIsMtr(pid, n.day)) { const no = frEff(pid, n.day, 'open', batch), nc = frEff(pid, n.day, 'close', batch), nv = no != null ? no : nc;
+      if (kind === 'close' && no != null && v === no) out.push('Closing ' + v + ' is the same as the Opening of ' + n.day + ' (' + no + ') — home-to-duty distance must not be added, official mileage only.');
+      else if (nv != null && v >= nv && (old == null || old < nv)) out.push((kind === 'open' ? 'Opening ' : 'Closing ') + v + ' is ' + (v === nv ? 'the same as' : 'more than') + ' the ' + (no != null ? 'Opening' : 'Closing') + ' of ' + n.day + ' (' + nv + ') — a meter cannot go back.' + hint(n.day)); } }
+    return out.length ? out.join(' · ') : null;
+  }
   const isAdm = (c) => c.me && (c.me.role === 'super_admin' || c.me.role === 'admin');
   const notice = (userId, kind, title, body) => D.ins('expiry_notices', { user_id: userId, kind, title, body, read_at: null });
   const toolName = (it) => { const t = D.find('tool_types', it.tool_type_id); return t ? t.name : 'Tool'; };
@@ -271,6 +288,7 @@
       const r = T('fr_readings').find((y) => y.person_id === a.p_person && y.day === a.p_day); const old = r ? (a.p_kind === 'open' ? r.opening : r.closing) : null;
       if (old == null) throw new Error('There is no saved reading to correct — just fill it in.');
       if (r.status === 'check' && r.check_kind === a.p_kind) throw new Error('This reading is still waiting for a check — just tap ✎ Change and type the right value.');   // v240
+      if (!isSuper(c)) { const bad = frRuleIssue(a.p_person, a.p_day, a.p_kind, +a.p_value, null, true, +old); if (bad) throw new Error('NOT SENT — ' + bad); }   // v241
       if (!String(a.p_reason || '').trim()) throw new Error('Please write why the reading is wrong.');
       if (T('fr_corrections').some((x) => x.person_id === a.p_person && x.day === a.p_day && x.kind === a.p_kind && x.status === 'pending')) throw new Error('A correction for this reading is already waiting for the Super Admin.');
       return D.ins('fr_corrections', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, old_value: old, new_value: +a.p_value, reason: a.p_reason, status: 'pending', requested_by: c.uid, requested_at: now() })[0].id;
@@ -279,9 +297,15 @@
     fr_unsaved_seen: (a, c) => { const ids = (a.p_ids || []).map(String); const rows = T('fr_unsaved').filter((u) => ids.includes(String(u.id)) && !u.seen_at); D.upd('fr_unsaved', rows, { seen_at: now(), seen_by: c && c.uid }); return rows.length; },   // v236
     fr_unsaved_note: (a, c) => { D.ins('fr_unsaved', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, value: a.p_value, problem: a.p_problem, tried_at: now() }); return null; },   // v228
     fr_correction_cancel: (a, c) => { const x = T('fr_corrections').find((y) => String(y.id) === String(a.p_id) && y.status === 'pending'); if (!x) throw new Error('This request cannot be cancelled.'); D.upd('fr_corrections', [x], { status: 'cancelled', decided_at: now() }); return null; },
+    fr_correction_issues: (a, c) => isSuper(c) ? T('fr_corrections').filter((x) => (a.p_ids || []).map(String).includes(String(x.id)) && x.status === 'pending' && x.kind !== 'meter').map((x) => ({ id: x.id, issue: frRuleIssue(x.person_id, x.day, x.kind, +x.new_value, null, false, null) })) : [],   // v241
     fr_correction_decide: (a, c) => {
       if (!isSuper(c)) throw new Error('Only the Super Admin can do this.');
       if (!a.p_approve && !String(a.p_note || '').trim()) throw new Error('Please write why the correction is rejected.');
+      if (a.p_approve && !a.p_confirm) {   // v241: breaks the rules → ask again
+        const ids = (a.p_ids || []).map(String), lines = [];
+        T('fr_corrections').filter((x) => ids.includes(String(x.id)) && x.status === 'pending' && x.kind !== 'meter').forEach((x) => { const b = frRuleIssue(x.person_id, x.day, x.kind, +x.new_value, ids, false, null); if (b) { const pp = T('fr_people').find((q) => q.id === x.person_id) || {}; lines.push((pp.full_name || '') + ' · ' + x.day + ' ' + (x.kind === 'open' ? 'Opening' : 'Closing') + ' → ' + x.new_value + ': ' + b); } });
+        if (lines.length) throw new Error('CONFIRM|' + lines.join('\n'));
+      }
       let n = 0; T('fr_corrections').filter((x) => (a.p_ids || []).map(String).includes(String(x.id)) && x.status === 'pending').forEach((x) => {
         const r = T('fr_readings').find((y) => y.person_id === x.person_id && y.day === x.day);
         if (x.kind === 'meter') { if (r) D.upd('fr_readings', [r], a.p_approve ? { status: 'ok', check_kind: null, meter_change: true, check_note: (r.check_note || '') + ' — Meter change approved' } : { opening: null, open_photo: null, status: 'ok', check_kind: null, check_note: 'Cleared by reviewer: meter change rejected — ' + a.p_note }); }   // v240
@@ -474,8 +498,10 @@
       } else {
         if (!r || r.opening == null) return err('Please add the Opening of this day first.');
         if (v <= r.opening) return err('Closing must be more than this day\'s Opening (' + r.opening + ').');
+        { const nx = frNext(x.id, a.p_day); if (nx && !isSuper(c) && v >= nx.v) return err(v === nx.v ? 'Closing ' + v + ' is the same as your Opening of ' + nx.day + ' (' + nx.v + '). Home-to-duty distance must not be added — official mileage only.' : 'Closing ' + v + ' is more than your next reading ' + nx.v + ' (' + nx.day + '). A meter cannot go back — please type the correct Closing. If the reading of ' + nx.day + ' is wrong, send a correction for ' + nx.day + ' first.'); }   // v241
         if (veh.max_km_day && v - r.opening > veh.max_km_day) problem = 'That is ' + (v - r.opening) + ' KM in one day (Opening ' + r.opening + ' → Closing ' + v + '). The limit is ' + veh.max_km_day + ' KM.';
       }
+      if (a.p_kind === 'open' && !(r && r.closing != null) && !isSuper(c)) { const nx = frNext(x.id, a.p_day); if (nx && v >= nx.v) return err('Opening ' + v + ' is not lower than your next reading ' + nx.v + ' (' + nx.day + '). A meter cannot go back — please type the correct Opening.'); }   // v241
       const ref = a.p_kind === 'open' ? prevV : (r && r.opening);
       if (ref != null && String(Math.trunc(v)).length > String(Math.trunc(ref)).length && !a.p_confirm) return err('DIGITS|' + v + ' has more digits than the last reading ' + ref + '. Please type it again to confirm.');
       if (problem && !String(a.p_reason || '').trim()) return err('CHECK|' + problem);
