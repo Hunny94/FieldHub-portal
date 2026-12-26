@@ -1731,7 +1731,18 @@
       <label class="fh-risk" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="su-ov" checked> Update stations that already exist (blank cells in the file keep the old value)</label>
       <div id="su-p" class="hint"></div><button class="btn-primary" type="button" id="su-go" disabled>Save stations</button>`);
     const $ = (id) => document.getElementById(id);
-    $('su-t').onclick = async () => { try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const ex = { Code: '', Site: 'Gulberg Collection Centre', Company: (d.companies[0] || {}).name || '', Region: (EBR.list[0] || {}).name || '', 'HS region': (regAll()[0] || {}).name || '', City: 'Lahore', 'POC name': 'Ali Raza', 'POC number': '03001234567', 'In Chughtai Lab premises': 'Yes', Premises: 'Chughtai Lab, Gulberg', Status: 'Operational', 'Batteries total': 10, 'Batteries charged': 6, Slots: 8, Chargers: 4, 'Installed': '2026-12-01' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([Object.fromEntries(ST_COLS.map((c) => [c, ex[c] ?? '']))]), 'Charging stations'); XLSX.writeFile(wb, 'charging-stations-template.xlsx'); } catch (e) { toast(String(e.message || e)); } };
+    $('su-t').onclick = async () => {   // v235: short template — only the columns that matter (the upload still reads the other columns of "Download Excel")
+      try {
+        await ensureXLSX(); const wb = XLSX.utils.book_new();
+        const cols = ['Code', 'Site', 'Company', 'Region', 'HS region', 'City', 'POC name', 'POC number', 'In Chughtai Lab premises', 'Premises', 'Status', 'Batteries total', 'Slots', 'Latitude', 'Longitude'];
+        const ex = { Code: '', Site: 'Gulberg Collection Centre', Company: (d.companies[0] || {}).name || '', Region: (EBR.list[0] || {}).name || '', 'HS region': (regAll()[0] || {}).name || '', City: 'Lahore', 'POC name': 'Ali Raza', 'POC number': '03001234567', 'In Chughtai Lab premises': 'Yes', Premises: 'Chughtai Lab, Gulberg', Status: 'Operational', 'Batteries total': 10, Slots: 8, Latitude: '', Longitude: '' };
+        const ws = XLSX.utils.json_to_sheet([ex], { header: cols }); ws['!cols'] = cols.map((c) => ({ wch: Math.max(12, c.length + 2) }));
+        XLSX.utils.book_append_sheet(wb, ws, 'Charging stations');
+        const names = [['Required', 'POC name, POC number. Code is given automatically when empty (CS-001 …). Site name is optional.'], [''], ['Companies'], ...d.companies.map((c) => [c.name]), [''], ['Region (e-bike regions)'], ...EBR.list.map((r) => [r.name]), [''], ['HS region (Home Sampling regions)'], ...regAll().map((r) => [r.name]), [''], ['Status'], ...Object.keys(SST).map((k) => [SST[k][0]]), [''], ['In Chughtai Lab premises'], ['Yes'], ['No']];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(names), 'Names you can use');
+        XLSX.writeFile(wb, 'charging-stations-template.xlsx');
+      } catch (e) { toast(String(e.message || e)); }
+    };
     let plan = [];
     const norm = (k) => lc(String(k).replace(/[^a-z0-9]+/gi, ' ').trim());
     const coByName = new Map(d.companies.map((c) => [lc(c.name), c.id])); d.companies.forEach((c) => { if (c.code) coByName.set(lc(c.code), c.id); const first = lc(c.name).split(' ')[0]; if (first && !coByName.has(first)) coByName.set(first, c.id); });
