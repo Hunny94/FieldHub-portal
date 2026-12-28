@@ -65,7 +65,7 @@
     document.body.appendChild(o);
     o.onclick = (e) => { if (e.target === o) o.remove(); };
     o.querySelector('#fhd-close').onclick = () => o.remove();
-    o.querySelector('#fhd-leave').onclick = () => { location.href = new URL('../', location.href).href; };
+    o.querySelector('#fhd-leave').onclick = () => { (D.pane ? window.top : window).location.href = new URL('../', location.href).href; };
     o.querySelectorAll('[data-ph]').forEach((b) => b.onclick = () => { o.remove(); signInAs(b.dataset.ph); });
   }
   function loginCard() {
@@ -74,6 +74,7 @@
     box.innerHTML = `<div><h4>DEMO · sample data</h4><p>Password for every role: <b>${esc(PW)}</b></p></div><button type="button" id="fhd-pick">Choose a role ▸</button>`;
     f.insertBefore(box, f.firstChild);
     box.querySelector('#fhd-pick').onclick = rolePicker;
+    if (!D.pane && window.innerWidth > 900) { const l = document.createElement('a'); l.href = 'side.html'; l.textContent = '🖥📱 Open Web & App side by side'; l.style.cssText = 'display:block;margin-top:8px;font:600 12.5px system-ui;color:#1E2A6E'; box.appendChild(l); }   // v242
   }
   const pending = D.store.get('switchTo', null);
   function tryPending() {
@@ -97,6 +98,7 @@
       <div style="font:600 12px system-ui;color:#6b7290;margin:6px 0">SWITCH ROLE</div>
       ${LOGINS.map((l) => { const on = me && me.phone && me.phone.replace(/\D/g, '').endsWith(l.phone.slice(1)); return `<button class="role${on ? ' on' : ''}" data-ph="${esc(l.phone)}" type="button"><span>${esc(l.label)}</span><small>${esc(l.name)}${on ? ' · now' : ''}</small></button>`; }).join('')}
       <div class="row"><button type="button" id="fhd-reset" class="red">↺ Reset demo data</button><button type="button" id="fhd-exit">Exit demo</button></div>
+      ${!D.pane && window.innerWidth > 900 ? '<div class="row"><button type="button" id="fhd-side">🖥📱 Web &amp; App side by side</button></div>' : ''}
       <div class="row"><button type="button" id="fhd-close">Close</button></div></div>`;
     document.body.appendChild(o);
     o.onclick = (e) => { if (e.target === o) o.remove(); };
@@ -105,10 +107,25 @@
     o.querySelector('#fhd-reset').onclick = () => {
       if (!confirm('Reset the demo?\n\nEverything changed during the demo on this device is removed and the original sample data comes back.')) return;
       const keepPhone = me && me.phone ? '0' + me.phone.replace(/\D/g, '').replace(/^92/, '') : null;
-      D.resetAll(); if (keepPhone) D.store.set('switchTo', keepPhone); location.reload();
+      D.resetAll(); if (keepPhone) D.store.set('switchTo', keepPhone);
+      if (D.pane) { try { window.parent.postMessage({ fhdemo: 'reset' }, location.origin); } catch (_) {} }   // v242: side by side reloads both sides
+      location.reload();
     };
-    o.querySelector('#fhd-exit').onclick = () => { if (confirm('Leave the demo and go back to the live FieldHub?')) location.href = new URL('../', location.href).href; };
+    const sb2 = o.querySelector('#fhd-side'); if (sb2) sb2.onclick = () => { location.href = new URL('side.html', location.href).href; };   // v242
+    o.querySelector('#fhd-exit').onclick = () => { if (confirm('Leave the demo and go back to the live FieldHub?')) (D.pane ? window.top : window).location.href = new URL('../', location.href).href; };
   }
+  // v242 side by side: the other side changed something → offer a one-tap refresh of this screen
+  if (D.pane) D.onRemote = function () {
+    let t = document.getElementById('fhd-remote');
+    if (!t) {
+      t = document.createElement('button'); t.id = 'fhd-remote'; t.type = 'button';
+      t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;border:0;border-radius:999px;padding:9px 16px;background:#1E2A6E;color:#fff;font:600 13px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer';
+      t.onclick = () => { t.remove(); try { if (typeof window.fhRefreshPage === 'function') window.fhRefreshPage(); else location.reload(); } catch (_) { location.reload(); } };
+      document.body.appendChild(t);
+    }
+    t.textContent = '↻ ' + (D.pane === 'app' ? 'Web' : 'App') + ' side made changes — tap to refresh';
+    clearTimeout(t._t); t._t = setTimeout(() => t.remove(), 12000);
+  };
   function pill() {
     if (document.getElementById('fhd-pill')) return;
     const b = document.createElement('button'); b.id = 'fhd-pill'; b.type = 'button';
