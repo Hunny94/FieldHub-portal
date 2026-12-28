@@ -21,23 +21,29 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
 
   // ------------------------------------------------------------------ 1. separate storage
   const PFX = 'fhdemo:';
+  // v242: "Web & App side by side" (demo/side.html) opens the demo twice, as ?pane=web and ?pane=app.
+  // Each side keeps its own sign-in and settings (SPFX); the demo DATA (sys: keys) is shared by both sides.
+  // Opened normally (no pane) everything works exactly as before.
+  const PANE = (function () { try { const p = new URLSearchParams(location.search).get('pane'); return (p && /^[a-z]{2,8}$/.test(p) && window.parent !== window) ? p : ''; } catch (_) { return ''; } })();
+  D.pane = PANE;
+  const SPFX = PANE ? PFX + PANE + ':' : PFX;
   function wrapStorage(real) {
-    const keys = () => { const out = []; for (let i = 0; i < real.length; i++) { const k = real.key(i); if (k && k.indexOf(PFX) === 0) out.push(k.slice(PFX.length)); } return out; };
+    const keys = () => { const out = []; for (let i = 0; i < real.length; i++) { const k = real.key(i); if (k && k.indexOf(SPFX) === 0) out.push(k.slice(SPFX.length)); } return out; };
     const api = {
-      getItem: (k) => real.getItem(PFX + k),
-      setItem: (k, v) => real.setItem(PFX + k, String(v)),
-      removeItem: (k) => real.removeItem(PFX + k),
-      clear: () => keys().forEach((k) => real.removeItem(PFX + k)),
+      getItem: (k) => real.getItem(SPFX + k),
+      setItem: (k, v) => real.setItem(SPFX + k, String(v)),
+      removeItem: (k) => real.removeItem(SPFX + k),
+      clear: () => keys().forEach((k) => real.removeItem(SPFX + k)),
       key: (i) => keys()[i] == null ? null : keys()[i],
       get length() { return keys().length; }
     };
     return new Proxy(api, {
       ownKeys() { return keys(); },
-      getOwnPropertyDescriptor(t, k) { const v = real.getItem(PFX + k); return v == null ? undefined : { value: v, writable: true, enumerable: true, configurable: true }; },
-      has(t, k) { return k in t || real.getItem(PFX + k) != null; },
-      get(t, k) { if (k in t) return t[k]; if (typeof k === 'string') return real.getItem(PFX + k) ?? undefined; return undefined; },
-      set(t, k, v) { if (k in t) return false; real.setItem(PFX + k, String(v)); return true; },
-      deleteProperty(t, k) { real.removeItem(PFX + k); return true; }
+      getOwnPropertyDescriptor(t, k) { const v = real.getItem(SPFX + k); return v == null ? undefined : { value: v, writable: true, enumerable: true, configurable: true }; },
+      has(t, k) { return k in t || real.getItem(SPFX + k) != null; },
+      get(t, k) { if (k in t) return t[k]; if (typeof k === 'string') return real.getItem(SPFX + k) ?? undefined; return undefined; },
+      set(t, k, v) { if (k in t) return false; real.setItem(SPFX + k, String(v)); return true; },
+      deleteProperty(t, k) { real.removeItem(SPFX + k); return true; }
     });
   }
   try {
@@ -47,10 +53,11 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
     Object.defineProperty(window, 'localStorage', { configurable: true, get: () => ls });
     Object.defineProperty(window, 'sessionStorage', { configurable: true, get: () => ss });
   } catch (e) { console.warn('demo storage', e); }
+  const SK = (k) => PFX + 'sys:' + (PANE && k === 'switchTo' ? PANE + ':' + k : k);   // v242: the role switch belongs to one side
   const store = {
-    get(k, d) { try { const v = D.realLocal.getItem(PFX + 'sys:' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
-    set(k, v) { try { D.realLocal.setItem(PFX + 'sys:' + k, JSON.stringify(v)); } catch (_) {} },
-    del(k) { try { D.realLocal.removeItem(PFX + 'sys:' + k); } catch (_) {} }
+    get(k, d) { try { const v = D.realLocal.getItem(SK(k)); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+    set(k, v) { try { D.realLocal.setItem(SK(k), JSON.stringify(v)); } catch (_) {} },
+    del(k) { try { D.realLocal.removeItem(SK(k)); } catch (_) {} }
   };
   D.store = store;
 
@@ -102,7 +109,33 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
   // ---- change log: what the presenter changed is kept on this device and replayed on the next open
   let ops = store.get('ops', []);
   let saveT = null;
-  function logOp(op) { ops.push(op); clearTimeout(saveT); saveT = setTimeout(() => store.set('ops', ops), 250); }
+  // v242 side by side: both sides add to ONE shared change list; each side applies what the other side added
+  let applied = ops.length; const pend = [];
+  function pullOps(cur) {
+    const nw = cur.slice(applied); applied = cur.length;
+    nw.forEach((op) => {
+      try {
+        D.applyOp(op);
+        const rows = op.k === 'd' ? op.ids.map((id) => ({ id })) : op.k === 'u' ? tbl(op.tb).filter((r) => op.ids.includes(r.id)) : (op.rows || []);
+        D.emit(op.tb, op.k === 'i' ? 'INSERT' : op.k === 'd' ? 'DELETE' : 'UPDATE', rows);
+      } catch (_) {}
+    });
+    return nw.length;
+  }
+  function logOp(op) {
+    if (PANE) { pend.push(op); const cur = store.get('ops', []) || []; pullOps(cur); const all = cur.concat(pend.splice(0)); store.set('ops', all); applied = all.length; ops = all; return; }
+    ops.push(op); clearTimeout(saveT); saveT = setTimeout(() => store.set('ops', ops), 250);
+  }
+  D.paneSync = function () {   // called when the other side changed something
+    if (!PANE) return 0;
+    const cur = store.get('ops', []) || [];
+    if (cur.length < applied) { location.reload(); return 0; }   // demo was reset
+    return pullOps(cur);
+  };
+  if (PANE) window.addEventListener('storage', (e) => {
+    if (e.key === PFX + 'sys:ops') { const n = D.paneSync(); if (n && typeof D.onRemote === 'function') D.onRemote(n); }
+    else if (e.key === PFX + 'sys:files') { try { Object.assign(D._files || {}, JSON.parse(e.newValue || '{}')); } catch (_) {} }
+  });
   D.logOp = logOp;
   D.applyOp = function (op) {
     const rows = tbl(op.tb);
@@ -586,7 +619,8 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
   }
 
   // ------------------------------------------------------------------ 10. picture storage (kept on the device as small data links)
-  const files = store.get('files', {});
+  const files = store.get('files', {}); D._files = files;
+  const filesSave = () => { if (PANE) { const cur = store.get('files', {}) || {}; Object.keys(cur).forEach((k) => { if (!(k in files)) files[k] = cur[k]; }); } store.set('files', files); };   // v242: keep the other side's pictures
   D.fileUrl = (bucket, path) => files[bucket + '/' + path] || null;
   async function handleStorage(url, method, headers, req) {
     const m = url.pathname.match(/^\/storage\/v1\/object\/(?:public\/|sign\/|authenticated\/)?([^/]+)\/(.+)$/);
@@ -598,7 +632,7 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
     if (method === 'DELETE') {
       let body = {}; try { body = JSON.parse(await req.text()); } catch (_) {}
       const bucket = url.pathname.split('/').pop();
-      (body.prefixes || []).forEach((p) => delete files[bucket + '/' + p]); store.set('files', files);
+      if (PANE) filesSave(); (body.prefixes || []).forEach((p) => delete files[bucket + '/' + p]); store.set('files', files);
       return J(200, []);
     }
     if (!m) return J(404, { message: 'not found' });
@@ -606,7 +640,7 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
     if (method === 'POST' || method === 'PUT') {
       const blob = await req.blob();
       const dataUrl = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
-      files[key] = dataUrl; store.set('files', files);
+      files[key] = dataUrl; filesSave();
       return J(200, { Key: key, Id: key, path: m[2] });
     }
     if (files[key]) return fetch(files[key]);
@@ -728,7 +762,8 @@ const FUNCTIONS_URL = 'https://fhdemo.invalid/functions/v1/fieldhub-actions';
   D.boot = function () {
     const anchor = new Date().toISOString().slice(0, 10);   // sample dates always count back from today
     D.anchor = anchor;
-    if (store.get('dv', null) !== window.FHDEMO_DATA_VERSION) { store.set('dv', window.FHDEMO_DATA_VERSION); store.del('ops'); ops = []; }   // new sample data: old changes no longer fit
+    if (store.get('dv', null) !== window.FHDEMO_DATA_VERSION) { store.set('dv', window.FHDEMO_DATA_VERSION); store.del('ops'); ops = []; }
+    if (PANE) applied = (store.get('ops', []) || []).length;   // v242   // new sample data: old changes no longer fit
     const tables = window.FHDEMO_SEED(anchor);
     D.load(tables);
     D.replaying = true; D.replay(); D.replaying = false;
