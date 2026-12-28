@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FieldHub demo · Web & App side by side</title>
+<link rel="icon" href="../favicon-32.png">
+<style>
+  /* v242: open the demo twice — web on the left, the phone/app view on the right. Demo data only (never the live portal). */
+  :root { --ink: #1E2A6E; --bg: #e9ecf6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f3b; overflow: hidden; }
+  .bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--ink); color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  .bar h1 { font-size: 15px; margin: 0 8px 0 0; white-space: nowrap; font-weight: 700; }
+  .bar h1 small { font-weight: 500; opacity: .75; margin-left: 6px; }
+  .seg { display: inline-flex; background: rgba(255,255,255,.12); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: #fff; padding: 6px 12px; border-radius: 999px; cursor: pointer; font: 600 12.5px system-ui; }
+  .seg button.on { background: #fff; color: var(--ink); }
+  .btn { border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; padding: 6px 11px; border-radius: 999px; cursor: pointer; font: 600 12.5px system-ui; white-space: nowrap; }
+  .btn:hover { background: rgba(255,255,255,.12); }
+  .btn.red { border-color: #ffb4ab; color: #ffd8d3; }
+  .sp { flex: 1; }
+  select.btn option { color: #1b1f3b; }
+  .tag { font: 700 10.5px system-ui; letter-spacing: .06em; background: #e8710a; color: #fff; border-radius: 6px; padding: 3px 7px; }
+  main { position: absolute; top: 52px; left: 0; right: 0; bottom: 0; display: flex; gap: 14px; padding: 12px; }
+  .pane { display: flex; flex-direction: column; min-width: 0; }
+  .pane .lab { display: flex; align-items: center; gap: 8px; font: 700 12px system-ui; color: #4a5180; margin: 0 0 6px 2px; text-transform: uppercase; letter-spacing: .05em; }
+  .pane .lab button { margin-left: auto; border: 1px solid #c9cfe6; background: #fff; color: var(--ink); border-radius: 999px; padding: 3px 10px; font: 600 11.5px system-ui; cursor: pointer; text-transform: none; letter-spacing: 0; }
+  #web { flex: 1; }
+  #web iframe { flex: 1; width: 100%; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 6px 24px rgba(30,42,110,.15); }
+  #app { flex: 0 0 auto; align-items: center; }
+  .phone-wrap { flex: 1; display: flex; align-items: flex-start; justify-content: center; min-height: 0; }
+  .phone { position: relative; background: #111; border-radius: 42px; padding: 14px 12px; box-shadow: 0 10px 40px rgba(0,0,0,.35), inset 0 0 0 2px #333; transform-origin: top center; }
+  .phone::before { content: ""; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 90px; height: 5px; border-radius: 4px; background: #333; }
+  .phone iframe { display: block; border: 0; border-radius: 28px; background: #fff; }
+  body.only-web #app, body.only-app #web { display: none; }
+  body.only-app #app { flex: 1; }
+  .note { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #1b1f3b; color: #fff; padding: 8px 14px; border-radius: 999px; font: 600 12.5px system-ui; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .note.on { opacity: .95; }
+  .small-warn { display: none; position: fixed; inset: 52px 0 0 0; background: var(--bg); padding: 30px; text-align: center; }
+  @media (max-width: 760px) { .small-warn { display: block; } main { display: none; } }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="tag">DEMO</span>
+    <h1>FieldHub <small>Web &amp; App side by side · sample data only</small></h1>
+    <div class="seg" role="tablist">
+      <button type="button" data-show="web">🖥 Web</button>
+      <button type="button" data-show="both" class="on">Both</button>
+      <button type="button" data-show="app">📱 App</button>
+    </div>
+    <select class="btn" id="size" title="Phone size">
+      <option value="360x780">Small phone</option>
+      <option value="390x844" selected>Normal phone</option>
+      <option value="412x892">Large phone</option>
+    </select>
+    <span class="sp"></span>
+    <button type="button" class="btn red" id="reset" title="Back to the original sample data (both sides stay signed in)">↺ Reset demo data</button>
+    <a class="btn" href="./" style="text-decoration:none" title="Open the demo normally">Open demo normally</a>
+  </div>
+  <main>
+    <section class="pane" id="web">
+      <div class="lab">🖥 Web (laptop) <button type="button" data-reload="web">↻ Refresh</button></div>
+      <iframe id="f-web" title="Web demo" src="./?pane=web"></iframe>
+    </section>
+    <section class="pane" id="app">
+      <div class="lab">📱 App (phone) <button type="button" data-reload="app">↻ Refresh</button></div>
+      <div class="phone-wrap"><div class="phone" id="phone"><iframe id="f-app" title="App demo" src="./?pane=app"></iframe></div></div>
+    </section>
+  </main>
+  <div class="small-warn">This page needs a laptop or a big screen.<br><br><a href="./">Open the normal demo</a></div>
+  <div class="note" id="note"></div>
+<script>
+(function () {
+  'use strict';
+  var body = document.body, fApp = document.getElementById('f-app'), fWeb = document.getElementById('f-web'), phone = document.getElementById('phone');
+  var note = document.getElementById('note'), nt = null;
+  function say(t) { note.textContent = t; note.classList.add('on'); clearTimeout(nt); nt = setTimeout(function () { note.classList.remove('on'); }, 2200); }
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem('fhside:' + k); localStorage.setItem('fhside:' + k, v); } catch (_) { return null; } }
+
+  // phone size, scaled down to fit the window height
+  function fit() {
+    var s = (document.getElementById('size').value || '390x844').split('x'), w = +s[0], h = +s[1];
+    fApp.style.width = w + 'px'; fApp.style.height = h + 'px';
+    var avail = window.innerHeight - 52 - 24 - 26, full = h + 28;
+    var k = Math.min(1, avail / full);
+    phone.style.transform = 'scale(' + k + ')';
+    phone.parentNode.style.height = Math.ceil(full * k) + 'px';
+    document.getElementById('app').style.width = Math.ceil((w + 24) * k) + 'px';
+  }
+  document.getElementById('size').onchange = function () { ls('size', this.value); fit(); };
+  if (ls('size')) document.getElementById('size').value = ls('size');
+  window.addEventListener('resize', fit); fit();
+
+  // Web / Both / App
+  function show(m) {
+    body.classList.toggle('only-web', m === 'web'); body.classList.toggle('only-app', m === 'app');
+    document.querySelectorAll('[data-show]').forEach(function (b) { b.classList.toggle('on', b.dataset.show === m); });
+    ls('show', m);
+  }
+  document.querySelectorAll('[data-show]').forEach(function (b) { b.onclick = function () { show(b.dataset.show); }; });
+  show(ls('show') || 'both');
+
+  function reload(which) { var f = which === 'app' ? fApp : fWeb; try { f.contentWindow.location.reload(); } catch (_) { f.src = f.src; } }
+  document.querySelectorAll('[data-reload]').forEach(function (b) { b.onclick = function () { reload(b.dataset.reload); }; });
+
+  // reset the shared sample data, keep both sides signed in
+  document.getElementById('reset').onclick = function () {
+    if (!confirm('Reset the demo?\n\nEverything changed during the demo is removed and the original sample data comes back. Both sides stay signed in.')) return;
+    try { ['ops', 'anchor', 'files', 'pw'].forEach(function (k) { localStorage.removeItem('fhdemo:sys:' + k); }); } catch (_) {}
+    reload('web'); reload('app'); say('Demo data reset');
+  };
+  // a side reset the demo from its own DEMO button → refresh the other side too
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.fhdemo !== 'reset') return;
+    setTimeout(function () { reload('web'); reload('app'); }, 150);
+  });
+})();
+</script>
+</body>
+</html>
