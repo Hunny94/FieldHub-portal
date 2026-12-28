@@ -16,7 +16,9 @@
    config.js, so the demo always looks exactly like the live portal but never talks to the live
    database. offline.js and the service worker are left out on purpose. */
 (function () {
-  var V = '35';   // bump when the demo files change
+  var V = '36';   // bump when the demo files change
+  // v242: inside "Web & App side by side" (our own side.html, same site) the portal's frame guard is skipped — demo only
+  var sameSide = false; try { sameSide = /[?&]pane=(web|app)\b/.test(location.search) && window.parent !== window && window.parent.location.origin === location.origin && /\/demo\/side\.html$/.test(window.parent.location.pathname); } catch (_) { sameSide = false; }
   var fail = function (msg) { var l = document.getElementById('ld'); if (l) l.innerHTML = '<div>The demo could not open.<small>' + msg + ' — please check the internet and refresh.</small></div>'; };
   fetch('../index.html', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (html) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -28,7 +30,7 @@
       if (/^config\.js/.test(src)) { demo.forEach(function (d) { list.push({ src: d + '?v=' + V }); }); list.push({ code: 'FHDEMO.hookSupabase();FHDEMO.boot();' }); }
       else if (/^offline\.js/.test(src)) { /* skipped */ }
       else if (src) list.push({ src: src });
-      else list.push({ code: s.textContent.replace(/navigator\.serviceWorker\.register\([^)]*\)/, 'Promise.resolve()') });
+      else list.push({ code: (sameSide ? s.textContent.replace(/if \(window\.top !== window\.self\)[^\n]*/, '') : s.textContent).replace(/navigator\.serviceWorker\.register\([^)]*\)/, 'Promise.resolve()') });
       s.parentNode.removeChild(s);
     });
     list.push({ src: 'demo/demo-ui.js?v=' + V });
