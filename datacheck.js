@@ -30,7 +30,7 @@
   function css() {
     if ($('#dc-css')) return;
     const st = document.createElement('style'); st.id = 'dc-css';
-    st.textContent = `#fh-dc-btn{position:relative}#fh-dc-btn .dc-n{position:absolute;top:-4px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#d93025;color:#fff;font:700 11px/18px system-ui;text-align:center;box-shadow:0 0 0 2px #fff}
+    st.textContent = `#fh-dc-btn{position:relative}#fh-dc-btn .dc-n{position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#d93025;color:#fff;font:700 11px/18px system-ui;text-align:center;box-shadow:0 0 0 2px #fff}
 #fh-dc-btn .dc-n.ok{background:#1e8e3e}
 .dc-ov{position:fixed;inset:0;z-index:99990;background:rgba(15,20,50,.45);display:flex;align-items:center;justify-content:center;padding:14px}
 .dc-pop{background:#fff;color:#1b1f3b;border-radius:18px;width:min(1100px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.3);overflow:hidden}
@@ -64,7 +64,7 @@ html.fh-dark .dc-tab.on{background:#c9d2ff;color:#141a3f}html.fh-dark .dc-r .w s
     if (DC.n == null) { if (n) n.remove(); return; }
     if (!n) { n = document.createElement('span'); n.className = 'dc-n'; b.appendChild(n); }
     n.textContent = DC.n > 999 ? '999+' : String(DC.n); n.classList.toggle('ok', DC.n === 0);
-    b.title = DC.n ? `🩺 Data check — ${DC.n} line(s) of older data need a look` : '🩺 Data check — nothing to fix';
+    b.dataset.tip = DC.n ? `Data check — ${DC.n} to look at` : 'Data check — nothing to fix';
   }
   function placeBtn() {
     const act = $('.top-ribbon-actions'); if (!act) return;
@@ -74,14 +74,18 @@ html.fh-dark .dc-tab.on{background:#c9d2ff;color:#141a3f}html.fh-dark .dc-r .w s
     if (!b) {
       b = document.createElement('button'); b.id = 'fh-dc-btn'; b.type = 'button'; b.className = 'ribbon-link'; b.dataset.fhS = '1';
       b.setAttribute('aria-label', 'Data check');
-      b.innerHTML = '<span class="tbp-ic" aria-hidden="true" style="font-size:15px">🩺</span><span class="tbp-t">Data check</span>';
+      b.innerHTML = '<span class="tbp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span><span class="tbp-t">Data check</span>';
+      b.dataset.tip = 'Data check';
       b.onclick = openPop;
       paintBtn();
       if (!DC.started) { DC.started = true; setTimeout(() => load(false), 4000); setInterval(() => { if (!document.hidden && isSA()) load(false); }, 15 * 60e3); }
     }
+    // v252: sit right AFTER Admin Tools. (Before it, topbar-plus.js moved Admin Tools back next to the errors chip and
+    // this file moved itself again — the two buttons kept swapping places.)
     const at = $('#fh-at-btn'), bell = $('#notif-bell-btn');
-    const anchor = at && at.parentNode === act ? at : bell && bell.parentNode === act ? bell : null;
-    if (b.parentNode !== act || (anchor && b.nextSibling !== anchor)) act.insertBefore(b, anchor);
+    if (at && at.parentNode === act) { if (at.nextSibling !== b) act.insertBefore(b, at.nextSibling); }
+    else if (bell && bell.parentNode === act) { if (b.nextSibling !== bell) act.insertBefore(b, bell); }
+    else if (b.parentNode !== act) act.appendChild(b);
   }
 
   // ---------------------------------------------------------------- pop-up
