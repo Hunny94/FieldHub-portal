@@ -1543,6 +1543,10 @@ async function fhSetupNativeApp(){
         AppP.addListener('appStateChange', (st) => { if (st && st.isActive){ fhTouchActivity(true); fhRecheckAppUpdate(); } });
         AppP.addListener('backButton', () => {
           if (typeof ftCloseBig === 'function' && ftCloseBig()) return;
+          // v245: a "NOT SAVED" box must be answered first; the month pop-up closes on its own
+          const frStop = document.querySelector('.fr-stop'); if (frStop){ try { frStop.scrollIntoView({ block: 'center', behavior: 'smooth' }); const b0 = frStop.querySelector('[data-sx]'); if (b0) b0.focus(); } catch (_e) {} return; }
+          if (document.querySelector('.frm-ov') && typeof window.__frmClose === 'function'){ window.__frmClose(); return; }
+          if (document.querySelector('.fr-cf-ov')){ const n0 = document.querySelector('.fr-cf-ov [data-cf="no"]'); if (n0) n0.click(); return; }
           if (document.body.classList.contains('fh-drawer-open')){ fhCloseDrawer(); return; }
           const modal = document.getElementById('active-modal');
           if (modal){ if (typeof requestCloseModal === 'function') requestCloseModal(); else closeModal(); return; }
