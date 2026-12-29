@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 12;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 13;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -375,9 +375,10 @@ window.FHDEMO_SEED = function (todayIso) {
     let meter = ri(12000, 48000);
     for (let n = daysBack; n >= 0; n--) {
       if (n === 0 && i % 3 === 0) continue;           // some riders have not entered today yet
-      if (chance(0.12)) { meter += ri(0, 3); continue; }  // day off
+      if (chance(0.12)) { meter += ri(5, 40); continue; }  // day off
       const check = n > 0 && chance(0.007);
-      const open = meter + ri(0, 3), km = check ? ri(255, 295) : ri(35, 95), close = open + km; meter = close;
+      const open = meter + ri(4, 25),   // v248: a few personal KM overnight (equal readings = home distance, which the rules refuse)
+      km = check ? ri(255, 295) : ri(35, 95), close = open + km; meter = close;
       add('fr_readings', { id: uid(), person_id: x.id, day: day(n), opening: open, closing: n === 0 && chance(0.6) ? null : close, open_photo: null, close_photo: null, status: check ? 'check' : 'ok', check_kind: check ? 'close' : null, check_note: check ? 'That is ' + km + ' KM in one day (Opening ' + open + ' → Closing ' + close + '). The limit is 250 KM. — Reason: ' + pick(['Long route to Raiwind for a home visit', 'Two extra visits in Kasur', 'Sample drop to the main lab twice']) : null, entered_by: x.profile_id, updated_at: ts(n, 13) });
     }
   });
