@@ -22,19 +22,27 @@
     st.textContent = `
 ${P}{gap:8px!important;align-items:center}
 ${P} #fh-appear-btn{display:none!important}
-${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#notif-bell-btn,#fh-more-btn){height:40px!important;min-height:40px!important;border-radius:12px!important;
+${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#fh-dc-btn,#notif-bell-btn,#fh-more-btn){height:40px!important;min-height:40px!important;border-radius:12px!important;
   background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.06))!important;border:1px solid rgba(255,255,255,.24)!important;color:#fff!important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 4px 12px rgba(8,12,40,.22)!important;font-weight:700!important;font-size:13.5px!important;letter-spacing:.1px;
   display:inline-flex!important;align-items:center!important;gap:8px!important;padding:0 14px!important;white-space:nowrap;cursor:pointer;
   transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .2s,box-shadow .2s!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#notif-bell-btn,#fh-more-btn):hover{transform:translateY(-1px)!important;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px rgba(8,12,40,.3)!important}
-${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#notif-bell-btn,#fh-more-btn):active{transform:translateY(0) scale(.97)!important}
-${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#notif-bell-btn,#fh-more-btn):focus-visible{outline:3px solid #e0b23b!important;outline-offset:2px}
+${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#fh-dc-btn,#notif-bell-btn,#fh-more-btn):hover{transform:translateY(-1px)!important;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px rgba(8,12,40,.3)!important}
+${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#fh-dc-btn,#notif-bell-btn,#fh-more-btn):active{transform:translateY(0) scale(.97)!important}
+${P} :is(#fh-bot-btn,#fh-errchip,#fh-at-btn,#fh-dc-btn,#notif-bell-btn,#fh-more-btn):focus-visible{outline:3px solid #e0b23b!important;outline-offset:2px}
 ${P} .tbp-ic{width:24px;height:24px;border-radius:8px;display:inline-grid;place-items:center;flex:0 0 24px}
 ${P} .tbp-ic svg{width:15px;height:15px}
 ${P} #fh-bot-btn .tbp-ic{background:linear-gradient(135deg,#f6d365,#e0b23b);color:#1E2A6E;box-shadow:0 0 0 2px rgba(224,178,59,.25)}
 ${P} #fh-at-btn .tbp-ic{background:linear-gradient(135deg,#7aa2ff,#4a5bd0);color:#fff}
 ${P} #fh-at-btn{font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace!important;font-size:12.5px!important}
+/* v252: Admin Tools + Data check = compact square icon buttons (name shows on hover) */
+${P} :is(#fh-at-btn,#fh-dc-btn){width:40px!important;min-width:40px!important;padding:0!important;justify-content:center!important;position:relative}
+${P} :is(#fh-at-btn,#fh-dc-btn) .tbp-t{display:none!important}
+${P} :is(#fh-at-btn,#fh-dc-btn) .tbp-ic{width:28px;height:28px;flex:0 0 28px;border-radius:9px}
+${P} :is(#fh-at-btn,#fh-dc-btn) .tbp-ic svg{width:16px;height:16px}
+${P} #fh-dc-btn .tbp-ic{background:linear-gradient(135deg,#5eead4,#0e9488);color:#fff}
+${P} #fh-dc-btn.on{background:linear-gradient(180deg,rgba(94,234,212,.4),rgba(14,148,136,.3))!important;border-color:rgba(150,240,225,.6)!important}
+${P} :is(#fh-at-btn,#fh-dc-btn)[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#141a3f;color:#fff;font:600 12px system-ui;padding:5px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:9999}
 ${P} #fh-at-btn.on{background:linear-gradient(180deg,rgba(122,162,255,.45),rgba(74,91,208,.35))!important;border-color:rgba(160,185,255,.6)!important}
 ${P} #fh-errchip.ok{color:#d9f5e3!important}
 ${P} #fh-errchip.ok::before{content:'';width:8px;height:8px;border-radius:50%;background:#4cc38a;box-shadow:0 0 0 3px rgba(76,195,138,.25)}
@@ -48,7 +56,7 @@ ${P} #fh-more-btn[aria-expanded="true"]{background:linear-gradient(180deg,rgba(2
   ${P} :is(#notif-bell-btn,#fh-more-btn){width:44px!important;min-width:44px!important;height:44px!important;padding:0!important;justify-content:center!important}
   ${P} #fh-errchip{padding:0 10px!important;font-size:12px!important}
 }
-@media (min-width:${PHONE + 1}px) and (max-width:1180px){ ${P} #fh-bot-btn .tbp-t,${P} #fh-at-btn .tbp-t{display:none} ${P} :is(#fh-bot-btn,#fh-at-btn){padding:0 8px!important} }
+@media (min-width:${PHONE + 1}px) and (max-width:1180px){ ${P} #fh-bot-btn .tbp-t{display:none} ${P} #fh-bot-btn{padding:0 8px!important} }
 /* profile menu: name card + Appearance + Admin Tools */
 #fh-more-menu .tbp-me{display:flex;gap:10px;align-items:center;padding:10px 12px 12px;margin:0 0 6px;border-bottom:1px solid #EEF1F8}
 #fh-more-menu .tbp-me .av{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#1E2A6E,#4a5bd0);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px;flex:0 0 38px}
@@ -74,8 +82,8 @@ html.fh-dark #fh-more-menu .tbp-me{border-color:#2b3470}html.fh-dark #fh-more-me
     if (!isSA() || !(typeof getAllowedViews === 'function' && getAllowedViews().includes('admin_tools'))) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement('button'); b.id = 'fh-at-btn'; b.type = 'button'; b.className = 'ribbon-link'; b.dataset.fhS = '1';
-      b.title = 'Admin Tools — the code console (Super Admin)'; b.setAttribute('aria-label', 'Admin Tools');
-      b.innerHTML = `<span class="tbp-ic" aria-hidden="true">${SVG.code}</span><span class="tbp-t">Admin Tools</span>`;
+      b.setAttribute('aria-label', 'Admin Tools');
+      b.innerHTML = `<span class="tbp-ic" aria-hidden="true">${SVG.code}</span><span class="tbp-t">Admin Tools</span>`; b.dataset.tip = 'Admin Tools';
       b.onclick = () => navigateTo('admin_tools');
     }
     const bell = $('#notif-bell-btn'), err = $('#fh-errchip');
