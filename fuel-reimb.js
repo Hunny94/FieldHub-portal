@@ -916,6 +916,60 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     });
   }
   window.frStopBox = stopBox;
+  // v246: search + filters for the Correction requests / Waiting for a check / Stopped pop-ups.
+  // Rows carry data-fx (row), data-fr (region), data-fd (day), data-fk (reading), data-fw (flags, space separated).
+  // The choices are kept while the list re-draws. Hidden rows are taken out of the selection.
+  const FRF = {};
+  function frFilters(key, host, o) {
+    o = o || {};
+    const rows = [...host.querySelectorAll('tr[data-fx]')]; if (!rows.length) return;
+    const st = FRF[key] = FRF[key] || { q: '', r: '', d: '', k: '', f: '' };
+    const regs = [...new Set(rows.map((r) => r.dataset.fr).filter(Boolean))].map((id) => [id, nm(FR.d.regions, id) || id]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+    const days = [...new Set(rows.map((r) => r.dataset.fd).filter(Boolean))].sort().reverse();
+    const kinds = (o.kinds || []).filter(([v]) => rows.some((r) => r.dataset.fk === v));
+    const opt = (list, cur, all) => `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${h(v)}"${String(cur) === String(v) ? ' selected' : ''}>${h(t)}</option>`).join('');
+    host.querySelectorAll('.frf-bar').forEach((x) => x.remove());
+    const bar = document.createElement('div'); bar.className = 'frf-bar';
+    bar.innerHTML = `<input type="search" class="frf-q" placeholder="🔍 Search name, Employee ID, reason…" value="${h(st.q)}">
+      ${regs.length > 1 ? `<select class="frf-r" title="Region">${opt(regs, st.r, 'All regions')}</select>` : ''}
+      ${days.length > 1 ? `<select class="frf-d" title="Day">${opt(days.map((d) => [d, fmtDay(d)]), st.d, 'All days')}</select>` : ''}
+      ${kinds.length > 1 ? `<select class="frf-k" title="Reading">${opt(kinds, st.k, 'All readings')}</select>` : ''}
+      ${(o.flags || []).length ? `<select class="frf-f" title="Show">${opt(o.flags, st.f, 'Show all')}</select>` : ''}
+      <span class="frf-n"></span><button type="button" class="fv-btn ghost frf-x" hidden>✕ Clear</button>`;
+    const wrap = host.querySelector('.fr-wrap'); if (wrap) wrap.before(bar); else host.appendChild(bar);
+    const apply = () => {
+      const q = st.q.trim().toLowerCase(); let shown = 0; const drop = [];
+      rows.forEach((r) => {
+        const fw = ' ' + (r.dataset.fw || '') + ' ';
+        const ok = (!q || r.textContent.toLowerCase().includes(q)) && (!st.r || r.dataset.fr === st.r) && (!st.d || r.dataset.fd === st.d) && (!st.k || r.dataset.fk === st.k)
+          && (!st.f || (st.f.startsWith('!') ? !fw.includes(' ' + st.f.slice(1) + ' ') : fw.includes(' ' + st.f + ' ')));
+        r.hidden = !ok; if (ok) shown++;
+        if (!ok) { const cb = r.querySelector('input[type=checkbox]'); if (cb && cb.checked) drop.push(cb); }
+      });
+      bar.querySelector('.frf-n').textContent = shown === rows.length ? `${rows.length} shown` : `${shown} of ${rows.length} shown`;
+      bar.querySelector('.frf-x').hidden = !(st.q || st.r || st.d || st.k || st.f);
+      if (drop.length && o.unselect) o.unselect(drop);
+    };
+    bar.querySelector('.frf-q').oninput = (e) => { st.q = e.target.value; st.focus = true; apply(); };
+    bar.querySelector('.frf-q').onblur = () => { st.focus = false; };
+    [['r', '.frf-r'], ['d', '.frf-d'], ['k', '.frf-k'], ['f', '.frf-f']].forEach(([k, sel]) => { const el = bar.querySelector(sel); if (el) el.onchange = () => { st[k] = el.value; apply(); }; });
+    bar.querySelector('.frf-x').onclick = () => { st.q = st.r = st.d = st.k = st.f = ''; frFilters(key, host, o); };
+    if (!document.getElementById('frf-css')) { const cs = document.createElement('style'); cs.id = 'frf-css'; cs.textContent = `.frf-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.frf-bar input,.frf-bar select{border:1px solid #d6dbec;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;background:#fff;color:#1b1f3b}.frf-bar .frf-q{flex:1 1 220px;min-width:160px}.frf-n{font-size:12px;color:#5b6290;white-space:nowrap}
+html.fh-dark .frf-bar input,html.fh-dark .frf-bar select{background:#1b2350;color:#e8ebff;border-color:#2c3672}html.fh-dark .frf-n{color:#aab3e6}`; document.head.appendChild(cs); }
+    apply();
+    if (st.focus) { const qi = bar.querySelector('.frf-q'); qi.focus(); try { qi.setSelectionRange(qi.value.length, qi.value.length); } catch (_e) {} }
+    return { apply, visible: () => rows.filter((r) => !r.hidden) };
+  }
+  window.frFilters = frFilters;
+  // v245: after "Change reading" a red line stays until a reading is saved, so the rider knows nothing was saved
+  function frLeftNote(host, after, kind, value) {
+    if (!host) return;
+    host.querySelectorAll('.fr-left').forEach((b) => b.remove());
+    const d = document.createElement('div'); d.className = 'fr-left'; d.setAttribute('role', 'status');
+    d.innerHTML = `⛔ <b>NOT SAVED</b> — your ${kind === 'open' ? 'Opening' : 'Closing'} ${h(num(value))} was not saved. Type the right reading and press Save. <span lang="ur">(Reading save nahi hui — sahi reading likh kar Save dabayein.)</span>`;
+    d.style.cssText = 'margin:8px 0;padding:9px 12px;border-radius:10px;border:2px solid #d93025;background:#fdecea;color:#8c1d18;font-weight:600;font-size:13px;line-height:1.4';
+    if (after && after.parentNode) after.after(d); else host.appendChild(d);
+  }
   // v240: lower Opening on the 16th → "Typing mistake" or "My meter was changed" (reason + photo of the new meter)
   function meterBox(host, cfg) {
     frStopCss();
@@ -950,7 +1004,7 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
   async function saveReading(person, day, kind, value, photo, opts2) {
     opts2 = opts2 || {};
     const { data, error } = await sb.rpc('fr_save_reading', { p_person: person, p_day: day, p_kind: kind, p_value: value, p_photo: photo || null, p_confirm: !!opts2.confirm, p_reason: opts2.reason || null });
-    if (!error) return data;
+    if (!error) { try { document.querySelectorAll('.fr-left').forEach((b) => b.remove()); } catch (_e) {} return data; }
     const m = em(error), host = opts2.host && document.body.contains(opts2.host) ? opts2.host : null;
     const empty = () => { const i = opts2.input; if (i) { i.value = ''; i.readOnly = false; i.disabled = false; setTimeout(() => i.focus(), 30); } };
     const box = (mode, problem) => stopBox(host, { mode, problem, kind, value, after: opts2.after });
@@ -967,8 +1021,10 @@ html.fh-dark .fr-stop{background:#3a1715;color:#ffd7d3;border-color:#ff6b5e}html
     if (m.includes('CHECK|')) {
       const why = m.split('CHECK|')[1];
       if (host) {
+        // v245: written to "Stopped — not saved" as soon as it is stopped (also if the rider just closes the app)
+        try { sb.rpc('fr_unsaved_note', { p_person: person, p_day: day, p_kind: kind, p_value: value, p_problem: why }).then(() => {}, () => {}); } catch (_e) {}
         const a = await box('check', why.split('\n')[0]);
-        if (a.action !== 'go') { empty(); try { await sb.rpc('fr_unsaved_note', { p_person: person, p_day: day, p_kind: kind, p_value: value, p_problem: why }); } catch (_e) {} return null; }
+        if (a.action !== 'go') { empty(); frLeftNote(host, opts2.after, kind, value); return null; }
         return saveReading(person, day, kind, value, photo, Object.assign({}, opts2, { reason: a.reason, confirm: true }));
       }
       const go = confirm(why + '\n\nPress Cancel to change the reading.\nPress OK if your reading is really correct (e.g. meter replaced, long trip) — it will be sent to your Area Incharge for a check.');
@@ -1075,6 +1131,8 @@ html.fh-dark .fr-cf{background:#1c2340;color:#e8ebff}html.fh-dark .fr-cr-err,htm
 .myd-pic{display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border-radius:999px;border:1px dashed #b9c1de;color:#33406e;font-size:13px;cursor:pointer;background:#f7f8fd}.myd-phs{font-size:12px;color:#2e7d4f}
 .myd-km{font-size:13px;font-weight:700;min-height:16px}.myd-km.ok{color:#1f7a45}.myd-km.warn{color:#b3261e}.myd-km.bad{color:#b3261e}
 .myd-warn{background:#fff3df;border:1px solid #f3d29a;color:#7a4a00;border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45}.myd-step.blk .myd-n{background:#d9822b;color:#fff;box-shadow:none}
+.myd-unsaved{margin:12px 0 0;background:#fdecea;border:2px solid #d93025;color:#8c1d18;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}.myd-unsaved ul{margin:6px 0;padding-left:18px}.myd-unsaved li{margin:4px 0}.myd-unsaved .myd-a{margin-left:6px}
+html.fh-dark .myd-unsaved{background:#3a1c1f;color:#ffb4ab;border-color:#8c1d18}
 .myd-remind{margin:12px 0 0;background:#fffbea;border:1px solid #f1e2a6;color:#6b5400;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
 html.fh-dark .myd-warn,html.fh-dark .myd-remind{background:#3a2c10;border-color:#6b5020;color:#ffe2a8}
 .myd-sum{padding:10px 16px;background:#eef7f1;color:#14532d;font-size:14px;border-top:1px solid #d7eedf}.myd-sum span{opacity:.7;font-size:12px}
@@ -1120,6 +1178,10 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const WD3 = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const emptyDays = days.filter((d) => d < today && d >= addDays(today, -back) && !by[d] && !offDays.includes(WD3[new Date(d + 'T12:00:00').getDay()]));
     const emptyDays2 = emptyDays.filter((d) => !by[d] || (by[d].opening == null && by[d].closing == null));
+    // v245: readings that were stopped and are still not saved → red box at the top
+    let unsaved = [];
+    try { const { data: us } = await sb.from('fr_unsaved').select('day, kind, value, problem, tried_at').eq('person_id', me.id).gte('day', addDays(today, -Math.max(back, 7))).order('tried_at', { ascending: false }).limit(30);
+      const seenK = new Set(); unsaved = (us || []).filter((u) => { const r = by[u.day] || {}; if ((u.kind === 'open' ? r.opening : r.closing) != null) return false; const k = u.day + '|' + u.kind; if (seenK.has(k)) return false; seenK.add(k); return true; }); } catch (_e) {}
     const photoBtn = (k) => rule === 'off' ? '' : `<label class="myd-pic">📷 ${rule === 'required' ? 'Picture *' : 'Add picture'}<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden></label><span class="myd-phs" data-phs="${k}"></span>`;
     const stepDone = (n, label, v, kind) => { const ck = t.status === 'check' && t.check_kind === kind; return `<div class="myd-step done${ck ? ' ck' : ''}"><div class="myd-n">${ck ? '⏳' : '✓'}</div><div class="myd-b"><small>${n}. ${label}${ck ? ' — waiting for a check' : ''}</small><b>${num(v)}</b></div><button class="myd-x" type="button" data-fix="${kind}" title="${ck ? 'Not final yet — change it' : 'Saved readings cannot be changed — ask the Super Admin'}">✎ ${ck ? 'Change' : 'Correct'}</button></div>`; };
     const kmT = km(t);
@@ -1146,6 +1208,7 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         ${kmT != null ? `<div class="myd-sum">🏍 Today you covered <b>${num(kmT)} km</b>${maxDay ? ` <span>(daily limit ${num(maxDay)} km)</span>` : ''}</div>` : ''}
         ${t.status === 'check' ? `<div class="myd-note">${String(t.check_note || '').startsWith('🔧') ? '⏳ Meter change sent — waiting for the Super Admin to approve it. You can still add the Closing.<br>' : '⏳ Waiting for a check by your Area Incharge: '}${h(t.check_note || '')}</div>` : ''}
       </div>
+      ${unsaved.length ? `<div class="myd-unsaved" role="alert"><b>⛔ NOT SAVED</b> — these readings were stopped and are <b>not saved</b>:<ul>${unsaved.map((u) => `<li><b>${h(fmtDay(u.day))}</b> ${u.kind === 'open' ? 'Opening' : 'Closing'} ${num(u.value)}${u.problem ? ` <small>(${h(String(u.problem).split('\n')[0].split(' — ')[0].slice(0, 90))})</small>` : ''} ${open(u.day) ? (u.day === today ? '— type it again above' : `<button class="myd-a fill" type="button" data-day="${u.day}">Type it again</button>`) : '— that day is locked, ask your Area Incharge'}</li>`).join('')}</ul><small>If the reading is really correct, type it again and choose <b>Send for check</b> with a reason. <span lang="ur">Yeh readings save nahi huin — dobara likhein.</span></small></div>` : ''}
       ${emptyDays2.length ? `<div class="myd-remind">🟡 ${emptyDays2.map((d) => h(fmtDay(d))).join(', ')} ${emptyDays2.length > 1 ? 'have' : 'has'} no reading — if you worked that day, fill it in (only the last ${back} days can be filled in). If it was a day off, ignore this.</div>` : ''}
       <div class="myd-stats"><div><small>KM this cycle</small><b>${num(total)}</b></div><div class="${missing ? 'bad' : 'good'}"><small>Days missing</small><b>${missing}</b></div><div><small>Days done</small><b>${days.filter((d) => km(by[d]) != null).length}</b></div></div>
       <div class="fr-card myd-list"><h4>This cycle</h4><p class="fr-hint">Fill in <b>missing</b> readings of the last ${back} day(s). A saved reading cannot be changed — tap <b>✎</b> to ask the Super Admin. Closed months cannot be corrected.</p>
@@ -1217,13 +1280,15 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const sel = new Set();
     const host = document.createElement('div'); host.className = 'fr-card'; host.style.borderColor = '#b9c6ff'; host.id = 'fr-corr';
     const paint = () => {
-      host.innerHTML = `<h4>✎ Correction requests (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">Saved readings can only be changed by you. <b>Approve</b> changes the reading to the new value (written to the fuel log). <b>Reject</b> needs a note, which the rider sees. Requests for a closed month are refused.</p>
+      host.innerHTML = `<h4>✎ Correction requests (${list.length})</h4><p class="fr-hint" style="margin:0 0 8px">Saved readings can only be changed by you. <b>Approve</b> changes the reading to the new value (written to the fuel log). <b>Reject</b> needs a note, which the rider sees. Requests for a closed month are refused. <b>Decide these first</b> — a correction for a reading that waits for a check ends that check when you approve it. A red <b>⚠ Breaks the rules</b> line means the new value does not fit the readings around it (usually a request sent before the rules were switched on): reject it and ask the rider to send it again.</p>
         <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="crq-all" ${sel.size === list.length ? 'checked' : ''}> Select all</label><span class="fr-hint">${sel.size} selected</span><span style="flex:1"></span>
-          <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button></div>
+          <button class="fv-btn" type="button" id="crq-ok" ${sel.size ? '' : 'disabled'}>✓ Approve selected</button><button class="fv-btn ghost" type="button" id="crq-no" style="color:#b3261e" ${sel.size ? '' : 'disabled'}>✗ Reject selected</button>${Object.keys(bad).length ? `<button class="fv-btn ghost" type="button" id="crq-bad" style="color:#b3261e;border-color:#f3b3ad">✗ Reject all ⚠ (${Object.keys(bad).length})</button>` : ''}</div>
         <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Saved → correct</th><th>Reason</th><th>Asked by</th><th></th></tr></thead><tbody>
-        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${c.kind === 'meter' ? `<div class="fr-hint" style="margin:0">last reading</div>${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">new meter starts</div>` : `${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div>`}${alsoChk(c) ? '<div class="fr-tag-also">⚠ also waiting for a check</div>' : ''}</td><td>${h(c.reason)}${bad[c.id] ? `<div class="fr-tag-bad">⚠ Breaks the rules: ${h(bad[c.id])}</div>` : ''}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
+        ${list.map((c) => { const x = ppl[c.person_id] || {}; return `<tr data-fx="1" data-fr="${h(x.region_id || '')}" data-fd="${h(c.day)}" data-fk="${h(c.kind)}" data-fw="${bad[c.id] ? 'bad' : 'okr'}${alsoChk(c) ? ' chk' : ''}"><td><input type="checkbox" data-cs="${c.id}" ${sel.has(String(c.id)) ? 'checked' : ''}></td><td>${h(x.full_name || '')}<div class="fr-hint" style="margin:0">${h(x.employee_id || '')}${x.region_id ? ' · ' + h(nm(FR.d.regions, x.region_id)) : ''}</div></td><td>${h(fmtDay(c.day))}</td><td>${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n">${c.kind === 'meter' ? `<div class="fr-hint" style="margin:0">last reading</div>${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">new meter starts</div>` : `${num(c.old_value)} → <b>${num(c.new_value)}</b><div class="fr-hint" style="margin:0">${c.new_value > c.old_value ? '+' : ''}${num(c.new_value - c.old_value)}</div>`}${alsoChk(c) ? '<div class="fr-tag-also">⚠ also waiting for a check</div>' : ''}</td><td>${h(c.reason)}${bad[c.id] ? `<div class="fr-tag-bad">⚠ Breaks the rules: ${h(bad[c.id])}</div>` : ''}</td><td>${h(usr[c.requested_by] || '')}<div class="fr-hint" style="margin:0">${h(new Date(c.requested_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></td>
           <td style="white-space:nowrap"><button class="fv-btn ghost" type="button" data-mon="${h(c.person_id + '|' + c.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" type="button" data-cok="${c.id}">Approve</button> <button class="fv-btn ghost" type="button" data-cno="${c.id}" style="color:#b3261e">Reject</button></td></tr>`; }).join('')}</tbody></table></div>`;
-      host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) list.forEach((c) => sel.add(String(c.id))); paint(); };
+      const flt = frFilters('corr', host, { kinds: [['open', 'Opening'], ['close', 'Closing'], ['meter', '🔧 Meter change']], flags: [['bad', '⚠ Breaks the rules'], ['okr', 'Fits the rules'], ['chk', 'Also waiting for a check']],
+        unselect: (cbs) => { cbs.forEach((cb) => sel.delete(cb.dataset.cs)); paint(); } });
+      host.querySelector('#crq-all').onchange = (e) => { sel.clear(); if (e.target.checked) (flt ? flt.visible() : []).forEach((r) => { const cb = r.querySelector('[data-cs]'); if (cb) sel.add(cb.dataset.cs); }); paint(); };   // v246: only the rows shown
       host.querySelectorAll('[data-cs]').forEach((cb) => (cb.onchange = () => { const id = cb.dataset.cs; cb.checked ? sel.add(id) : sel.delete(id); paint(); }));
       const decide = async (ids, approve) => {
         const items = list.filter((c) => ids.includes(String(c.id)));
@@ -1248,6 +1313,13 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       };
       host.querySelector('#crq-ok').onclick = () => decide([...sel], true);
       host.querySelector('#crq-no').onclick = () => decide([...sel], false);
+      const rb = host.querySelector('#crq-bad'); if (rb) rb.onclick = async () => {   // v245: reject every request that breaks the rules, with one note
+        const ids = Object.keys(bad);
+        const n = prompt(`Reject all ${ids.length} correction(s) that break the reading rules?\nThe rider sees this note:`, 'Does not fit your other readings (meter cannot go back / home distance not allowed). Please check your meter and send the correct reading again.');
+        if (n === null) return; if (!n.trim()) { say('A note is needed to reject'); return; }
+        const res = await rpc('fr_correction_decide', { p_ids: ids.map((x) => +x || x), p_approve: false, p_note: n.trim() }, null); if (!res.ok) return;
+        say(`${res.data} correction(s) rejected`); redraw();
+      };
       host.querySelectorAll('[data-cok]').forEach((b) => (b.onclick = () => decide([b.dataset.cok], true)));
       host.querySelectorAll('[data-cno]').forEach((b) => (b.onclick = () => decide([b.dataset.cno], false)));
     };
@@ -1430,8 +1502,8 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
     const miss = (p) => shown.filter(d => d < today && !isOff(p, d) && !(by[p.id + '|' + d] && by[p.id + '|' + d].closing != null)).length;   // a day off is not missing
     main.innerHTML = `<p class="fv-sub">Daily KM per rider (Closing − Opening). Click a day to see the readings${S || A.can_enter ? ' or fix them' : ''}.</p>
       <div class="frd-key"><span><i class="sw ok"></i>KM done</span><span><i class="sw miss"></i>✕ Missing</span><span><i class="sw half"></i>½ No Closing · ⚠ Waiting for a check</span><span><i class="sw off"></i>Off = day off in the Roster (not counted as missing)</span><span><i class="sw today"></i>Today</span><span><i class="sw gapx">🌙</i>Overnight more than 60 KM (personal use — for information, saved without approval)</span></div>
-      ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
-        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><span class="fr-tag-also" data-chktag="${h(r.person_id + '|' + r.day + '|' + r.check_kind)}" hidden>⚠ also has a correction request</span> <button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
+      ${checks.length && canReview ? `<div class="fr-card frd-checks" style="border-color:#f3d9a8"><h4>⚠ Waiting for a check (${checks.length})</h4><p class="fr-hint" style="margin:0 0 8px">These readings were stopped for a check because the KM of one day is above the daily limit (or the reading looks wrong). The rider typed a reason. <b>Approve</b> if the KM is correct — it is then counted. <b>Clear</b> if it is a typing mistake — the rider types that reading again.${isSuperAdmin() ? ' <b>If a row says “Correction asked”, decide that correction first</b> (Correction requests button): approving it changes the reading and ends the check by itself.' : ''}</p><div class="fr-tb" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="ck-all"> Select all</label><span style="flex:1"></span><button class="fv-btn" id="ck-ok" type="button" disabled>Approve selected</button></div><div class="fr-wrap"><table class="fv-table"><thead><tr><th style="width:28px"></th><th>Rider</th><th>Day</th><th class="fr-n">Opening</th><th class="fr-n">Closing</th><th class="fr-n">KM</th><th>Problem and reason</th><th></th></tr></thead><tbody>
+        ${checks.map(r => { const p = pById[r.person_id] || {}; return `<tr data-fx="1" data-fr="${h(p.region_id || '')}" data-fd="${h(r.day)}" data-fk="${h(r.check_kind || '')}" data-fw="nocorr"><td><input type="checkbox" data-ck="${h(r.id)}"></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || 'no Employee ID')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(r.day))}</td><td class="fr-n">${num(r.opening)}</td><td class="fr-n">${num(r.closing)}</td><td class="fr-n"><b style="color:#b3261e">${r.opening != null && r.closing != null ? num(r.closing - r.opening) : '–'}</b></td><td style="max-width:360px">${h(r.check_note || '')}${r.open_photo ? ' ' + photoA(r.open_photo, 'picture') : ''}${r.close_photo ? ' ' + photoA(r.close_photo, 'picture') : ''}</td><td style="white-space:nowrap;text-align:right"><span class="fr-tag-also" data-chktag="${h(r.person_id + '|' + r.day + '|' + r.check_kind)}" hidden>⚠ also has a correction request</span> <button class="fv-btn ghost" type="button" data-mon="${h(r.person_id + '|' + r.day)}" title="See this rider's whole month">📅 Month</button> <button class="fv-btn" data-ok="${h(r.id)}" type="button">Approve</button> <button class="fv-btn ghost" data-no="${h(r.id)}" type="button" style="color:#c0392b">Clear</button></td></tr>`; }).join('')}
         </tbody></table></div></div>` : ''}
       <div class="fr-tb frd-tb stuck">
         <select id="d-c">${cycles.map(c => `<option value="${c}"${c === f.cycle ? ' selected' : ''}>${h(cycLabel(c))}</option>`).join('')}</select>
@@ -1521,42 +1593,55 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       const sel = () => boxes.filter(c => c.checked).map(c => c.dataset.ck);
       const upd = () => { const n = sel().length; ok.disabled = !n; ok.textContent = `Approve selected${n ? ' (' + n + ')' : ''}`; };
       boxes.forEach(c => c.onchange = upd);
-      main.querySelector('#ck-all').onchange = (e) => { boxes.forEach(c => { c.checked = e.target.checked; }); upd(); };
+      main.querySelector('#ck-all').onchange = (e) => { boxes.forEach(c => { c.checked = e.target.checked && !c.closest('tr').hidden; }); upd(); };   // v246: only the rows shown
       ok.onclick = async () => {
-        const ids = sel(); if (!ids.length) return;
+        let ids = sel(); if (!ids.length) return;
+        const withC = ids.filter((id) => ckCorrOf(id));   // v245: leave readings with a correction request for the correction decision
+        if (withC.length) { if (!confirm(`${withC.length} of the selected reading(s) also have a correction request — they are left out (decide the corrections first).\n\nApprove the other ${ids.length - withC.length}?`)) return; ids = ids.filter((id) => !ckCorrOf(id)); if (!ids.length) return; }
         const n = prompt(`Approve ${ids.length} reading(s)? Optional note:`, ''); if (n === null) return;
         let done = 0; for (const id of ids) { const { error } = await sb.rpc('fr_check_decide', { p_id: id, p_approve: true, p_note: n }); if (!error) done++; }
         say(`${done} approved${done < ids.length ? ', ' + (ids.length - done) + ' could not be changed' : ''}`); redraw();
       };
     }
-    main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const n = prompt('Note (optional):', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.ok, p_approve: true, p_note: n }, 'Approved')).ok) redraw(); });
-    main.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { const n = prompt('Why is it cleared? The rider will type it again.', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.no, p_approve: false, p_note: n }, 'Cleared')).ok) redraw(); });
+    main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const cc = ckCorrOf(b.dataset.ok); if (cc && !confirm(`This reading also has a correction request (${num(cc.old_value)} → ${num(cc.new_value)}).\n\nBetter: decide the correction first (Correction requests) — approving it changes the reading and ends this check.\n\nPress OK to approve the reading as it is now (${num(cc.old_value)}); the correction request will still wait.`)) return; const n = prompt('Note (optional):', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.ok, p_approve: true, p_note: n }, 'Approved')).ok) redraw(); });
+    main.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { const cc = ckCorrOf(b.dataset.no); if (cc && !confirm(`This reading also has a correction request (${num(cc.old_value)} → ${num(cc.new_value)}).\n\nBetter: approve or reject that correction instead.\n\nPress OK to clear the reading anyway — the rider will type it again.`)) return; const n = prompt('Why is it cleared? The rider will type it again.', ''); if (n === null) return; if ((await rpc('fr_check_decide', { p_id: b.dataset.no, p_approve: false, p_note: n }, 'Cleared')).ok) redraw(); });
     // v233: the boxes below become buttons above the grid; each opens its list in a pop-up
     cntPaint();
     drBar(main, { corr: isSuperAdmin(), chk: canReview, uns: true });
     drAttach('chk', main.querySelector('.frd-checks'), checks.length);
+    { const cc = DR.cards.chk || main.querySelector('.frd-checks'); if (cc) cc.__frf = frFilters('chk', cc, { kinds: [['open', 'Opening'], ['close', 'Closing']], flags: [['corr', '⚠ Has a correction request'], ['nocorr', 'No correction request']],
+        unselect: (cbs) => { cbs.forEach((cb) => { cb.checked = false; cb.dispatchEvent(new Event('change')); }); } }); }   // v246
     // v240: mark checks whose reading also has a correction request waiting
-    if (checks.length) (async () => { try { const { data } = await sb.from('fr_corrections').select('person_id, day, kind').eq('status', 'pending').in('person_id', [...new Set(checks.map((r) => r.person_id))]); const k = new Set((data || []).map((c) => c.person_id + '|' + c.day + '|' + c.kind)); const card = DR.cards.chk; if (card) card.querySelectorAll('[data-chktag]').forEach((t) => { if (k.has(t.dataset.chktag)) t.hidden = false; }); } catch (_e) {} })();
+    // v245: the tag says which correction, and Approve / Clear warn about it
+    const ckCorr = {};
+    if (checks.length) (async () => { try { const { data } = await sb.from('fr_corrections').select('person_id, day, kind, old_value, new_value').eq('status', 'pending').in('person_id', [...new Set(checks.map((r) => r.person_id))]); (data || []).forEach((c) => { ckCorr[c.person_id + '|' + c.day + '|' + c.kind] = c; }); const card = DR.cards.chk; if (card) card.querySelectorAll('[data-chktag]').forEach((t) => { const c = ckCorr[t.dataset.chktag]; if (c) { const tr0 = t.closest('tr'); if (tr0) tr0.dataset.fw = 'corr'; t.hidden = false; t.innerHTML = `⚠ Correction asked: ${num(c.old_value)} → <b>${num(c.new_value)}</b><br>decide the correction first`; t.title = 'The rider asked to change this same reading. Open Correction requests: approving the correction changes the reading and ends this check by itself; rejecting it leaves the check here.'; t.style.whiteSpace = 'normal'; t.style.textAlign = 'center'; t.style.borderRadius = '10px'; } }); if (card && card.__frf) card.__frf.apply(); } catch (_e) {} })();
+    const ckFind = (id) => checks.find((r) => String(r.id) === String(id));
+    const ckCorrOf = (id) => { const r = ckFind(id); return r ? ckCorr[r.person_id + '|' + r.day + '|' + r.check_kind] : null; };
     if (isSuperAdmin()) corrCard(main, redraw);   // v227: correction requests waiting for the Super Admin
     unsavedCard(main, f.cycle, end, by, pById, canEnter, redraw);   // v228: readings stopped and not saved
   }
 
-  // v236: "📅 Month" — the rider's whole cycle opens right under the row (inside the pop-up), click again to close
+  // v236/v245: "📅 Month" — the rider's whole cycle opens in its own pop-up on top
   if (!window.__frMonth) {
     window.__frMonth = true;
     document.addEventListener('click', async (e) => {
       const b = e.target.closest && e.target.closest('[data-mon]'); if (!b) return;
       e.preventDefault();
-      const tr = b.closest('tr'); if (!tr) return;
-      const nx = tr.nextElementSibling;
-      if (nx && nx.classList.contains('frm-row')) { nx.remove(); b.classList.remove('on'); return; }
+      // v245: the month opens in its own pop-up on top (the list underneath stays as it is)
       const [pid, day] = b.dataset.mon.split('|');
-      const cols = tr.children.length, st = cycleStart(day), en = cycleEnd(st);
-      const row = document.createElement('tr'); row.className = 'frm-row';
-      row.innerHTML = `<td colspan="${cols}"><div class="frm-box">Loading the month…</div></td>`; tr.after(row); b.classList.add('on');
+      const st = cycleStart(day), en = cycleEnd(st);
+      document.querySelectorAll('.frm-ov').forEach((x) => x.remove());
+      const row = document.createElement('div'); row.className = 'frm-ov';
+      row.innerHTML = `<div class="frm-pop" role="dialog" aria-label="Rider's month"><button type="button" class="frm-x" aria-label="Close">✕</button><div class="frm-box">Loading the month…</div></div>`;
+      document.body.appendChild(row);
+      const closeMon = () => { row.remove(); document.removeEventListener('keydown', onKey, true); };
+      const onKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); closeMon(); } };
+      document.addEventListener('keydown', onKey, true);
+      row.addEventListener('click', (ev) => { if (ev.target === row || ev.target.closest('.frm-x')) closeMon(); });
+      window.__frmClose = closeMon;
       const [rd, us, pp] = await Promise.all([
         sb.from('fr_readings').select('*').eq('person_id', pid).gte('day', st).lte('day', en).order('day'),
-        sb.from('fr_corrections').select('day, kind, old_value, new_value, status').eq('person_id', pid).gte('day', st).lte('day', en),
+        sb.from('fr_corrections').select('day, kind, old_value, new_value, status, reason').eq('person_id', pid).gte('day', st).lte('day', en),
         sb.from('fr_people').select('full_name, employee_id, vehicle_type_id').eq('id', pid).maybeSingle()]);
       const box = row.querySelector('.frm-box'); if (!box) return;
       if (rd.error) { box.textContent = 'Could not load: ' + rd.error.message; return; }
@@ -1578,9 +1663,19 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
         return `<div class="frm-d${cls}" title="${h(fmtDay(d))}${r.check_note ? ' — ' + h(r.check_note) : ''}${cc ? ' — corrections: ' + h(cc) : ''}"><small>${h(fmtDay(d))}</small><span>${r.opening != null ? num(r.opening) : '—'}</span><span>${r.closing != null ? num(r.closing) : '—'}</span><b>${km != null ? num(km) + ' km' : r.status === 'check' ? 'check' : r.opening == null ? 'missing' : '½'}</b>${isMeter ? '<em class="frm-gap" style="color:#0e8f8f">🔧 new meter</em>' : gap != null && gap > gapLimit ? `<em class="frm-gap" title="overnight km since the last reading">🌙 ${num(gap)} overnight</em>` : ''}${cc ? '<i>✎</i>' : ''}</div>`;
       }).join('');
       box.innerHTML = `<div class="frm-h"><b>${h(pp && pp.data ? pp.data.full_name : '')}</b> · ${h(cycLabel(st))} · <b>${num(tot)} km</b> so far · ${miss} day(s) missing${max ? ' · daily limit ' + num(max) + ' km' : ''} <span class="frm-k"><i class="me"></i>this day <i class="chk"></i>check <i class="big"></i>over limit <i class="miss"></i>missing</span></div><div class="frm-g">${cells}</div><div class="fr-hint" style="margin:6px 0 0">Each box: Opening · Closing · KM. ✎ = a correction was asked for that day (hover for details).</div>`;
+      // v245: what is still waiting for this rider in this month
+      const wait = [];
+      (rd.data || []).filter((r) => r.status === 'check').forEach((r) => wait.push(`<li>⏳ <b>${h(fmtDay(r.day))}</b> ${r.check_kind === 'open' ? 'Opening' : 'Closing'} waiting for a check — ${h(r.check_note || '')}</li>`));
+      ((us && us.data) || []).filter((c) => c.status === 'pending').forEach((c) => wait.push(`<li>✎ <b>${h(fmtDay(c.day))}</b> ${c.kind === 'meter' ? '🔧 Meter change' : c.kind === 'open' ? 'Opening' : 'Closing'} correction asked: ${num(c.old_value)} → <b>${num(c.new_value)}</b>${c.reason ? ' — ' + h(c.reason) : ''}</li>`));
+      if (wait.length) box.insertAdjacentHTML('beforeend', `<div class="frm-w"><b>Still waiting for you</b><ul>${wait.join('')}</ul><div class="fr-hint" style="margin:0">Tip: decide the <b>correction</b> first — approving a correction for a reading that waits for a check also ends that check.</div></div>`);
     });
     const st = document.createElement('style');
-    st.textContent = `.frm-row>td{background:#f6f8fd!important;padding:8px!important}.frm-box{font-size:12px}.frm-h{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    st.textContent = `.frm-ov{position:fixed;inset:0;z-index:100000;background:rgba(15,20,50,.45);display:flex;align-items:center;justify-content:center;padding:14px}
+.frm-pop{position:relative;background:#f6f8fd;border-radius:16px;width:min(1100px,100%);max-height:88vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.frm-x{position:absolute;top:8px;right:10px;border:0;background:transparent;font-size:20px;cursor:pointer;color:#1E2A6E;line-height:1;padding:4px 8px}
+.frm-pop .frm-h{padding-right:34px}.frm-w{margin-top:12px;background:#fff;border:1px solid #e3e7f2;border-radius:10px;padding:8px 12px;font-size:12.5px}.frm-w ul{margin:6px 0;padding-left:18px}.frm-w li{margin:3px 0}
+html.fh-dark .frm-pop{background:#11173d;color:#e8ebff}html.fh-dark .frm-x{color:#c9d2ff}html.fh-dark .frm-w{background:#1b2350;border-color:#2c3672}
+.frm-row>td{background:#f6f8fd!important;padding:8px!important}.frm-box{font-size:12px}.frm-h{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .frm-k{margin-left:auto;display:inline-flex;gap:8px;align-items:center;font-size:11px;color:#5c6480}.frm-k i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:2px;vertical-align:-2px}
 .frm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}.frm-d{position:relative;background:#fff;border:1px solid #e3e7f2;border-radius:8px;padding:5px 6px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .frm-gap{font-style:normal;font-size:10.5px;color:#6a3df0;font-weight:700}.frm-d small{color:#6a7397;font-size:10.5px}.frm-d span{font-size:11.5px;color:#33406e}.frm-d b{font-size:11.5px}.frm-d i{position:absolute;top:3px;right:5px;font-style:normal;color:#5b6fd6}
@@ -1694,11 +1789,13 @@ html.fh-dark .frd-cnt{background:#1d2558;color:#d6dcff}html.fh-dark .frd-cnt .pk
       <div class="fr-tb" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uns-all" ${sel.size && sel.size === list.length ? 'checked' : ''}> Select all</label>
         <button class="fv-btn" type="button" id="uns-read" ${sel.size ? '' : 'disabled'}>✓ Mark selected as read${sel.size ? ' (' + sel.size + ')' : ''}</button></div>
       <div class="fr-wrap"><table class="fv-table"><thead><tr><th></th><th>Rider</th><th>Day</th><th>Reading</th><th class="fr-n">Typed</th><th>Problem</th><th>When</th><th></th></tr></thead><tbody>
-      ${list.map((u) => { const p = pById[u.person_id]; const wn = waNum(phone[p.profile_id]); return `<tr><td><input type="checkbox" data-us="${h(u.id)}" ${sel.has(String(u.id)) ? 'checked' : ''}></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:300px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td>
+      ${list.map((u) => { const p = pById[u.person_id]; const wn = waNum(phone[p.profile_id]); return `<tr data-fx="1" data-fr="${h(p.region_id || '')}" data-fd="${h(u.day)}" data-fk="${h(u.kind)}" data-fw="${wn ? 'wa' : 'nowa'}"><td><input type="checkbox" data-us="${h(u.id)}" ${sel.has(String(u.id)) ? 'checked' : ''}></td><td>${h(p.full_name || '')}<div class="fr-hint" style="margin:0">${h(p.employee_id || '')}${p.region_id ? ' · ' + h(nm(FR.d.regions, p.region_id)) : ''}</div></td><td>${h(fmtDay(u.day))}</td><td>${u.kind === 'open' ? 'Opening' : 'Closing'}</td><td class="fr-n"><b style="color:#b3261e">${num(u.value)}</b></td><td style="max-width:300px">${h(u.problem || '')}</td><td>${h(new Date(u.tried_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td>
         <td style="white-space:nowrap">${wn ? `<a class="fv-btn ghost" style="color:#128c4a;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${wn}?text=${encodeURIComponent(waText(u, p))}" title="Open WhatsApp with a ready-made message">💬 WhatsApp</a>` : '<span class="fr-hint" title="No mobile number on his login">no number</span>'} <button class="fv-btn ghost" type="button" data-mon="${h(u.person_id + '|' + u.day)}">📅 Month</button> ${canEnter(p) ? `<button class="fv-btn ghost" type="button" data-unen="${h(u.person_id + '|' + u.day)}">Enter</button>` : ''} <button class="fv-btn" type="button" data-usr="${h(u.id)}">✓ Mark read</button></td></tr>`; }).join('')}</tbody></table></div>`;
       host.querySelectorAll('[data-unen]').forEach((b) => (b.onclick = () => { const [pid, d] = b.dataset.unen.split('|'), p = pById[pid]; readingModal(pid, d, Object.assign({}, by[pid + '|' + d] || {}), redraw, p.full_name + ' · ' + (p.employee_id || '')); }));
       host.querySelectorAll('[data-us]').forEach((x) => (x.onchange = () => { x.checked ? sel.add(x.dataset.us) : sel.delete(x.dataset.us); paint(); }));
-      const all = host.querySelector('#uns-all'); if (all) all.onchange = () => { sel.clear(); if (all.checked) list.forEach((u) => sel.add(String(u.id))); paint(); };
+      const flt = frFilters('uns', host, { kinds: [['open', 'Opening'], ['close', 'Closing']], flags: [['wa', 'Has a WhatsApp number'], ['nowa', 'No mobile number']],
+        unselect: (cbs) => { cbs.forEach((cb) => sel.delete(cb.dataset.us)); paint(); } });
+      const all = host.querySelector('#uns-all'); if (all) all.onchange = () => { sel.clear(); if (all.checked) (flt ? flt.visible() : []).forEach((r) => { const cb = r.querySelector('[data-us]'); if (cb) sel.add(cb.dataset.us); }); paint(); };   // v246: only the rows shown
       const rd = host.querySelector('#uns-read'); if (rd) rd.onclick = () => markRead([...sel]);
       host.querySelectorAll('[data-usr]').forEach((x) => (x.onclick = () => markRead([x.dataset.usr])));
     };
