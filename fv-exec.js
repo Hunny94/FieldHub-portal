@@ -176,9 +176,14 @@
     const avgTtr = ttr.length ? N(ttr.reduce((a, b) => a + b, 0) / ttr.length) : null;
     const oldestOpen = openNow.length ? Math.max(...openNow.map((i) => daysBetween(i.visit_date, today))) : 0;
     const curM = today.slice(0, 7), curEnd = fvMonthEnd(curM);
-    const kpiFor = (m) => { const end = fvMonthEnd(m), ev = end < today ? end : today; let met = 0, withT = 0;
-      ais.forEach((a) => { const t = fvTargetFor(d.targets, a.id, ev).onsite_kpi; if (!t) return; withT++; const c = fvVisitCount(V.filter((x) => x.submitted_by === a.id && x.visit_type === 'Onsite' && x.visit_date.slice(0, 7) === m)); if (c >= t) met++; });
-      return { met, withT }; };
+    // v252: two separate KPIs — Visits (on-site visits per month) and Coverage (≥ X% of the AI's team riders checked in the month)
+    const need = typeof fvCoveragePct === 'function' ? fvCoveragePct() : 80;
+    const covOf = (a, m) => { const tm = new Set(d.riderList.filter((x) => a.regionIds.includes(x.region_id)).map((x) => x.id)); if (!tm.size) return null;
+      const c = new Set(V.filter((x) => tm.has(x.rider_id) && x.visit_date.slice(0, 7) === m).map((x) => x.rider_id)).size; return { c, n: tm.size, p: c / tm.size * 100 }; };
+    const kpiFor = (m) => { const end = fvMonthEnd(m), ev = end < today ? end : today; let met = 0, withT = 0, metC = 0, withC = 0;
+      ais.forEach((a) => { const cv = covOf(a, m); if (cv) { withC++; if (cv.p >= need) metC++; }
+        const t = fvTargetFor(d.targets, a.id, ev).onsite_kpi; if (!t) return; withT++; const c = fvVisitCount(V.filter((x) => x.submitted_by === a.id && x.visit_type === 'Onsite' && x.visit_date.slice(0, 7) === m)); if (c >= t) met++; });
+      return { met, withT, metC, withC }; };
     const kNow = kpiFor(curM), daysLeft = daysBetween(today, curEnd);
     const avgNow = avgScore(v), avgPrev = avgScore(vp);
     const kp = [
@@ -188,7 +193,8 @@
       { l: 'Issues found', b: iss.length, d: `${v.length ? N(iss.length / Math.max(1, fvVisitCount(v))) : 0} per visit · ${delta(iss.length, issP.length, false, '', what)}` },
       { l: 'Open issues', b: openNow.length, d: openNow.length ? `oldest open for ${oldestOpen} days` : 'all closed' },
       { l: 'Resolved', b: pct(resolved.length, iss.length) + '%', d: avgTtr === null ? `${resolved.length} of ${iss.length}` : `${resolved.length} of ${iss.length} · ${avgTtr} days on average to resolve` },
-      { l: 'KPI met · ' + mLabel(curM, true).split(' ')[0], b: `${kNow.met} / ${kNow.withT}`, d: `Area Incharges at their on-site KPI · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` },
+      { l: 'Visits KPI · ' + mLabel(curM, true).split(' ')[0], b: `${kNow.met} / ${kNow.withT}`, d: `Area Incharges at their on-site visits KPI · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` },
+      { l: 'Coverage KPI · ' + mLabel(curM, true).split(' ')[0], b: `${kNow.metC} / ${kNow.withC}`, d: `Area Incharges with ≥ ${need}% of their riders checked this month` },
       { l: 'Not inspected 30+ days', b: stale.length, d: `${never.length} never inspected · out of ${active.length} active` }
     ];
     const kpiHtml = '<div class="fx-kpis">' + kp.map((k) => `<div class="fx-k ${k.hero ? 'hero' : ''}"><small>${esc(k.l)}</small><b>${k.b}</b><div class="d">${k.d}</div></div>`).join('') + '</div>';
@@ -286,10 +292,11 @@
     const aRows = ais.map((a) => {
       const av = v.filter((x) => x.submitted_by === a.id), mon = fvVisitCount(V.filter((x) => x.submitted_by === a.id && x.visit_type === 'Onsite' && x.visit_date.slice(0, 7) === curM));
       const t = fvTargetFor(d.targets, a.id, today).onsite_kpi;
-      return { a, on: fvVisitCount(av.filter((x) => x.visit_type === 'Onsite')), onl: fvVisitCount(av.filter((x) => x.visit_type !== 'Onsite')), rid: riders(av), it: iss.filter((i) => av.some((x) => x.id === i.visit_id)).length, avg: avgScore(av), mon, t };
+      const cv = covOf(a, curM);
+      return { a, cv, on: fvVisitCount(av.filter((x) => x.visit_type === 'Onsite')), onl: fvVisitCount(av.filter((x) => x.visit_type !== 'Onsite')), rid: riders(av), it: iss.filter((i) => av.some((x) => x.id === i.visit_id)).length, avg: avgScore(av), mon, t };
     }).sort((x, y) => (y.on + y.onl) - (x.on + x.onl) || x.a.name.localeCompare(y.a.name));
-    const aiTable = aRows.length ? `<div class="fx-scroll tall"><table class="fx-t"><thead><tr><th>Area Incharge</th><th class="c">On-site</th><th class="c">Online</th><th class="c">Riders checked</th><th class="c">Issues raised</th><th class="c">Avg score</th><th>KPI this month</th></tr></thead>
-      <tbody>${aRows.map((x) => `<tr><td><strong>${esc(x.a.name)}</strong> <span class="fx-note">${esc(x.a.emp)}</span></td><td class="c">${num(x.on)}</td><td class="c">${num(x.onl)}</td><td class="c">${num(x.rid)}</td><td class="c">${num(x.it, 'red')}</td><td class="c">${scoreTxt(x.avg)}</td><td>${x.t ? `<span class="fx-cov"><i><em class="${x.mon >= x.t ? 'ok' : x.mon / x.t >= .5 ? 'w' : 'b'}" style="width:${Math.min(100, pct(x.mon, x.t))}%"></em></i><b class="fx-n">${x.mon} / ${x.t}</b></span>` : '<span class="fx-pill x">No KPI</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="fx-empty">No Area Incharges to show.</div>';
+    const aiTable = aRows.length ? `<div class="fx-scroll tall"><table class="fx-t"><thead><tr><th>Area Incharge</th><th class="c">On-site</th><th class="c">Online</th><th class="c">Riders checked</th><th class="c">Issues raised</th><th class="c">Avg score</th><th>Visits KPI this month</th><th>Coverage KPI (≥ ${need}%)</th></tr></thead>
+      <tbody>${aRows.map((x) => `<tr><td><strong>${esc(x.a.name)}</strong> <span class="fx-note">${esc(x.a.emp)}</span></td><td class="c">${num(x.on)}</td><td class="c">${num(x.onl)}</td><td class="c">${num(x.rid)}</td><td class="c">${num(x.it, 'red')}</td><td class="c">${scoreTxt(x.avg)}</td><td>${x.t ? `<span class="fx-cov"><i><em class="${x.mon >= x.t ? 'ok' : x.mon / x.t >= .5 ? 'w' : 'b'}" style="width:${Math.min(100, pct(x.mon, x.t))}%"></em></i><b class="fx-n">${x.mon} / ${x.t}</b></span>` : '<span class="fx-pill x">No KPI</span>'}</td><td>${x.cv ? `<span class="fx-cov"><i><em class="${x.cv.p >= need ? 'ok' : x.cv.p >= need / 2 ? 'w' : 'b'}" style="width:${Math.min(100, Math.round(x.cv.p))}%"></em></i><b class="fx-n">${Math.round(x.cv.p)}%</b></span><div class="fx-note">${x.cv.c} of ${x.cv.n} riders</div>` : '<span class="fx-pill x">—</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="fx-empty">No Area Incharges to show.</div>';
 
     // ---- riders with most issues
     const byRider = new Map(); iss.forEach((i) => { const k = i.rider_id || i.rider_name; if (!byRider.has(k)) byRider.set(k, { name: i.rider_name, emp: i.rider_employee_id, team: i.region_name, n: 0, op: 0, cps: new Map() }); const o = byRider.get(k); o.n++; if (i.status === 'open') o.op++; o.cps.set(i.checkpoint_text, (o.cps.get(i.checkpoint_text) || 0) + 1); });
