@@ -233,6 +233,9 @@
     B('glass', BTN) + '{border:1px solid rgba(255,255,255,.55)!important;border-radius:999px!important;text-shadow:none;-webkit-backdrop-filter:blur(12px) saturate(180%);backdrop-filter:blur(12px) saturate(180%);' +
       'box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -6px 12px rgba(255,255,255,.12),0 6px 16px -6px rgba(20,28,80,.45)!important}',
     B('glass', BTN + ':after') + '{content:"";position:absolute;left:12%;right:12%;top:2px;height:45%;border-radius:999px;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0))}',
+    /* v250: the shine (:after) always stays inside its own button — even a button whose page CSS removed position:relative
+       (Add Visit's "Download report" buttons showed a big blurry white shape over the page) */
+    B('gloss', BTN) + '{contain:paint}', B('soft', BTN) + '{contain:paint}', B('keys', BTN) + '{contain:paint}', B('glass', BTN) + '{contain:paint}',
     B('glass', BTN + ':active') + '{transform:scale(.96)!important}',
     /* white / outline buttons in each style */
     B('soft', ':is(.btn.outline,.btn-secondary):not([style*="background"])') + '{background-image:none!important;background-color:#eceff6!important;color:#1E2A6E!important;box-shadow:5px 5px 12px #c5cad8,-5px -5px 12px #fff!important}',
