@@ -8953,6 +8953,8 @@ async function fvLoadTargets() {
   if (error) throw error;
   return data || [];
 }
+// v251: KPI part 2 — at least this % of a team's riders must be checked in the month (Super Admin sets it in Targets & KPI)
+function fvCoveragePct() { const n = Number(state.systemSettings && state.systemSettings.fv_coverage_pct); return n > 0 && n <= 100 ? n : 80; }
 function fvTargetFor(targets, pid, iso) {
   return targets.find(t => t.profile_id === pid && t.effective_from <= iso)
       || targets.find(t => !t.profile_id && t.effective_from <= iso)
@@ -9229,9 +9231,10 @@ async function fvPageReport(host) {
       // the KPI column judges the month you are looking at (when the dates are inside one month); otherwise the current month
       const km = (r.from.slice(0, 4) !== '2000' && r.from.slice(0, 7) === r.to.slice(0, 7)) ? r.from.slice(0, 7) : fvToday().slice(0, 7);
       const cur = { from: km + '-01', to: fvMonthEnd(km) };
-      const [v, i, targets, ai, cmv] = await Promise.all([fvLoadVisits(r), fvLoadIssues(r),
-        rider ? [] : fvLoadTargets().catch(() => []), rider ? [] : fvLoadAiMap().catch(() => []), rider ? [] : fvLoadVisits(cur)]);
-      return { v, i, targets, ai, cmv, r, km };
+      const [v, i, targets, ai, cmv, team] = await Promise.all([fvLoadVisits(r), fvLoadIssues(r),
+        rider ? [] : fvLoadTargets().catch(() => []), rider ? [] : fvLoadAiMap().catch(() => []), rider ? [] : fvLoadVisits(cur),
+        rider ? [] : fvLoadRiders().catch(() => [])]);   // v251: the team's riders now (Roster) — for coverage %
+      return { v, i, targets, ai, cmv, team, r, km };
     },
     draw: (d, f, res) => {
       const visits = fvFilterVisits(d.v, f);
@@ -9277,9 +9280,16 @@ async function fvPageReport(host) {
           const tOff = ais.reduce((s, a) => s + fvTargetFor(d.targets, a.id, kEval).online_target, 0);
           const monthOn = fvVisitCount(d.cmv.filter(v => v.region_id === id && v.visit_type === 'Onsite'));
           const dist = (arr) => new Set(arr.map(v => v.rider_id || v.rider_name)).size;
+          // v251: coverage = riders of this team (Roster now) checked at least once / all riders of the team
+          const teamIds = new Set((d.team || []).filter(x => x.region_id === id).map(x => x.id));
+          const covN = new Set(vs.filter(v => teamIds.has(v.rider_id)).map(v => v.rider_id)).size;
+          const mCov = new Set(d.cmv.filter(v => v.region_id === id && teamIds.has(v.rider_id)).map(v => v.rider_id)).size;
+          const mPct = teamIds.size ? mCov / teamIds.size * 100 : null, needPct = fvCoveragePct();
+          const visOk = monthOn >= tOn, covOk = mPct === null || mPct >= needPct;
           return { id, name: nameOf(id), on: fvVisitCount(von), onT: tOn * months, onR: dist(von), off: fvVisitCount(vof), offT: tOff * months, offR: dist(vof),
             tv: fvVisitCount(vs), tr: dist(vs), open: is.filter(i => i.status === 'open').length, res: is.filter(i => i.status === 'resolved').length, it: is.length,
-            kpi: tOn > 0 ? (monthOn >= tOn ? 'ok' : (kPast ? 'no' : 'prog')) : 'na', avg: fvAvg(vs) };
+            kpi: tOn > 0 ? (visOk && covOk ? 'ok' : (kPast ? 'no' : 'prog')) : 'na', avg: fvAvg(vs),
+            team: teamIds.size, cov: covN, kOn: monthOn, kT: tOn, kPct: mPct, kNeed: needPct };
         }).filter(r => r.tv || r.it || regionIds.size <= 12).sort((a, b) => (!a.tv && !a.it) - (!b.tv && !b.it) || a.name.localeCompare(b.name));
         const gOn = visits.filter(v => v.visit_type === 'Onsite'), gOff = visits.filter(v => v.visit_type !== 'Onsite');
         const gTot = { on: fvVisitCount(gOn), off: fvVisitCount(gOff), tv: fvVisitCount(visits), onR: fvRiderCount(gOn), offR: fvRiderCount(gOff), tr: fvRiderCount(visits) };
@@ -9287,15 +9297,17 @@ async function fvPageReport(host) {
         const frac = (c, t, quiet) => t > 0 ? `<div class="fv-frac${quiet ? ' q' : ''}"><span><b>${c}</b> / ${t}</span><i><em style="width:${Math.min(100, c / t * 100).toFixed(0)}%" class="${c >= t ? 'ok' : c / t >= .5 ? 'w' : 'b'}"></em></i></div>` : `<b>${c}</b>`;
         const num = (n, cls) => n ? `<span class="fv-n ${cls}">${n}</span>` : '<span class="fv-n z">0</span>';
         const scoreP = (a) => a === null ? '<span class="fv-note">—</span>' : `<span class="fv-n ${fvScoreCls(a)}">${fvNum(a)}%</span>`;
+        const covP = (c, t) => t ? `<span class="fv-n ${c / t * 100 >= fvCoveragePct() ? 'green' : c / t >= .5 ? '' : 'red'}">${Math.round(c / t * 100)}%</span><div class="fv-note">${c} of ${t} riders</div>` : '<span class="fv-note">—</span>';
+        const kpiWhy = (r) => r.kT > 0 ? `<div class="fv-note" style="white-space:nowrap">${r.kOn >= r.kT ? '✓' : '✗'} ${r.kOn}/${r.kT} visits · ${r.kPct === null ? '—' : (r.kPct >= r.kNeed ? '✓ ' : '✗ ') + Math.round(r.kPct) + '%'} of ${r.kNeed}% riders</div>` : '';
         const kpiPill = (k) => k === 'ok' ? '<span class="fv-pill green">Achieved</span>' : k === 'prog' ? '<span class="fv-pill amber">In progress</span>' : k === 'no' ? '<span class="fv-pill red">Not Achieved</span>' : '<span class="fv-note">—</span>';
         teamHtml = `<div class="fv-card2"><h3>By Team</h3><div style="overflow-x:auto;"><table class="fv-table fv-teamt">
-          <thead><tr><th rowspan="2">Team</th><th colspan="2" class="c g-on">On-site</th><th colspan="2" class="c g-onl">Online</th><th colspan="2" class="c g-tot">Total</th><th colspan="3" class="c g-red">Issues</th><th rowspan="2" class="c g-olive">KPI<br><span style="font-weight:500;font-size:10px;text-transform:none;">${ftMonthLabel(d.km)}</span></th><th rowspan="2" class="c">Avg score</th></tr>
+          <thead><tr><th rowspan="2">Team</th><th colspan="2" class="c g-on">On-site</th><th colspan="2" class="c g-onl">Online</th><th colspan="2" class="c g-tot">Total</th><th colspan="3" class="c g-red">Issues</th><th rowspan="2" class="c g-olive">KPI<br><span style="font-weight:500;font-size:10px;text-transform:none;">${ftMonthLabel(d.km)}</span></th><th rowspan="2" class="c" title="Riders of the team (Roster now) checked at least once in these dates">Coverage</th><th rowspan="2" class="c">Avg score</th></tr>
           <tr><th class="c g-on">Visits / target</th><th class="c g-on">Riders</th><th class="c g-onl">Visits / target</th><th class="c g-onl">Riders</th><th class="c g-tot">Visits</th><th class="c g-tot">Riders</th><th class="c g-red">Open</th><th class="c g-red">Resolved</th><th class="c g-red">Total</th></tr></thead>
           <tbody>${rows.map(r => `<tr class="${!r.tv && !r.it ? 'fv-zero' : ''}"><td><strong>${escapeHtml(r.name)}</strong>${!r.tv && !r.it ? '<div class="fv-note">no visits in these dates</div>' : ''}</td><td class="c">${frac(r.on, r.onT)}</td><td class="c">${num(r.onR, '')}</td><td class="c">${frac(r.off, r.offT, true)}</td><td class="c">${num(r.offR, '')}</td>
             <td class="c">${num(r.tv, 'tot')}</td><td class="c">${num(r.tr, '')}</td><td class="c">${num(r.open, 'red')}</td><td class="c">${num(r.res, 'green')}</td><td class="c">${num(r.it, '')}${r.it ? `<div class="fv-note">${Math.round(r.res / r.it * 100)}% resolved</div>` : ''}</td>
-            <td class="c">${kpiPill(r.kpi)}</td><td class="c">${scoreP(r.avg)}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td>Total</td><td class="c">${frac(sum('on'), sum('onT'))}</td><td class="c">${sum('onR')}</td><td class="c">${frac(sum('off'), sum('offT'), true)}</td><td class="c">${sum('offR')}</td><td class="c">${sum('tv')}</td><td class="c">${sum('tr')}</td><td class="c">${num(sum('open'), 'red')}</td><td class="c">${num(sum('res'), 'green')}</td><td class="c">${sum('it')}${sum('it') ? `<div class="fv-note">${Math.round(sum('res') / sum('it') * 100)}% resolved</div>` : ''}</td><td class="c"></td><td class="c">${scoreP(avg)}</td></tr></tfoot></table></div>
-          <p class="fv-note" style="margin-top:8px;">A <strong>visit</strong> is one Area Incharge visit on one date — checking several riders in it still counts as <strong>1 visit</strong>; the riders are counted in <em>Rider count</em>. Visit counts show <em>visits / target</em>, where the target is the sum of the monthly KPIs of the Area Incharges working in that team (× the months in the selected dates). KPI status judges the <strong>month shown in its heading</strong> (the month you selected, or the current month when your dates span several months); the current month shows <em>In progress</em> until the KPI is met.</p></div>`;
+            <td class="c">${kpiPill(r.kpi)}${kpiWhy(r)}</td><td class="c">${covP(r.cov, r.team)}</td><td class="c">${scoreP(r.avg)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="c">${frac(sum('on'), sum('onT'))}</td><td class="c">${sum('onR')}</td><td class="c">${frac(sum('off'), sum('offT'), true)}</td><td class="c">${sum('offR')}</td><td class="c">${sum('tv')}</td><td class="c">${sum('tr')}</td><td class="c">${num(sum('open'), 'red')}</td><td class="c">${num(sum('res'), 'green')}</td><td class="c">${sum('it')}${sum('it') ? `<div class="fv-note">${Math.round(sum('res') / sum('it') * 100)}% resolved</div>` : ''}</td><td class="c"></td><td class="c">${covP(sum('cov'), sum('team'))}</td><td class="c">${scoreP(avg)}</td></tr></tfoot></table></div>
+          <p class="fv-note" style="margin-top:8px;">A <strong>visit</strong> is one Area Incharge visit on one date — checking several riders in it still counts as <strong>1 visit</strong>; the riders are counted in <em>Rider count</em>. Visit counts show <em>visits / target</em>, where the target is the sum of the monthly KPIs of the Area Incharges working in that team (× the months in the selected dates). KPI status judges the <strong>month shown in its heading</strong> (the month you selected, or the current month when your dates span several months); the current month shows <em>In progress</em> until the KPI is met. <strong>KPI = both</strong>: the on-site visits target <em>and</em> at least <strong>${fvCoveragePct()}%</strong> of the team's riders checked in that month. <em>Coverage</em> = riders of the team (Roster now) checked at least once in the selected dates.</p></div>`;
       }
 
       // ----- By Area Incharge: visits done and riders checked in the chosen dates -----
@@ -9361,25 +9373,29 @@ async function fvKpiBoard(host) {
     const [y, m] = month.split('-').map(Number);
     const range = { from: month + '-01', to: fvIso(new Date(y, m, 0)) };
     const today = fvToday(), ended = range.to < today, evalDate = ended ? range.to : today;
-    const [targets, visits, aiAll] = await Promise.all([fvLoadTargets(), fvLoadVisits(range), fvLoadAiMap()]);
+    const [targets, visits, aiAll, team] = await Promise.all([fvLoadTargets(), fvLoadVisits(range), fvLoadAiMap(), fvLoadRiders().catch(() => [])]);
+    const need = fvCoveragePct();   // v251: KPI also needs this % of the team's riders checked
     const ais = state.profile.role === 'team_lead' ? aiAll.filter(a => a.id === state.user.id) : aiAll;
     if (!ais.length) { out.innerHTML = 'No Area Incharges to show.'; return; }
     const rows = ais.map(a => {
       const t = fvTargetFor(targets, a.id, evalDate), mine = visits.filter(v => v.submitted_by === a.id);
-      return { a, t, on: fvVisitCount(mine.filter(v => v.visit_type === 'Onsite')), off: fvVisitCount(mine.filter(v => v.visit_type === 'Online')) };
-    });
-    const met = rows.filter(r => r.on >= r.t.onsite_kpi).length;
+      const tm = new Set(team.filter(x => a.regionIds.includes(x.region_id)).map(x => x.id));
+      const cov = new Set(visits.filter(v => tm.has(v.rider_id)).map(v => v.rider_id)).size;
+      const pct = tm.size ? cov / tm.size * 100 : null;
+      return { a, t, on: fvVisitCount(mine.filter(v => v.visit_type === 'Onsite')), off: fvVisitCount(mine.filter(v => v.visit_type === 'Online')), cov, tm: tm.size, pct };
+    }).map(r => Object.assign(r, { ok: r.on >= r.t.onsite_kpi && (r.pct === null || r.pct >= need) }));
+    const met = rows.filter(r => r.t.onsite_kpi > 0 && r.ok).length;
     const badge = (r) => r.t.onsite_kpi === 0 ? '<span class="fv-pill amber">No KPI</span>'
-      : r.on >= r.t.onsite_kpi ? '<span class="fv-pill green">KPI met</span>'
+      : r.ok ? '<span class="fv-pill green">KPI met</span>'
       : ended ? '<span class="fv-pill red">Missed</span>' : '<span class="fv-pill amber">In progress</span>';
-    out.innerHTML = `<div class="fv-stats" style="margin-top:6px;">${fvStat(met + ' / ' + rows.length, 'Met the On-site KPI', met === rows.length ? '#2e7d4f' : '#b9770e')}
+    out.innerHTML = `<div class="fv-stats" style="margin-top:6px;">${fvStat(met + ' / ' + rows.length, 'Met the KPI', met === rows.length ? '#2e7d4f' : '#b9770e')}
         ${fvStat(rows.reduce((s, r) => s + r.on, 0), 'On-site visits this month', '#2f4fd0')}${fvStat(rows.reduce((s, r) => s + r.off, 0), 'Online visits this month', '#3a6b17')}</div>
-      <div style="overflow-x:auto;"><table class="fv-table"><thead><tr><th>Area Incharge</th><th>On-site (KPI)</th><th>KPI status</th><th>Online (target only)</th></tr></thead><tbody>
+      <div style="overflow-x:auto;"><table class="fv-table"><thead><tr><th>Area Incharge</th><th>On-site (KPI)</th><th title="Riders of the Area Incharge's teams (Roster) checked this month">Coverage (KPI ≥ ${need}%)</th><th>KPI status</th><th>Online (target only)</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td>${escapeHtml(r.a.name)} <span class="fv-note">${escapeHtml(r.a.emp)}</span></td>
-        <td>${fvProgress(r.on, r.t.onsite_kpi, 'fv-bg-' + (r.on >= r.t.onsite_kpi ? 'good' : 'fair'))}</td><td>${badge(r)}</td>
+        <td>${fvProgress(r.on, r.t.onsite_kpi, 'fv-bg-' + (r.on >= r.t.onsite_kpi ? 'good' : 'fair'))}</td><td>${r.tm ? `<b style="color:${r.pct >= need ? '#2e7d4f' : '#c0392b'}">${Math.round(r.pct)}%</b> <span class="fv-note">${r.cov} of ${r.tm} riders</span>` : '<span class="fv-note">—</span>'}</td><td>${badge(r)}</td>
         <td>${fvProgress(r.off, r.t.online_target, 'fv-bg-teal')}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="fv-note" style="margin-top:8px;">The KPI is the number of <strong>On-site</strong> visits per month. <strong>Online</strong> visits are tracked against a target but are <strong>not</strong> part of the KPI. Targets used are the ones in force on ${fvFmtDate(evalDate)} — a change made by the Super Admin applies from its start date and never alters earlier months.</p>`;
+      <p class="fv-note" style="margin-top:8px;">The KPI is met when the number of <strong>On-site</strong> visits per month is reached <strong>and</strong> at least <strong>${need}%</strong> of the riders of the Area Incharge's teams were checked that month. <strong>Online</strong> visits are tracked against a target but are <strong>not</strong> part of the KPI. Targets used are the ones in force on ${fvFmtDate(evalDate)} — a change made by the Super Admin applies from its start date and never alters earlier months.</p>`;
     fvGo(out);
   } catch (e) { out.innerHTML = fvError(e); }
 }
@@ -10324,7 +10340,7 @@ async function fvPageAdd(body) {
   if (!document.getElementById('fv-plan-css')) {
     const st = document.createElement('style'); st.id = 'fv-plan-css';
     st.textContent = `.fv-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
-      .fv-plan button{all:unset;box-sizing:border-box;cursor:pointer;background:#fff;border:1px solid #e3e7f2;border-left:5px solid var(--c);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+      .fv-plan button{all:unset;box-sizing:border-box;position:relative;overflow:hidden;cursor:pointer;background:#fff;border:1px solid #e3e7f2;border-left:5px solid var(--c);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
       .fv-plan button:hover{box-shadow:0 6px 18px rgba(30,42,110,.12)} .fv-plan button:focus-visible{outline:3px solid #8fa4ff}
       .fv-plan b{font-size:28px;line-height:1.1;color:var(--c)} .fv-plan span{font-size:13px;font-weight:600;color:#1c2b6e} .fv-plan small{font-size:11.5px;color:#6a7397}
       html.fh-dark .fv-plan button{background:#171e46;border-color:#273066;border-left-color:var(--c)} html.fh-dark .fv-plan [data-plan=all]{--c:#8fa4ff!important} html.fh-dark .fv-plan span{color:#e8ecff} html.fh-dark .fv-plan small{color:#9aa6d6}
@@ -10672,6 +10688,10 @@ async function fvPageTargets(body) {
         <tr><td><strong>Default for everyone</strong></td><td>${def.onsite_kpi}</td><td>${def.online_target}</td><td><span class="fv-chip">Default</span></td></tr>
         ${ais.map(a => { const t = cur(a.id); return `<tr><td>${escapeHtml(a.full_name)} <span class="fv-note">${escapeHtml(a.employee_id || '')}</span></td><td>${t.onsite_kpi}</td><td>${t.online_target}</td><td>${hasOwn(a.id) ? '<span class="fv-chip" style="background:#fdf0d5;">Custom</span>' : '<span class="fv-chip">Default</span>'}</td></tr>`; }).join('')}
       </tbody></table></div></div>
+    <div class="fv-panel"><h3>Coverage KPI (riders checked)</h3>
+      <p class="fv-note" style="margin:0 0 8px;">A team achieves its KPI only when the on-site visits target is met <strong>and</strong> at least this share of its riders (Roster) were checked in the month.</p>
+      <div class="fv-filters"><label>At least <input type="number" id="fv-cov" min="1" max="100" step="1" value="${fvCoveragePct()}" style="width:80px;" ${isSuperAdmin() ? '' : 'disabled'}> % of riders checked per month</label>
+        ${isSuperAdmin() ? '<button class="btn small" id="fv-cov-save" type="button">Save</button>' : '<span class="fv-note">Only the Super Admin can change this.</span>'}</div></div>
     <div class="fv-panel"><h3>Change a KPI / target</h3>
       <div class="fv-filters">
         <label>Applies to <select id="fv-t-who"><option value="">All Area Incharges (default)</option>${ais.map(a => fvOpt(a.id, a.full_name, '')).join('')}</select></label>
@@ -10685,6 +10705,16 @@ async function fvPageTargets(body) {
       ${targets.map(t => `<tr><td>${t.effective_from === '2000-01-01' ? 'Initial' : fvFmtDate(t.effective_from)}</td><td>${escapeHtml(nameOf(t.profile_id))}</td><td>${t.onsite_kpi}</td><td>${t.online_target}</td><td>${escapeHtml(t.note || '')}</td><td>${escapeHtml(t.created_by_name || '—')}<div class="fv-note">${formatDate(t.created_at)}</div></td></tr>`).join('')}
       </tbody></table></div></div>`;
   fvGo(body);
+  const cs = body.querySelector('#fv-cov-save'); if (cs) cs.onclick = async () => {   // v251
+    const n = parseInt(body.querySelector('#fv-cov').value, 10);
+    if (!(n >= 1 && n <= 100)) { toast('Please enter a number from 1 to 100.'); return; }
+    if (!confirm(`Set the coverage KPI to ${n}% of riders checked per month?\n\nIt is used for every month shown from now on (also past months in the reports).`)) return;
+    const { error } = await sb.from('system_settings').update({ fv_coverage_pct: n }).eq('id', 1);
+    if (error) { toast(/fv_coverage_pct/.test(error.message || '') ? 'Please run migration_123.sql first.' : 'Could not save: ' + error.message); return; }
+    if (state.systemSettings) state.systemSettings.fv_coverage_pct = n;
+    try { await sb.from('activity_log').insert({ actor_id: state.user.id, action: 'changed the Field Visit coverage KPI', entity_type: 'settings', entity_label: n + '% of riders checked per month' }); } catch (_e) {}
+    toast('Saved'); fvPageTargets(body);
+  };
   body.querySelector('#fv-t-save').onclick = async () => {
     const who = body.querySelector('#fv-t-who').value || null;
     const on = parseInt(body.querySelector('#fv-t-on').value, 10), off = parseInt(body.querySelector('#fv-t-off').value, 10);
