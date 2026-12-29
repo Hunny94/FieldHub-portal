@@ -9249,7 +9249,8 @@ async function fvPageReport(host) {
           + fvStat(open, 'Open Issues', '#c0392b') + fvStat(done, 'Resolved Issues', '#0f7a56')
         : fvStat(on, 'On Site Visits', '#2f4fd0') + fvStat(off, 'Online Visits', '#3a6b17') + fvStat(totalVisits, 'Total Visits', '#1c2b6e') + fvStat(ridersChecked, 'Riders Checked', '#5b3fa0')
           + fvStat(issues.length, 'Total Issues', '#a0522d') + fvStat(open, 'Open Issues', '#c0392b') + fvStat(done, 'Resolved Issues', '#0f7a56')
-          + fvStat(fvNum(avg) + '%', 'Average Score', fvScoreColor(avg));
+          + fvStat(fvNum(avg) + '%', 'Average Score', fvScoreColor(avg))
+          + (window.FVD ? fvStat(FVD.repeats(issues).length, 'Same issue again 🔁', '#b3261e') : '');   // v253
 
       // ----- trend charts -----
       const t = fvTrend(visits, issues);
@@ -9262,7 +9263,7 @@ async function fvPageReport(host) {
         score: { title: 'Average Score Trend', sub: `Average score · ${unit}`, labels: t.labels, o: { max: 100, suffix: '%', legend: true },
           series: [{ name: 'Average Score', color: '#e0a21b', values: t.avg }] }
       };
-      const box = (id) => { const c = charts[id]; return `<div class="fv-chart"><button class="fv-png" data-png="${id}" title="Download this graph as a picture" type="button">⬇</button><button class="fv-expand" data-expand="${id}" title="Expand" type="button">⛶</button><h4>${c.title}</h4><div class="s">${c.sub}</div>${fvMultiLine(c.labels, c.series, c.o)}</div>`; };
+      const box = (id) => { const c = charts[id]; return `<div class="fv-chart">${window.FVD ? `<div style="position:absolute;top:8px;right:8px">${FVD.tools(id)}</div>` : `<button class="fv-png" data-png="${id}" title="Download this graph as a picture" type="button">⬇</button><button class="fv-expand" data-expand="${id}" title="Expand" type="button">⛶</button>`}<h4 style="${window.FVD ? 'padding-right:230px' : ''}">${c.title}</h4><div class="s">${c.sub}</div>${fvMultiLine(c.labels, c.series, c.o)}</div>`; };
 
       // ----- By Team table -----
       let teamHtml = '';
@@ -9335,6 +9336,20 @@ async function fvPageReport(host) {
 
       res.innerHTML = `<div class="fv-stats">${stats}</div>
         <div class="fv-charts">${box('volume')}${box('issues')}${box('score')}</div>${teamHtml}${aiHtml}${catHtml}`;
+      if (window.FVD) {   // v253: click a number → its list; charts open large (Zoom, Move, Snapshot, CSV) like Fuel Trends
+        FVD.bindTools(res, (k) => { const c = charts[k]; return c && { id: 'field-visits-' + k, title: c.title, labels: c.labels, series: c.series, type: k === 'score' ? 'line' : 'line', suffix: k === 'score' ? '%' : '', max: k === 'score' ? 100 : 0 }; });
+        const per = (d.r && d.r.from && d.r.from !== '2000-01-01') ? `${fvFmtDate(d.r.from)} – ${fvFmtDate(d.r.to)}` : 'selected dates';
+        const rmk = (rows) => { const ids = [...new Set(rows.map(x => x.rider_id || x.rider_name))]; return ids.map(id => { const rs = rows.filter(x => (x.rider_id || x.rider_name) === id), ri = issues.filter(i => (i.rider_id || i.rider_name) === id), f0 = rs[0] || {};
+          return { id, name: f0.rider_name, emp: f0.rider_employee_id, team: f0.region_name, checks: rs.length, last: rs.map(x => x.visit_date).sort().pop(), avg: fvAvg(rs), it: ri.length, op: ri.filter(i => i.status === 'open').length }; }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))); };
+        const acts = rider
+          ? [() => FVD.visits('My visits · ' + per, visits, issues), () => FVD.visits('My visits · ' + per, visits, issues), () => FVD.visits('Latest visit', visits.slice(0, 1), issues), () => FVD.issues('Open issues', issues.filter(i => i.status === 'open')), () => FVD.issues('Resolved issues', issues.filter(i => i.status !== 'open'))]
+          : [() => FVD.visits('On-site visits · ' + per, onRows, issues), () => FVD.visits('Online visits · ' + per, offRows, issues), () => FVD.visits('All visits · ' + per, visits, issues),
+             () => FVD.riders('Riders checked · ' + per, rmk(visits)), () => FVD.issues('All issues · ' + per, issues), () => FVD.issues('Open issues · ' + per, issues.filter(i => i.status === 'open')),
+             () => FVD.issues('Resolved issues · ' + per, issues.filter(i => i.status !== 'open'))
+             , () => FVD.riders('Riders checked — lowest score first · ' + per, rmk(visits).sort((a, b) => (a.avg == null ? 999 : a.avg) - (b.avg == null ? 999 : b.avg)), { tabs: [['All'], ['Under 75%', r => r.avg != null && r.avg < 75], ['75–89%', r => r.avg >= 75 && r.avg < 90], ['90%+', r => r.avg >= 90]] }),
+             () => FVD.repeatPop('Same issue again and again · ' + per, FVD.repeats(issues))];
+        res.querySelectorAll('.fv-stats > .fv-stat').forEach((t, i) => { if (!acts[i]) return; t.classList.add('fvd-click'); t.title = 'Click to see the list'; t.onclick = acts[i]; });
+      }
       res.querySelectorAll('[data-expand]').forEach(b => b.onclick = () => {
         const c = charts[b.dataset.expand];
         openModal(`<h2 style="margin:0 0 2px;">${c.title}</h2><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;"><div class="fv-note">${c.sub}</div><button class="fv-btn ghost" data-chart-png type="button">⬇ Download picture</button></div><div class="fv-go">${fvMultiLine(c.labels, c.series, { ...c.o, w: 900, h: 400 })}</div>`);
