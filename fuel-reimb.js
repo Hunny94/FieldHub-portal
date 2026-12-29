@@ -1109,6 +1109,7 @@ html.fh-dark .fr-cf{background:#1c2340;color:#e8ebff}html.fh-dark .fr-cr-err,htm
     };
   }
   window.frCorrModal = corrModal;
+  window.frReadingModal = async (person, day, r, done, who) => { await load(); return readingModal(person, day, r, done, who); };   // v248: used by the 🩺 Data check
 
   // =====================================================================================
   // RIDER: My Fuel Readings (no authenticator code needed)
@@ -1650,7 +1651,8 @@ html.fh-dark .myd-x,html.fh-dark .myd-a:not(.fill){background:#1b2350;color:#e8e
       if (rd.error) { box.textContent = 'Could not load: ' + rd.error.message; return; }
       const by = {}; (rd.data || []).forEach((r) => { by[r.day] = r; });
       const cor = {}; ((us && us.data) || []).forEach((c) => { (cor[c.day] = cor[c.day] || []).push(c); });
-      const veh = pp && pp.data ? (FR.d.vehicles || []).find((v) => v.id === pp.data.vehicle_type_id) : null;
+      if (!FR.d) { try { await load(); } catch (_e) {} }   // v248: opened from the 🩺 Data check before any fuel page
+      const veh = pp && pp.data && FR.d ? (FR.d.vehicles || []).find((v) => v.id === pp.data.vehicle_type_id) : null;
       const max = veh && veh.max_km_day ? +veh.max_km_day : null;
       const today = pkToday(); let tot = 0, miss = 0;
       const days = cycleDays(st).filter((d) => d <= today);
