@@ -179,7 +179,7 @@ html.fh-dark .fvd-tab.on,html.fh-dark .fvd-btn.pri{background:#c9d2ff;color:#141
   // ---------------------------------------------------------------- frequently checked riders
   // A rider is "frequent" when he was checked on at least MIN different dates inside any DAYS-day stretch of the
   // selected dates (so a 4-month range does not flag a rider who was simply checked once a month).
-  const cfg = () => { const ss = (window.state && state.systemSettings) || {}; const m = Number(ss.fv_freq_min), d = Number(ss.fv_freq_days); return { min: m >= 2 && m <= 20 ? m : 2, days: d >= 1 && d <= 365 ? d : 30 }; };
+  const cfg = () => { const ss = (typeof state !== 'undefined' && state && state.systemSettings) || {}; const m = Number(ss.fv_freq_min), d = Number(ss.fv_freq_days); return { min: m >= 2 && m <= 20 ? m : 2, days: d >= 1 && d <= 365 ? d : 30 }; };
   function frequent(visitRows, issueRows, c) {
     c = c || cfg();
     const by = new Map();
