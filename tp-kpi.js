@@ -1,4 +1,7 @@
-/* FieldHub — v196: Top performers — pop-up with pictures and the KPI score card (needs migration_92.sql)
+/* v262: every uploaded row is also saved as the rider's monthly score card (kpi_scores, migration_129) — kept after the
+   top performer is removed. New top performers from the Excel only where the column "Top performer" says Yes.
+   window.fhKpi = { build, cardHtml, edit } is used by kpi-scores.js.
+   FieldHub — v196: Top performers — pop-up with pictures and the KPI score card (needs migration_92.sql)
    • Everyone: click a top performer on the home page → pop-up with the big picture (and extra pictures),
      name, month, note and the KPI score card (eligibility checks + ranking score with targets, weights, points).
    • Super Admin: "✎ KPIs" (type the score card), "🖼 Pictures" (up to 3 extra, ~15 KB each),
@@ -91,21 +94,28 @@
   }
   const allOk = (rows) => rows.length && rows.every((r) => r.ok === true);
 
+  // the score card (eligibility + ranking score) as HTML — also used by kpi-scores.js
+  const mark = (ok) => (ok === true ? '<span class="ok">✓</span>' : ok === false ? '<span class="no">✗</span>' : '');
+  const res = (ok) => (ok === true ? '<span class="ok">✓ Pass</span>' : ok === false ? '<span class="no">✗ Not met</span>' : '—');
+  function cardHtml(k) {
+    return `
+
+      <div class="score"><b>${esc(r2(k.score || 0))}</b><span>Ranking score<br>${allOk(k.elig || []) ? 'Eligible on every check' : 'Eligibility: see below'} · ${allOk(k.rank || []) ? 'all targets met' : 'not all targets met'}</span></div>
+      ${(k.elig || []).length ? `<h4>1. Eligibility</h4><div style="overflow:auto"><table><thead><tr><th>Check</th><th>This rider</th><th>Needed</th><th>Result</th></tr></thead><tbody>
+        ${k.elig.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)}</td><td>${res(r.ok)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${(k.rank || []).length ? `<h4>2. Ranking score</h4><div style="overflow:auto"><table><thead><tr><th>Measure</th><th>This rider</th><th>Target</th><th class="n">Weight</th><th class="n">Points</th></tr></thead><tbody>
+        ${k.rank.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)} ${mark(r.ok)}</td><td class="n">${esc(r.weight)}</td><td class="n">${esc(r2(r.points || 0).toFixed(2))}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td colspan="2">Ranking score</td><td>${allOk(k.rank) ? 'All met' : 'Not all met'}</td><td class="n">${esc(k.rank.reduce((a, b) => a + (Number(b.weight) || 0), 0))}</td><td class="n">${esc(r2(k.score || 0).toFixed(2))}</td></tr></tfoot></table></div>` : ''}`
+;
+  }
+
   // ---------------------------------------------------------------- pop-up (everyone)
   async function view(id) {
     const { data: t, error } = await sb.from('top_performers').select('*').eq('id', id).maybeSingle();
     if (error || !t) { toast('Could not open: ' + (error ? error.message : 'not found')); return; }
     const pics = [t.photo].concat(Array.isArray(t.photos) ? t.photos : []).filter(Boolean);
     const k = t.kpis || null, sa = isSuperAdmin();
-    const mark = (ok) => (ok === true ? '<span class="ok">✓</span>' : ok === false ? '<span class="no">✗</span>' : '');
-    const res = (ok) => (ok === true ? '<span class="ok">✓ Pass</span>' : ok === false ? '<span class="no">✗ Not met</span>' : '—');
-    const kpiHtml = !k ? `<p class="hint" style="margin-top:14px">${sa ? 'No KPI score card yet — add it with “✎ KPIs” or “⬆ Upload KPI Excel”.' : 'The KPI details for this month are not added yet.'}</p>` : `
-      <div class="score"><b>${esc(r2(k.score || 0))}</b><span>Ranking score<br>${allOk(k.elig || []) ? 'Eligible on every check' : 'Eligibility: see below'} · ${allOk(k.rank || []) ? 'all targets met' : 'not all targets met'}</span></div>
-      ${(k.elig || []).length ? `<h4>1. Eligibility</h4><div style="overflow:auto"><table><thead><tr><th>Check</th><th>This rider</th><th>Needed</th><th>Result</th></tr></thead><tbody>
-        ${k.elig.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)}</td><td>${res(r.ok)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-      ${(k.rank || []).length ? `<h4>2. Ranking score</h4><div style="overflow:auto"><table><thead><tr><th>Measure</th><th>This rider</th><th>Target</th><th class="n">Weight</th><th class="n">Points</th></tr></thead><tbody>
-        ${k.rank.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)} ${mark(r.ok)}</td><td class="n">${esc(r.weight)}</td><td class="n">${esc(r2(r.points || 0).toFixed(2))}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="2">Ranking score</td><td>${allOk(k.rank) ? 'All met' : 'Not all met'}</td><td class="n">${esc(k.rank.reduce((a, b) => a + (Number(b.weight) || 0), 0))}</td><td class="n">${esc(r2(k.score || 0).toFixed(2))}</td></tr></tfoot></table></div>` : ''}`;
+    const kpiHtml = !k ? `<p class="hint" style="margin-top:14px">${sa ? 'No KPI score card yet — add it with “✎ KPIs” or “⬆ Upload KPI Excel”.' : 'The KPI details for this month are not added yet.'}</p>` : cardHtml(k);
     openOne(`<div class="tpk" style="max-width:860px">
       <div><div class="tpk-pic" id="tpk-big"><span class="cr" aria-hidden="true">👑</span>${pics[0] ? `<img src="${pics[0]}" alt="${esc(t.rider_name)}">` : `<span class="i">${esc(ini(t.rider_name))}</span>`}</div>
         ${pics.length > 1 ? `<div class="tpk-th">${pics.map((p, i) => `<button type="button" data-pi="${i}" class="${i ? '' : 'on'}" aria-label="Picture ${i + 1}"><img src="${p}" alt=""></button>`).join('')}</div>` : ''}</div>
@@ -123,27 +133,33 @@
 
   // ---------------------------------------------------------------- Super Admin: type the score card
   function kpiEdit(t) {
-    const k = t.kpis || build({});
+    const save = async (kpis) => { const r = await sb.from('top_performers').update({ kpis }).eq('id', t.id); if (r.error) { toast(/kpis/.test(r.error.message) ? SETUP : r.error.message); return; } toast(kpis ? 'Score card saved' : 'Score card removed'); view(t.id); };
+    edit({ k: t.kpis, title: '✎ KPI score card — ' + t.rider_name + ' · ' + monthLabel(t.perf_month), note: t.note, onSave: save,
+      onClear: () => { if (confirm('Remove the KPI score card of ' + t.rider_name + ' from the top performer? (His monthly score in “KPI scores” stays.)')) save(null); } });
+  }
+  // generic score-card editor: opt = { k, title, note, onSave(kpis), onClear, clearText, top }  (top = extra HTML above the tables)
+  function edit(opt) {
+    const k = opt.k || build({});
     const sel = (ok) => `<select data-f="ok"><option value="">—</option><option value="1" ${ok === true ? 'selected' : ''}>✓</option><option value="0" ${ok === false ? 'selected' : ''}>✗</option></select>`;
     const er = (r) => `<tr data-row="elig"><td><input data-f="label" value="${esc(r.label)}"></td><td><input data-f="value" value="${esc(r.value)}"></td><td><input data-f="target" value="${esc(r.target)}"></td><td>${sel(r.ok)}</td><td><button type="button" class="btn small outline" data-x>✕</button></td></tr>`;
     const rr = (r) => `<tr data-row="rank"><td><input data-f="label" value="${esc(r.label)}"></td><td><input data-f="value" value="${esc(r.value)}"></td><td><input data-f="target" value="${esc(r.target)}"></td><td>${sel(r.ok)}</td><td><input data-f="weight" type="number" step="any" value="${esc(r.weight)}" style="width:62px"></td><td><input data-f="points" type="number" step="0.01" value="${esc(r.points)}" style="width:72px"></td><td><button type="button" class="btn small outline" data-x>✕</button></td></tr>`;
-    openOne(`<div class="tpk-ed" style="max-width:860px"><h2 style="margin-top:0">✎ KPI score card — ${esc(t.rider_name)} · ${esc(monthLabel(t.perf_month))}</h2>
+    openOne(`<div class="tpk-ed" style="max-width:860px"><h2 style="margin-top:0">${esc(opt.title || '✎ KPI score card')}</h2>${opt.top || ''}
       <h4 style="margin:8px 0 4px">1. Eligibility</h4><div style="overflow:auto"><table><thead><tr><th>Check</th><th>This rider</th><th>Needed</th><th>Result</th><th></th></tr></thead><tbody id="tpk-e">${(k.elig || []).map(er).join('')}</tbody></table></div>
       <button type="button" class="btn small outline" id="tpk-ae">+ Check</button>
       <h4 style="margin:14px 0 4px">2. Ranking score</h4><div style="overflow:auto"><table><thead><tr><th>Measure</th><th>This rider</th><th>Target</th><th>Met</th><th>Weight</th><th>Points</th><th></th></tr></thead><tbody id="tpk-r">${(k.rank || []).map(rr).join('')}</tbody></table></div>
       <button type="button" class="btn small outline" id="tpk-ar">+ Measure</button>
       <div class="two-col" style="margin-top:12px"><div class="form-row"><label>Ranking score (total)</label><input type="number" step="0.01" id="tpk-score" value="${esc(r2(k.score || 0))}"><div class="hint">Adds up the points by itself; you can type your own total.</div></div>
-      <div class="form-row"><label>Note shown in the pop-up (optional)</label><input id="tpk-note" maxlength="200" value="${esc(k.note || t.note || '')}"></div></div>
-      <button type="button" class="btn" id="tpk-save">Save score card</button> <button type="button" class="btn outline" id="tpk-clear">Remove score card</button></div>`);
+      <div class="form-row"><label>Note shown in the pop-up (optional)</label><input id="tpk-note" maxlength="200" value="${esc(k.note || opt.note || '')}"></div></div>
+      <button type="button" class="btn" id="tpk-save">Save score card</button>${opt.onClear ? ` <button type="button" class="btn outline" id="tpk-clear">${esc(opt.clearText || 'Remove score card')}</button>` : ''}</div>`);
     const sum = () => { const s = r2([...document.querySelectorAll('#tpk-r [data-f="points"]')].reduce((a, i) => a + (Number(i.value) || 0), 0)); document.getElementById('tpk-score').value = s; };
     const wire = () => { document.querySelectorAll('[data-x]').forEach((b) => { b.onclick = () => { b.closest('tr').remove(); sum(); }; }); document.querySelectorAll('#tpk-r [data-f="points"]').forEach((i) => { i.oninput = sum; }); };
     wire();
     document.getElementById('tpk-ae').onclick = () => { document.getElementById('tpk-e').insertAdjacentHTML('beforeend', er({ label: '', value: '', target: '', ok: null })); wire(); };
     document.getElementById('tpk-ar').onclick = () => { document.getElementById('tpk-r').insertAdjacentHTML('beforeend', rr({ label: '', value: '', target: '', ok: null, weight: 0, points: 0 })); wire(); };
     const read = (sel2) => [...document.querySelectorAll(sel2)].map((tr) => { const o = {}; tr.querySelectorAll('[data-f]').forEach((i) => { const f = i.dataset.f; o[f] = f === 'ok' ? (i.value === '' ? null : i.value === '1') : (f === 'weight' || f === 'points') ? (Number(i.value) || 0) : i.value.trim(); }); return o; }).filter((o) => o.label);
-    const save = async (kpis) => { const r = await sb.from('top_performers').update({ kpis }).eq('id', t.id); if (r.error) { toast(/kpis/.test(r.error.message) ? SETUP : r.error.message); return; } toast(kpis ? 'Score card saved' : 'Score card removed'); view(t.id); };
+    const save = opt.onSave;
     document.getElementById('tpk-save').onclick = () => save({ elig: read('#tpk-e tr'), rank: read('#tpk-r tr'), score: Number(document.getElementById('tpk-score').value) || 0, note: document.getElementById('tpk-note').value.trim(), source: 'manual', updated_at: new Date().toISOString() });
-    document.getElementById('tpk-clear').onclick = () => { if (confirm('Remove the KPI score card of ' + t.rider_name + '?')) save(null); };
+    const cl = document.getElementById('tpk-clear'); if (cl) cl.onclick = opt.onClear;
   }
 
   // ---------------------------------------------------------------- Super Admin: extra pictures (max 3)
@@ -167,8 +183,8 @@
   }
 
   // ---------------------------------------------------------------- Super Admin: Excel upload
-  const HEAD = ['Employee ID', 'Name', 'Month (YYYY-MM)', 'Show until (YYYY-MM-DD)', 'Orders', 'HS Rider (Yes/No)', 'Non-Tech Complaints', 'Pre-Analytical Errors', 'On-Time %', 'Online %', 'Pin Accuracy %', 'Feedback count', 'Feedback rating', 'Hotspot %', 'Feedback points', 'Score', 'Note'];
-  const MAP = [[/^employee|^emp|^id$/i, 'emp'], [/^name/i, 'name'], [/^month/i, 'month'], [/^show/i, 'until'], [/^orders?|minimum orders/i, 'orders'], [/^hs/i, 'hs'], [/non.?tech/i, 'ntc'], [/pre.?anal/i, 'pae'],
+  const HEAD = ['Employee ID', 'Name', 'Month (YYYY-MM)', 'Top performer (Yes/No)', 'Show until (YYYY-MM-DD)', 'Orders', 'HS Rider (Yes/No)', 'Non-Tech Complaints', 'Pre-Analytical Errors', 'On-Time %', 'Online %', 'Pin Accuracy %', 'Feedback count', 'Feedback rating', 'Hotspot %', 'Feedback points', 'Score', 'Note'];
+  const MAP = [[/^top/i, 'tp'], [/^employee|^emp|^id$/i, 'emp'], [/^name/i, 'name'], [/^month/i, 'month'], [/^show/i, 'until'], [/^orders?|minimum orders/i, 'orders'], [/^hs/i, 'hs'], [/non.?tech/i, 'ntc'], [/pre.?anal/i, 'pae'],
     [/on.?time/i, 'ontime'], [/^online/i, 'online'], [/^pin/i, 'pin'], [/feedback.*(count|no|number|qty)/i, 'fbN'], [/feedback.*(rating|avg|average|score of)/i, 'fbR'], [/hotspot/i, 'hot'], [/feedback.*points?/i, 'fbPts'], [/^(ranking )?score|^total/i, 'score'], [/^note|remark/i, 'note']];
   const keyOf = (h) => { for (const [re, k] of MAP) if (re.test(String(h).trim())) return k; return null; };
   function ym(v) {
@@ -181,17 +197,19 @@
   }
   function day(v) { if (v == null || v === '') return null; if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10); const d = new Date(String(v)); return isNaN(d) ? null : d.toLocaleDateString('sv-SE'); }
   async function upload() {
-    if (!isSuperAdmin()) return;
-    openOne(`<div style="max-width:880px"><h2 style="margin-top:0">⬆ Upload top performers' KPIs (Excel)</h2>
-      <p class="hint" style="margin-top:-4px">One row per rider. The score card is added to his top-performer entry of that month. The file is read in your browser and is not stored.</p>
+    const SA = isSuperAdmin();
+    if (!SA && !(typeof hasPermission === 'function' && hasPermission('kpi_manage'))) return;
+    openOne(`<div style="max-width:880px"><h2 style="margin-top:0">⬆ Upload KPI scores (Excel)</h2>
+      <p class="hint" style="margin-top:-4px">One row per rider — all riders, not only top performers. Every row is saved as that rider's <b>KPI score of the month</b> (he sees it in “My KPI score”; it stays after the top performer is removed). Uploading the same month again replaces that rider's score of that month. The file is read in your browser and is not stored.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn outline small" id="tpx-tpl">⬇ Download the Excel format</button>
         <label class="btn small" style="cursor:pointer;margin:0">📄 Choose Excel / CSV file<input type="file" id="tpx-file" accept=".xlsx,.xls,.csv" style="display:none"></label></div>
-      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="tpx-add" data-tick checked> Also mark him as top performer for that month if he is not marked yet</label>
+      <label style="display:${SA ? 'flex' : 'none'};gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="tpx-add" data-tick ${SA ? 'checked' : ''}> Make the rows with <b>Top performer = Yes</b> top performers of that month (if not yet)</label>
+      <p class="hint" style="margin:-4px 0 8px">A rider who is already a top performer of that month gets his score card there too. Riders without “Yes” only get their monthly score.</p>
       <div id="tpx-out"></div></div>`);
     document.getElementById('tpx-tpl').onclick = async () => {
       try { await ensureXLSX(); } catch (_e) { toast('Could not load the Excel tool'); return; }
       const now = new Date(), m = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-      const ws = XLSX.utils.aoa_to_sheet([HEAD, ['12345', 'Example Rider', m, '', 246, 'Yes', 0, 0, '98.80%', '94.72%', '95.26%', 38, 5, '100%', 17.43, '', 'Best on-time in the region']]);
+      const ws = XLSX.utils.aoa_to_sheet([HEAD, ['12345', 'Example Rider', m, 'Yes', '', 246, 'Yes', 0, 0, '98.80%', '94.72%', '95.26%', 38, 5, '100%', 17.43, '', 'Best on-time in the region']]);
       ws['!cols'] = HEAD.map((h) => ({ wch: Math.max(12, h.length + 2) }));
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Top performers KPIs'); XLSX.writeFile(wb, 'top-performers-kpi-format.xlsx');
     };
@@ -210,32 +228,49 @@
         const emp = String(x.emp).trim(), month = ym(x.month) || thisM;
         const p = (profs || []).find((q) => String(q.employee_id).trim().toLowerCase() === emp.toLowerCase());
         const ex = (tps || []).find((q) => String(q.perf_month).slice(0, 7) === month && ((p && q.rider_id === p.id) || String(q.employee_id || '').trim().toLowerCase() === emp.toLowerCase()));
-        const kp = build(x);
-        return { emp, month, p, ex, kp, until: day(x.until), name: (ex && ex.rider_name) || (p && p.full_name) || x.name || '' };
+        const kp = build(x); const tp = /^(y|yes|1|true|✓)$/i.test(String(x.tp == null ? '' : x.tp).trim());
+        return { emp, month, p, ex, kp, tp, until: day(x.until), name: (ex && ex.rider_name) || (p && p.full_name) || x.name || '' };
       });
-      const st = (r) => (r.ex ? ['Add score card', '#1f6b3a'] : r.p ? ['New top performer + score card', '#2c4aa8'] : ['Employee ID not found', '#b0391b']);
+      const st = (r) => r.ex ? ['Monthly score + score card on his top-performer entry', '#1f6b3a'] : (r.tp && r.p) ? ['Monthly score + new top performer', '#2c4aa8']
+        : r.p ? ['Monthly score', '#1E2A6E'] : ['Monthly score (Employee ID not in FieldHub yet — he sees it once his account has this ID)', '#9a6a0a'];
       out.innerHTML = `<div style="max-height:46vh;overflow:auto"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Month</th><th>Score</th><th>Eligible</th><th>What happens</th></tr></thead><tbody>
         ${plan.map((r) => { const s = st(r); return `<tr><td>${esc(r.emp)}</td><td>${esc(r.name)}</td><td>${esc(monthLabel(r.month + '-01'))}</td><td>${esc(r.kp.score)}</td><td>${allOk(r.kp.elig) ? '✓' : '✗'}</td><td style="color:${s[1]};font-weight:600">${s[0]}</td></tr>`; }).join('')}</tbody></table></div>
-        <button type="button" class="btn" id="tpx-go" style="margin-top:10px">Save ${plan.filter((r) => r.ex || r.p).length} row(s)</button> <span id="tpx-msg" class="hint"></span>`;
+        <button type="button" class="btn" id="tpx-go" style="margin-top:10px">Save ${plan.length} row(s)</button> <span id="tpx-msg" class="hint"></span>`;
       document.getElementById('tpx-go').onclick = async () => {
-        const add = document.getElementById('tpx-add').checked; let ok = 0; const bad = [];
-        for (const r of plan) {
+        const add = document.getElementById('tpx-add').checked; let ok = 0, sc = 0; const bad = [];
+        const go = document.getElementById('tpx-go'); go.disabled = true; go.textContent = 'Saving…';
+        // 1) every row → monthly KPI score (kpi_scores, migration_129)
+        const months = [...new Set(plan.map((r) => r.month + '-01'))];
+        const exq = await sb.from('kpi_scores').select('id, employee_id, perf_month').in('perf_month', months);
+        if (exq.error) bad.push('Monthly scores not saved: ' + (/kpi_scores|schema cache|does not exist/i.test(exq.error.message) ? 'please run migration_129.sql in Supabase first' : exq.error.message));
+        else {
+          const have = new Map((exq.data || []).map((e) => [String(e.employee_id).trim().toLowerCase() + '|' + String(e.perf_month).slice(0, 7), e.id]));
+          for (const r of plan) {
+            const row = { employee_id: r.emp, perf_month: r.month + '-01', kpis: r.kp, source: 'excel', profile_id: r.p ? r.p.id : null, rider_name: r.name || null };
+            const id = have.get(r.emp.toLowerCase() + '|' + r.month);
+            const q = id ? await sb.from('kpi_scores').update(row).eq('id', id) : await sb.from('kpi_scores').insert(row);
+            if (q.error) bad.push(r.emp + ' (monthly score): ' + q.error.message); else sc++;
+          }
+        }
+        // 2) top performers, as before (Super Admin only)
+        for (const r of (SA ? plan : [])) {
           if (r.ex) { const q = await sb.from('top_performers').update({ kpis: r.kp }).eq('id', r.ex.id); if (q.error) bad.push(r.emp + ': ' + (/kpis/.test(q.error.message) ? SETUP : q.error.message)); else ok++; continue; }
-          if (!r.p) { bad.push(r.emp + ': Employee ID not found'); continue; }
-          if (!add) { bad.push(r.emp + ': not a top performer for that month (tick the box to add him)'); continue; }
+          if (!r.p || !r.tp || !add) continue;
           const [yy, mm] = r.month.split('-').map(Number); const nowD = new Date();
           let until = r.until; if (!until) { const ref = new Date(Math.max(new Date(yy, mm, 0), new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0))); until = ref.toLocaleDateString('sv-SE'); }
           const reg = ((state.regions || []).find((g) => g.id === r.p.region_id) || {}).name || '';
           const q = await sb.from('top_performers').insert({ rider_id: r.p.id, employee_id: r.p.employee_id, rider_name: r.p.full_name, region_name: reg, perf_month: r.month + '-01', expires_on: until, created_by: state.user.id, kpis: r.kp, note: r.kp.note || null });
           if (q.error) bad.push(r.emp + ': ' + (/kpis/.test(q.error.message) ? SETUP : q.error.message)); else ok++;
         }
-        toast(`${ok} saved${bad.length ? ' · ' + bad.length + ' not saved' : ''}`);
+        go.disabled = false; go.textContent = 'Save again';
+        toast(`${sc} monthly score(s) saved${ok ? ' · ' + ok + ' top performer(s)' : ''}${bad.length ? ' · ' + bad.length + ' problem(s)' : ''}`);
         document.getElementById('tpx-msg').textContent = bad.length ? 'Not saved: ' + bad.join(' | ') : 'Done.';
-        if (!bad.length) { closeModal(); try { if (state.view === 'dashboard') navigateTo('dashboard'); } catch (_e) { /* */ } }
+        if (!bad.length) { closeModal(); try { if (state.view === 'dashboard' || state.view === 'kpi_scores') navigateTo(state.view); } catch (_e) { /* */ } }
       };
     };
   }
   window.fhTopKpiUpload = upload;
+  window.fhKpi = { build, cardHtml, edit, monthLabel, allOk };
 
   // ---------------------------------------------------------------- hook into the home block
   document.addEventListener('click', (e) => {
