@@ -4044,7 +4044,7 @@ async function fhPickHandler(riderId, categoryId, ctx){
     else if (regionWide) targetRole = regionWide.target_role;
     else {
       const { data: override } = await sb.from('category_region_overrides').select('role').eq('category_id', categoryId).eq('region_id', myRegionId).maybeSingle();
-      if (override?.role) targetRole = override.role;
+      if (override) targetRole = override.role || null;   // v258: a region set to "No handler" stays Unassigned
     }
   }
   if (!targetRole) return null;
@@ -5743,7 +5743,7 @@ async function renderCategoriesInto(body){
   const renderRows = (list) => `<table><thead><tr><th>Category</th><th>Routes to</th><th>TAT (hrs)</th><th>Status</th><th>Riders can add requests</th>${canEdit?'<th></th>':''}</tr></thead><tbody>
     ${list.map(c=>`<tr>
       <td>${escapeHtml(c.name)}</td>
-      <td>${ROLE_LABEL[c.primary_role]||c.primary_role}</td>
+      <td>${c.primary_role ? (ROLE_LABEL[c.primary_role]||c.primary_role) : '<span class="hint">— No handler</span>'}</td>
       <td class="mono">${c.tat_hours ?? '—'}</td>
       <td><span class="badge ${c.active?'active':'closed'}">${c.active?'Active':'Inactive'}</span></td>
       <td><span class="badge ${c.riders_can_request === false ? 'closed' : 'active'}">${c.riders_can_request === false ? 'Not allowed' : 'Allowed'}</span>
@@ -5759,13 +5759,25 @@ async function renderCategoriesInto(body){
         <option value="az">A → Z</option><option value="za">Z → A</option><option value="newest">Newest first</option>
       </select>
     </div>
+    <div style="display:flex; gap:8px; margin:-4px 0 12px; flex-wrap:wrap; align-items:center;" id="cat-filters">
+      <select id="cat-f-role" style="padding:7px 10px; border:1px solid var(--line); border-radius:7px;"><option value="">Routes to: all</option><option value="__none">— No handler</option>${[...new Set((cats||[]).map(c => c.primary_role).filter(Boolean))].map(r => `<option value="${escapeHtml(r)}">${escapeHtml(ROLE_LABEL[r] || r)}</option>`).join('')}</select>
+      <select id="cat-f-st" style="padding:7px 10px; border:1px solid var(--line); border-radius:7px;"><option value="">Status: all</option><option value="1">Active</option><option value="0">Inactive</option></select>
+      <select id="cat-f-rid" style="padding:7px 10px; border:1px solid var(--line); border-radius:7px;"><option value="">Riders can add: all</option><option value="1">Allowed</option><option value="0">Not allowed</option></select>
+      <select id="cat-f-tat" style="padding:7px 10px; border:1px solid var(--line); border-radius:7px;"><option value="">TAT: all</option><option value="1">TAT set</option><option value="0">TAT not set</option></select>
+      <button type="button" class="btn small outline" id="cat-f-clr">Clear filters</button>
+      <span class="hint" id="cat-f-n"></span>
+    </div>
     <div id="cat-list">${renderRows(cats||[])}</div>`;
   if (canAdd) document.getElementById('new-category-btn').onclick = () => openCategoryModal(null);
 
   const applyFilters = () => {
     const q = document.getElementById('cat-search').value.toLowerCase();
     const sortMode = document.getElementById('cat-sort').value;
-    let list = (cats||[]).filter(c => c.name.toLowerCase().includes(q));
+    const fr = document.getElementById('cat-f-role').value, fs = document.getElementById('cat-f-st').value, fq = document.getElementById('cat-f-rid').value, ft = document.getElementById('cat-f-tat').value;
+    let list = (cats||[]).filter(c => c.name.toLowerCase().includes(q)
+      && (!fr || (fr === '__none' ? !c.primary_role : c.primary_role === fr)) && (!fs || (!!c.active) === (fs === '1')) && (!fq || (c.riders_can_request !== false) === (fq === '1'))
+      && (!ft || (c.tat_hours != null && c.tat_hours !== '') === (ft === '1')));
+    document.getElementById('cat-f-n').textContent = 'Showing ' + list.length + ' of ' + (cats||[]).length;
     if (sortMode==='az') list = list.slice().sort((a,b)=>a.name.localeCompare(b.name));
     else if (sortMode==='za') list = list.slice().sort((a,b)=>b.name.localeCompare(a.name));
     else if (sortMode==='newest') list = list.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
@@ -5774,6 +5786,9 @@ async function renderCategoriesInto(body){
   };
   document.getElementById('cat-search').oninput = applyFilters;
   document.getElementById('cat-sort').onchange = applyFilters;
+  ['cat-f-role', 'cat-f-st', 'cat-f-rid', 'cat-f-tat'].forEach(id => { document.getElementById(id).onchange = applyFilters; });
+  document.getElementById('cat-f-clr').onclick = () => { ['cat-f-role', 'cat-f-st', 'cat-f-rid', 'cat-f-tat'].forEach(id => { document.getElementById(id).value = ''; }); document.getElementById('cat-search').value = ''; applyFilters(); };
+  document.getElementById('cat-f-n').textContent = 'Showing ' + (cats||[]).length + ' of ' + (cats||[]).length;
 
   function bindActions(){
     document.querySelectorAll('[data-edit-cat]').forEach(btn => {
@@ -5797,18 +5812,20 @@ async function renderCategoriesInto(body){
 }
 
 async function openCategoryModal(cat){
-  const roleOptions = ['regional_poc','team_lead','inventory_coordinator']
+  // v258: blank until chosen; blank = no handler (requests stay Unassigned unless a region below says otherwise)
+  const roleOptions = `<option value="" ${!cat?.primary_role ? 'selected' : ''}>— No handler (blank) —</option>` + ['regional_poc','team_lead','inventory_coordinator']
     .map(r=>`<option value="${r}" ${cat?.primary_role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('');
   let existingOverrides = {};
   if (cat){
     const { data } = await sb.from('category_region_overrides').select('*').eq('category_id', cat.id);
-    (data||[]).forEach(o => { existingOverrides[o.region_id] = o.role; });
+    (data||[]).forEach(o => { existingOverrides[o.region_id] = o.role || '__none'; });
   }
   const overrideRows = state.regions.map(r => `
     <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
       <div style="width:110px; font-size:13px;">${escapeHtml(r.name)}</div>
       <select class="cat-override-role" data-region="${r.id}" style="flex:1; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:13px;">
-        <option value="">Use default (${cat ? ROLE_LABEL[cat.primary_role] : '—'})</option>
+        <option value="">Use default (${cat && cat.primary_role ? ROLE_LABEL[cat.primary_role] : 'no handler'})</option>
+        <option value="__none" ${existingOverrides[r.id]==='__none'?'selected':''}>— No handler (blank) —</option>
         <option value="regional_poc" ${existingOverrides[r.id]==='regional_poc'?'selected':''}>${ROLE_LABEL.regional_poc}</option>
         <option value="team_lead" ${existingOverrides[r.id]==='team_lead'?'selected':''}>${ROLE_LABEL.team_lead}</option>
         <option value="inventory_coordinator" ${existingOverrides[r.id]==='inventory_coordinator'?'selected':''}>${ROLE_LABEL.inventory_coordinator}</option>
@@ -5840,7 +5857,7 @@ async function openCategoryModal(cat){
     const tatVal = document.getElementById('cat-tat').value;
     const payload = {
       name: document.getElementById('cat-name').value.trim(),
-      primary_role: document.getElementById('cat-role').value,
+      primary_role: document.getElementById('cat-role').value || null,
       tat_hours: tatVal ? parseInt(tatVal, 10) : null
     };
     if (cat) payload.active = document.getElementById('cat-active').value === 'true';
@@ -5854,7 +5871,7 @@ async function openCategoryModal(cat){
       await sb.from('category_region_overrides').delete().eq('category_id', cat.id);
       const overrides = Array.from(document.querySelectorAll('.cat-override-role'))
         .filter(sel => sel.value)
-        .map(sel => ({ category_id: cat.id, region_id: sel.dataset.region, role: sel.value }));
+        .map(sel => ({ category_id: cat.id, region_id: sel.dataset.region, role: sel.value === '__none' ? null : sel.value }));
       if (overrides.length) await sb.from('category_region_overrides').insert(overrides);
     }
     closeModal(); toast('Saved'); await loadCategories(); renderSettings();
