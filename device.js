@@ -121,7 +121,10 @@
     const roles = Object.entries(typeof ROLE_LABEL === 'object' ? ROLE_LABEL : {}).filter(([k]) => k !== 'super_admin');
     const chk = (name, val, on, label) => `<label class="dv-c"><input type="checkbox" data-${name}="${esc(val)}" ${on ? 'checked' : ''}> ${esc(label)}</label>`;
     const pend = D.filter((x) => x.status === 'pending');
-    const lookFp = (d) => D.filter((o) => o.user_id !== d.user_id && o.status === 'approved' && o.fp && o.fp === d.fp && d.kind === 'phone').map((o) => (PB.get(o.user_id) || {}).full_name || '?');
+    const near = (o, d) => o.last_ip && d.last_ip && o.last_ip === d.last_ip && o.ip_at && d.ip_at && Math.abs(new Date(o.ip_at) - new Date(d.ip_at)) < 12 * 3600e3;
+    const lookAll = (d) => D.filter((o) => o.user_id !== d.user_id && o.status === 'approved' && o.fp && o.fp === d.fp && d.kind === 'phone');
+    const lookFp = (d) => lookAll(d).filter((o) => near(o, d) || !d.last_ip).map((o) => (PB.get(o.user_id) || {}).full_name || '?');
+    const sameModel = (d) => lookAll(d).filter((o) => !(near(o, d) || !d.last_ip)).map((o) => (PB.get(o.user_id) || {}).full_name || '?');
     main.innerHTML = `<style>.dv-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.dv-c{display:inline-flex;gap:6px;align-items:center;margin:3px 12px 3px 0;font-size:13px}.dv-box{max-height:170px;overflow:auto;border:1px solid #e3e7f2;border-radius:10px;padding:6px 10px}
       .dv-chip{display:inline-flex;gap:4px;align-items:center;background:#eef1fb;border-radius:999px;padding:2px 9px;margin:2px;font-size:12px}.dv-chip button{border:0;background:none;cursor:pointer;color:#b3261e}
       .dv-st{border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700}.dv-st.pending{background:#fff3d6;color:#7a5a00}.dv-st.approved{background:#e6f4ea;color:#1e7e34}.dv-st.blocked{background:#fdecea;color:#b3261e}
@@ -190,7 +193,7 @@
       const host = main.querySelector('#dv-list');
       host.innerHTML = rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Person</th><th>Device</th><th>Status</th><th>First / last used</th><th></th></tr></thead><tbody>${rows.slice(0, 600).map((d) => { const p = PB.get(d.user_id) || {}; const lk = lookFp(d);
         return `<tr><td><b>${esc(p.full_name || '(not active)')}</b> <span class="hint">${esc(p.employee_id || '')}</span><div class="hint">${esc(p.role === 'team_lead' ? 'Area Incharge' : (ROLE_LABEL && ROLE_LABEL[p.role]) || p.role || '')}${LK.has(d.user_id) ? ' · <b style="color:#b3261e">locked</b>' : ''}</div></td>
-          <td>${d.kind === 'computer' ? '💻' : '📱'} ${esc(d.label || '—')}<div class="hint">${esc(d.fp || '')}</div>${d.note ? `<div class="hint">${esc(d.note)}</div>` : ''}${lk.length && d.status !== 'approved' ? `<div style="color:#b3261e;font-size:12px;font-weight:600">⚠ Same model + screen as the approved phone of ${esc(lk.join(', '))} — maybe the same phone.</div>` : ''}</td>
+          <td>${d.kind === 'computer' ? '💻' : '📱'} ${esc(d.label || '—')}<div class="hint">${esc(d.fp || '')}</div>${d.note ? `<div class="hint">${esc(d.note)}</div>` : ''}${lk.length && d.status !== 'approved' ? `<div style="color:#b3261e;font-size:12px;font-weight:600">⚠ Same model + screen${d.last_ip ? ' and the same internet connection' : ''} as the approved phone of ${esc(lk.join(', '))} — maybe the same phone.</div>` : ''}${d.status !== 'approved' && sameModel(d).length ? `<div class="hint" style="color:#1e7e34">ℹ Same phone model as ${esc(sameModel(d).join(', '))}, but a different internet connection — most likely just the same model.</div>` : ''}</td>
           <td><span class="dv-st ${d.status}">${d.status === 'pending' ? 'Waiting' : d.status === 'approved' ? 'Approved' : 'Blocked'}</span></td>
           <td class="hint">${esc(new Date(d.first_seen).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}<br>${esc(new Date(d.last_seen).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td>
           <td style="white-space:nowrap">${d.status !== 'approved' ? `<button type="button" class="btn small" data-dv="approve|${d.id}">Approve</button> ` : ''}${d.status !== 'blocked' ? `<button type="button" class="btn small outline" data-dv="block|${d.id}">Block</button> ` : ''}<button type="button" class="btn small outline" data-dv="remove|${d.id}" title="Forget this device (e.g. old phone)">Remove</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="hint">Nothing here.</p>';
@@ -214,32 +217,60 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hasSb() && (!DV.at || Date.now() - DV.at > 60000)) hello(true); });
   setInterval(() => { if (hasSb() && document.visibilityState === 'visible') hello(true); }, 10 * 60000);
 
-  // ---------------------------------------------------------------- Super Admin: devices waiting, in "Needs my action" (title line only — the card keeps its size)
+  // ---------------------------------------------------------------- Super Admin: "Devices waiting" button in Needs my action (v258) + pop-up
   let needAt = 0;
   async function needs() {
     if (!isSA() || state.view !== 'dashboard') return;
     const card = document.querySelector('#main-content .fh-needs'); if (!card) return;
-    const h3 = card.querySelector('h3'); if (!h3) return;
-    let chip = card.querySelector('.fh-dev-need');
-    if (chip && Date.now() - needAt < 60000) return;
+    card.querySelectorAll('.fh-dev-need').forEach((x) => x.remove());   // old title chip (v257)
+    let a = card.querySelector('.fnp-dev');
+    if (a && Date.now() - needAt < 60000) return;
     needAt = Date.now();
     const { count, error } = await sb.from('fh_devices').select('id', { count: 'exact', head: true }).eq('status', 'pending');
     if (error) return;   // migration_124 not run
     DV.pend = count || 0;
-    chip = card.querySelector('.fh-dev-need');
-    if (!chip) {
-      if (!document.getElementById('fh-dev-need-css')) { const st = document.createElement('style'); st.id = 'fh-dev-need-css';
-        st.textContent = '.fh-needs h3.fh-dev-h{display:flex;align-items:center;gap:8px}.fh-dev-need{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;cursor:pointer;white-space:nowrap;border:1px solid #f3c4c4}.fh-dev-need:hover{background:#fbd5d5}.fh-dev-need.ok{background:#E6F4EA;color:#1E6B3A;border-color:#bfe3c9}html.fh-dark .fh-dev-need.ok{background:#16341f;color:#bfe8cb;border-color:#2c5a39}html.fh-dark .fh-dev-need{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}';
-        document.head.appendChild(st); }
-      h3.classList.add('fh-dev-h');
-      chip = document.createElement('span'); chip.className = 'fh-dev-need'; chip.title = 'Phones / browsers waiting for your approval (Admin → Devices)';
-      chip.onclick = (e) => { e.stopPropagation(); try { PG.tab = 'pending'; } catch (_e) {} navigateTo('devices'); };
-      h3.appendChild(chip);
+    a = card.querySelector('.fnp-dev');
+    if (!a) {
+      a = document.createElement('a'); a.className = 'fh-need fnp-dev'; a.dataset.fnp = '1';
+      a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); devPop(); };
+      (card.querySelector('.fnp-g') || card).appendChild(a);
     }
-    chip.classList.toggle('ok', !DV.pend);
-    chip.innerHTML = DV.pend ? '📱 ' + DV.pend + ' device' + (DV.pend === 1 ? '' : 's') + ' waiting ›' : '📱 Devices ✓ ›';
-    chip.title = DV.pend ? 'Phones / browsers waiting for your approval (Admin → Devices)' : 'No device waiting — open Admin → Devices';
+    a.title = 'Phones / browsers waiting for your approval — click to see them';
+    a.innerHTML = `<span class="nb" style="${DV.pend ? 'background:#FDE7E7;color:#A32D2D' : ''}">${DV.pend || '✓'}</span><span class="tx">Devices waiting for approval</span><span class="ar">›</span>`;
   }
+  async function devPop() {
+    if (typeof window.fhNeedsPopup !== 'function') { navigateTo('devices'); return; }
+    const p = window.fhNeedsPopup('📱 Devices waiting for approval', { go: ['Open Devices page', 'devices'] });
+    const [r1, r2] = await Promise.all([sb.from('fh_devices').select('*').eq('status', 'pending').order('first_seen', { ascending: false }).limit(500),
+      sb.from('fh_devices').select('id, user_id, fp, kind, last_ip, ip_at').eq('status', 'approved').limit(5000)]);
+    if (r1.error) { p.error('Could not load: ' + r1.error.message); return; }
+    const W = r1.data || [], A = r2.data || [];
+    const ids = [...new Set(W.map((d) => d.user_id).concat(A.filter((o) => W.some((d) => d.fp && o.fp === d.fp)).map((o) => o.user_id)))];
+    const P = new Map();
+    if (ids.length) { const { data } = await sb.from('profiles').select('id, full_name, employee_id, role').in('id', ids); (data || []).forEach((x) => P.set(x.id, x)); }
+    const nm = (id) => (P.get(id) || {}).full_name || '?';
+    const near = (o, d) => o.last_ip && d.last_ip && o.last_ip === d.last_ip && o.ip_at && d.ip_at && Math.abs(new Date(o.ip_at) - new Date(d.ip_at)) < 12 * 3600e3;
+    const f = (d) => d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+    p.table(['Person', 'Device', 'First / last used', ''], W.map((d) => {
+      const pr = P.get(d.user_id) || {}; const lk = A.filter((o) => o.user_id !== d.user_id && o.fp && o.fp === d.fp && d.kind === 'phone');
+      const strong = lk.filter((o) => near(o, d) || !d.last_ip).map((o) => nm(o.user_id)), weak = lk.filter((o) => !(near(o, d) || !d.last_ip)).map((o) => nm(o.user_id));
+      return { text: [pr.full_name, pr.employee_id, d.label, d.fp].join(' '),
+        cells: [`<b>${esc(pr.full_name || '(not active)')}</b><div class="h">${esc(pr.employee_id || '')}</div>`,
+          `${d.kind === 'computer' ? '💻' : '📱'} ${esc(d.label || '—')}<div class="h">${esc(d.note || '')}</div>${strong.length ? `<div style="color:#b3261e;font-size:12px;font-weight:600">⚠ Same model + screen${d.last_ip ? ' and same internet' : ''} as the approved phone of ${esc(strong.join(', '))} — maybe the same phone.</div>` : ''}${weak.length ? `<div class="h" style="color:#1e7e34">ℹ Same model as ${esc(weak.join(', '))}, different internet — most likely just the same model.</div>` : ''}`,
+          `<span class="h">${esc(f(d.first_seen))}<br>${esc(f(d.last_seen))}</span>`,
+          `<span style="white-space:nowrap"><button type="button" class="btn small" data-a="approve">Approve</button> <button type="button" class="btn small outline" data-a="block">Block</button> <button type="button" class="btn small outline" data-a="remove">Remove</button></span>`],
+        bind: (tr) => tr.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
+          const act = b.dataset.a;
+          if (!confirm(`${act === 'approve' ? 'Approve' : act === 'block' ? 'Block' : 'Remove'} “${d.label || 'device'}” for ${pr.full_name || 'this person'}?`)) return;
+          b.disabled = true;
+          const { error } = await sb.rpc('fh_device_decide', { p_id: d.id, p_action: act, p_note: null });
+          if (error) { b.disabled = false; say(error.message); return; }
+          try { await sb.from('activity_log').insert({ actor_id: state.user.id, action: act + 'd a device', entity_type: 'settings', entity_label: `${pr.full_name || ''} ${pr.employee_id || ''} · ${d.label || ''}` }); } catch (_e) {}
+          say(act === 'approve' ? 'Approved' : act === 'block' ? 'Blocked' : 'Removed'); needAt = 0; devPop(); needs();
+        })) };
+    }), 'No device is waiting ✓');
+  }
+  window.fhDevPop = devPop;
   new MutationObserver(() => { if (!t) t = setTimeout(tick, 400); }).observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(tick, 1500);
   window.fhDevice = { id: devId, about, me: () => DV.me };
