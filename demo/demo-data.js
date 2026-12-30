@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 14;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 15;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -528,6 +528,18 @@ window.FHDEMO_SEED = function (todayIso) {
         changes: { day_off: { old: null, new: 'Sunday', new_label: 'Sunday' }, shift_id: { old: null, new: shifts[0].id, new_label: shifts[0].name } } }));
     }
   }
+
+  // v262: monthly KPI score cards for many riders (kpi_scores)
+  const kpiCard = (rd, b) => { const ot = 85 + Math.random() * 15, on = 90 + Math.random() * 10, pin = 93 + Math.random() * 7, hot = 75 + Math.random() * 25, fbn = ri(15, 45), fbr = 4.4 + Math.random() * 0.6, ord = ri(150, 280);
+    const r2 = (x) => Math.round(x * 100) / 100, pts = (v, w) => r2(Math.min(w, v * w / 100)), fbp = r2(20 * Math.min(1, fbn / 30) * Math.min(1, fbr / 5));
+    const rank = [{ label: 'On-Time %', value: ot.toFixed(2) + '%', target: '≥ 90%', ok: ot >= 90, weight: 25, points: pts(ot, 25) }, { label: 'Online %', value: on.toFixed(2) + '%', target: '≥ 95%', ok: on >= 95, weight: 20, points: pts(on, 20) },
+      { label: 'Pin Accuracy %', value: pin.toFixed(2) + '%', target: '≥ 98%', ok: pin >= 98, weight: 20, points: pts(pin, 20) }, { label: 'Feedback (30+ at 4.8+)', value: fbn + ' feedbacks · ' + fbr.toFixed(2) + ' of 5', target: '≥ 30 at ≥ 4.8', ok: fbn >= 30 && fbr >= 4.8, weight: 20, points: fbp },
+      { label: 'Hotspot %', value: hot.toFixed(2) + '%', target: '≥ 85%', ok: hot >= 85, weight: 15, points: pts(hot, 15) }];
+    const score = r2(rank.reduce((x, y) => x + y.points, 0)), ntc = chance(0.15) ? 1 : 0;
+    return { employee_id: rd.employee_id, profile_id: rd.id, rider_name: rd.full_name, region_id: rd._region.id, perf_month: ym(b) + '-01', score, source: 'excel', created_at: ts(b * 30 - 5), updated_at: ts(b * 30 - 5),
+      kpis: { score, note: null, source: 'excel', elig: [{ label: 'Minimum orders', value: ord + ' orders', target: '≥ 200', ok: ord >= 200 }, { label: 'HS Rider', value: 'HS rider', target: 'not tagged Non-HS', ok: true },
+        { label: 'Non-Tech Complaints', value: String(ntc), target: '0', ok: !ntc }, { label: 'Pre-Analytical Errors', value: '0', target: '0', ok: true }], rank } }; };
+  [...new Set(riders.slice(0, 40).concat([me]))].forEach((rd) => { if (!rd || !rd.employee_id || !rd._region) return; [1, 2, 3].forEach((b) => add('kpi_scores', Object.assign({ id: uid() }, kpiCard(rd, b)))); });
 
   // clean helper fields
   T.profiles.forEach((p) => { delete p._region; delete p._sub; });
