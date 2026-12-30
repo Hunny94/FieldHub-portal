@@ -135,7 +135,7 @@
     if (!sa) q = q.eq('requested_by', state.user.id);
     const { data, error } = await q;
     if (error) { p.error('Could not load: ' + error.message); return; }
-    const reg = (id) => { try { return (typeof regionName === 'function' && regionName(id)) || ''; } catch (_e) { return ''; } };
+    const reg = (id) => { try { return (typeof fhRegName === 'function' && fhRegName(id)) || ''; } catch (_e) { return ''; } };
     p.table(['Rider', 'Kind', 'Asked by', 'Reason'], (data || []).map((r) => ({
       text: [r.rider_name, r.employee_id, r.requested_by_name, r.reason, reg(r.region_id), KIND[r.kind || 'change']].join(' '),
       cells: [`<b>${esc(r.rider_name || '—')}</b><div class="h">${esc(r.employee_id || '')}${reg(r.region_id) ? ' · ' + esc(reg(r.region_id)) : ''}</div>`, esc(KIND[r.kind || 'change'] || r.kind || 'Roster change'),
@@ -150,7 +150,7 @@
     const { data, error } = await sb.from('requests').select('id, category, status, store_pending, created_at, region_id, description, rider:profiles!rider_id(full_name, employee_id)')
       .is('deleted_at', null).is('assigned_poc_id', null).in('status', ['open', 'in_progress']).order('created_at', { ascending: true }).limit(500);
     if (error) { p.error('Could not load: ' + error.message); return; }
-    const reg = (id) => { try { return (typeof regionName === 'function' && regionName(id)) || ''; } catch (_e) { return ''; } };
+    const reg = (id) => { try { return (typeof fhRegName === 'function' && fhRegName(id)) || ''; } catch (_e) { return ''; } };
     if (isSuperAdmin() && (data || []).length && typeof fhRecheckHandlers === 'function') {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = '↻ Re-check handlers';
       b.title = 'Give each one the handler from the routing rules (Settings → Categories / routing)';
@@ -197,7 +197,7 @@
     p.table(['Request type', 'Goes to', 'Regions set differently', 'TAT', ''], (c.data || []).map((x) => { const l = ov.get(x.id) || [];
       return { text: [x.name, RL(x.primary_role)].join(' '),
         cells: [`<b>${esc(x.name)}</b>${x.active ? '' : ' <span class="h">(inactive)</span>'}`, esc(RL(x.primary_role)),
-          l.length ? `<span class="h">${l.length} region${l.length === 1 ? '' : 's'}: ${esc(l.slice(0, 4).map((y) => { let n = ''; try { n = regionName(y.region_id) || ''; } catch (_e) {} return n + ' → ' + (y.role ? RL(y.role) : 'none'); }).join(', '))}${l.length > 4 ? ' …' : ''}</span>` : '<span class="h">—</span>',
+          l.length ? `<span class="h">${l.length} region${l.length === 1 ? '' : 's'}: ${esc(l.slice(0, 4).map((y) => { let n = ''; try { n = (typeof fhRegName === 'function' && fhRegName(y.region_id)) || ''; } catch (_e) {} return n + ' → ' + (y.role ? RL(y.role) : 'none'); }).join(', '))}${l.length > 4 ? ' …' : ''}</span>` : '<span class="h">—</span>',
           esc(x.tat_hours ? x.tat_hours + ' h' : '—'), can ? '<button type="button" class="btn small outline" data-e>Edit</button>' : ''],
         bind: (tr) => { const e = tr.querySelector('[data-e]'); if (e) e.onclick = () => editCat(x, p); } }; }), 'No request types yet.');
   }
