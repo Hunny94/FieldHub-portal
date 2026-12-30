@@ -50,9 +50,9 @@
     if (m && /^(K|Android)\|/.test(a.fp)) { a.fp = m + a.fp.slice(a.fp.indexOf('|')); a.label = a.label.replace(/^(K|Android) ·/, m + ' ·'); }
     try {
       const { data, error } = await sb.rpc('fh_device_hello', { p_device: devId(), p_fp: a.fp, p_label: a.label, p_kind: a.kind });
-      if (error) { DV.said = null; DV.me = null; return; }   // try again on the next check (or migration_124 not run yet)
-      DV.me = data; DV.at = Date.now(); strip();
-    } catch (_e) { DV.said = null; }
+      if (error) { DV.said = null; DV.me = null; DV.err = String(error.message || error.code || error); try { console.warn('[device] sign-in step failed:', DV.err); } catch (_e) {} return; }   // try again on the next check
+      DV.me = data; DV.err = ''; DV.at = Date.now(); strip();
+    } catch (e) { DV.said = null; DV.err = String((e && e.message) || e); }
   }
   function strip() {
     const old = document.getElementById('fh-dev-strip'); if (old) old.remove();
@@ -77,14 +77,16 @@
     w.__dev = true; window.toast = w;
     try { toast = w; } catch (_e) {}   // the global function name used by app.js
   }
+  const stTxt = () => DV.me ? 'Status of this device: <b>' + esc(DV.me.status === 'approved' ? 'approved ✓ — please press Save again' : DV.me.status === 'blocked' ? 'blocked' : 'waiting for the Super Admin') + '</b>' + (DV.me.label ? ' · ' + esc(DV.me.label) : '')
+    : DV.err ? 'This device could not be registered: <b>' + esc(DV.err.slice(0, 160)) + '</b> — please send this to the Super Admin.' : 'Could not check — please check the internet, close the app fully and open it again.';
   function notice(title, text, check) {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(15,20,50,.45);display:flex;align-items:center;justify-content:center;padding:14px';
-    ov.innerHTML = `<div style="background:#fff;color:#1b1f3b;border-radius:16px;max-width:480px;width:100%;padding:18px 20px;border-top:6px solid #b3261e;box-shadow:0 20px 60px rgba(0,0,0,.3);font:14px/1.5 system-ui"><h3 style="margin:0 0 8px;color:#b3261e;font-size:17px">${esc(title)}</h3><p style="margin:0 0 12px">${esc(text || '')}</p>${DV.me && DV.me.label ? `<p style="margin:0 0 12px;font-size:12.5px;color:#5b6290">This device: <b>${esc(DV.me.label)}</b></p>` : ''}<p data-st style="margin:0 0 12px;font-size:12.5px;color:#5b6290">${check && DV.me ? 'Status of this device: <b>' + esc(DV.me.status === 'approved' ? 'approved ✓ — please press Save again' : DV.me.status === 'blocked' ? 'blocked' : 'waiting for the Super Admin') + '</b>' : ''}</p><div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">${check ? '<button type="button" class="btn outline" data-ck>Check again</button>' : ''}<button type="button" class="btn" data-ok>OK</button></div></div>`;
+    ov.innerHTML = `<div style="background:#fff;color:#1b1f3b;border-radius:16px;max-width:480px;width:100%;padding:18px 20px;border-top:6px solid #b3261e;box-shadow:0 20px 60px rgba(0,0,0,.3);font:14px/1.5 system-ui"><h3 style="margin:0 0 8px;color:#b3261e;font-size:17px">${esc(title)}</h3><p style="margin:0 0 12px">${esc(text || '')}</p>${DV.me && DV.me.label ? `<p style="margin:0 0 12px;font-size:12.5px;color:#5b6290">This device: <b>${esc(DV.me.label)}</b></p>` : ''}<p data-st style="margin:0 0 12px;font-size:12.5px;color:#5b6290">${check ? stTxt() : ''}</p><div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">${check ? '<button type="button" class="btn outline" data-ck>Check again</button>' : ''}<button type="button" class="btn" data-ok>OK</button></div></div>`;
     ov.querySelector('[data-ok]').onclick = () => ov.remove();
     const ck = ov.querySelector('[data-ck]');
     if (ck) ck.onclick = async () => { ck.disabled = true; ck.textContent = 'Checking…'; await hello(true); ck.disabled = false; ck.textContent = 'Check again';
-      const st = ov.querySelector('[data-st]'); st.innerHTML = DV.me ? 'Status of this device: <b>' + esc(DV.me.status === 'approved' ? 'approved ✓ — please press Save again' : DV.me.status === 'blocked' ? 'blocked' : 'waiting for the Super Admin') + '</b>' + (DV.me.label ? ' · ' + esc(DV.me.label) : '') : 'Could not check — please check the internet and try again.'; };
+      ov.querySelector('[data-st]').innerHTML = stTxt(); };
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
   }
@@ -124,6 +126,7 @@
       .dv-chip{display:inline-flex;gap:4px;align-items:center;background:#eef1fb;border-radius:999px;padding:2px 9px;margin:2px;font-size:12px}.dv-chip button{border:0;background:none;cursor:pointer;color:#b3261e}
       .dv-st{border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700}.dv-st.pending{background:#fff3d6;color:#7a5a00}.dv-st.approved{background:#e6f4ea;color:#1e7e34}.dv-st.blocked{background:#fdecea;color:#b3261e}
       html.fh-dark .dv-box{border-color:#2c3672}html.fh-dark .dv-chip{background:#1b2350}</style>
+      ${DV.err ? '<div class="card" style="border-left:4px solid #b3261e"><b>⚠ This computer could not be registered:</b> ' + esc(DV.err.slice(0, 200)) + '. Phones of locked people will fail the same way — send this to Claude.</div>' : ''}
       ${DV.me && DV.me.session === false ? '<div class="card" style="border-left:4px solid #b3261e"><b>⚠ This Supabase project does not put a session id in the sign-in token, so devices cannot be checked yet.</b> Nothing is blocked. Tell Claude.</div>' : ''}
       <div class="card"><h3 style="margin-top:0">📱 Device lock — how it works</h3><p class="hint" style="margin:0">Locked people can do the <b>sensitive actions</b> below only from their own approved phone / browser. Viewing works on any device. The first device a locked person uses is approved by itself; another device waits here for you. One device belongs to one person (Aftab's phone can never be approved for Ayesha). The app and the browser of the same phone count as one phone.</p>
         <p style="margin:8px 0 0"><b>${LK.size}</b> active people are locked now · <b>${pend.length}</b> device(s) waiting for you · <b>${D.filter((x) => x.status === 'approved').length}</b> approved.</p></div>
@@ -224,17 +227,18 @@
     if (error) return;   // migration_124 not run
     DV.pend = count || 0;
     chip = card.querySelector('.fh-dev-need');
-    if (!DV.pend) { if (chip) chip.remove(); return; }
     if (!chip) {
       if (!document.getElementById('fh-dev-need-css')) { const st = document.createElement('style'); st.id = 'fh-dev-need-css';
-        st.textContent = '.fh-needs h3.fh-dev-h{display:flex;align-items:center;gap:8px}.fh-dev-need{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;cursor:pointer;white-space:nowrap;border:1px solid #f3c4c4}.fh-dev-need:hover{background:#fbd5d5}html.fh-dark .fh-dev-need{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}';
+        st.textContent = '.fh-needs h3.fh-dev-h{display:flex;align-items:center;gap:8px}.fh-dev-need{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;cursor:pointer;white-space:nowrap;border:1px solid #f3c4c4}.fh-dev-need:hover{background:#fbd5d5}.fh-dev-need.ok{background:#E6F4EA;color:#1E6B3A;border-color:#bfe3c9}html.fh-dark .fh-dev-need.ok{background:#16341f;color:#bfe8cb;border-color:#2c5a39}html.fh-dark .fh-dev-need{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}';
         document.head.appendChild(st); }
       h3.classList.add('fh-dev-h');
       chip = document.createElement('span'); chip.className = 'fh-dev-need'; chip.title = 'Phones / browsers waiting for your approval (Admin → Devices)';
       chip.onclick = (e) => { e.stopPropagation(); try { PG.tab = 'pending'; } catch (_e) {} navigateTo('devices'); };
       h3.appendChild(chip);
     }
-    chip.innerHTML = '📱 ' + DV.pend + ' device' + (DV.pend === 1 ? '' : 's') + ' waiting ›';
+    chip.classList.toggle('ok', !DV.pend);
+    chip.innerHTML = DV.pend ? '📱 ' + DV.pend + ' device' + (DV.pend === 1 ? '' : 's') + ' waiting ›' : '📱 Devices ✓ ›';
+    chip.title = DV.pend ? 'Phones / browsers waiting for your approval (Admin → Devices)' : 'No device waiting — open Admin → Devices';
   }
   new MutationObserver(() => { if (!t) t = setTimeout(tick, 400); }).observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(tick, 1500);
