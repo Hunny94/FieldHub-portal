@@ -6,7 +6,7 @@
 // =====================================================================================
 (function () {
   'use strict';
-  const Q = { tab: '', cats: [], list: [], staff: null, open: null, timer: null, days: 120, q: '', cat: '' };
+  const Q = { sel: new Set(), tab: '', cats: [], list: [], staff: null, open: null, timer: null, days: 120, q: '', cat: '' };
   const h = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s));
   const say = (m) => { try { toast(m); } catch (_e) { alert(m); } };
   const em = (e) => String((e && e.message) || e || 'Something went wrong');
@@ -14,6 +14,7 @@
   const notReady = (e) => /hq_|schema cache|does not exist/i.test(em(e));
   const NEED = 'Queries are not switched on yet. Please run <b>migration_95.sql</b> in Supabase → SQL Editor, then reload.';
   const isHandler = () => typeof hasPermission === 'function' && (isSuperAdmin() || hasPermission('queries_manage'));
+  const canDelete = () => typeof hasPermission === 'function' && (isSuperAdmin() || hasPermission('queries_delete'));
   const canSettings = () => typeof hasPermission === 'function' && (isSuperAdmin() || hasPermission('queries_settings'));
   const isStaffRole = () => state.profile && state.profile.role !== 'rider';
   const dt = (iso) => (iso ? (typeof formatDateTime === 'function' ? formatDateTime(iso) : new Date(iso).toLocaleString('en-GB')) : '');
@@ -33,6 +34,7 @@
     if (Array.isArray(window.GRANTABLE_PERMISSIONS || (typeof GRANTABLE_PERMISSIONS !== 'undefined' ? GRANTABLE_PERMISSIONS : null))) {
       const G = typeof GRANTABLE_PERMISSIONS !== 'undefined' ? GRANTABLE_PERMISSIONS : window.GRANTABLE_PERMISSIONS;
       if (!G.some(x => x[0] === 'queries_manage')) G.push(['queries_manage', 'Queries — handle all queries (reply, assign, resolve, report)'], ['queries_settings', 'Queries — categories & TAT']);
+      if (!G.some(x => x[0] === 'queries_delete')) G.push(['queries_delete', 'Queries — delete permanently (irrelevant / duplicate)']);
     }
   } catch (_e) {}
   window.FH_NAV_HOOKS = window.FH_NAV_HOOKS || [];
@@ -47,7 +49,9 @@
       .hq-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
       .hq-tab{border:1px solid #dfe3f1;background:var(--card,#fff);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:#1E2A6E;font-weight:600}
       .hq-tab.on{background:#1E2A6E;color:#fff;border-color:#1E2A6E}.hq-tab b{background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;margin-left:4px;font-size:11px}
-      .hq-tab.on b{background:#fff;color:#1E2A6E}
+      .hq-tab.on b{background:#fff;color:#1E2A6E}.hq-tab i{font-style:normal;background:#eceef6;color:#1E2A6E;border-radius:999px;padding:0 6px;margin-left:5px;font-size:11px;font-weight:700}.hq-tab.on i{background:rgba(255,255,255,.22);color:#fff}html.fh-dark .hq-tab i{background:#2a3260;color:#cdd3ff}
+      .hq-ck{width:34px;text-align:center}.hq-ck input{width:16px;height:16px;cursor:pointer;accent-color:#1E2A6E}.hq-del{background:none;border:0;cursor:pointer;font-size:15px;opacity:.55;padding:2px 6px;border-radius:8px}.hq-del:hover{opacity:1;background:#fde8e6}
+      .hq-bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff4f2;border:1px solid #f3c7c0;border-radius:12px;padding:7px 10px;margin:0 0 8px;font-size:13px}.hq-bulk[hidden]{display:none!important}html.fh-dark .hq-bulk{background:#3a1d1d;border-color:#7a3b35;color:#ffd9d4}
       .hq-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
       .hq-bar select,.hq-bar input{padding:6px 10px;border:1px solid #d6daec;border-radius:9px;font-size:13px}
       .hq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
@@ -105,13 +109,21 @@
     const mine = mineR.data || [], asg = asgR.data || [], all = allR.data || [], todo = todoR.data || {};
     const overdue = all.filter(r => r.status !== 'resolved' && !r.wait_started_at && tat(r).left < 0);
     const tabs = [];
-    if (H) tabs.push(['todo', 'To do', todo.handle], ['open', 'All open'], ['waiting', 'Waiting for rider'], ['team', 'With team'], ['overdue', 'Overdue', overdue.length], ['resolved', 'Resolved']);
+    // counts on every tab: [key, label, red "needs you" number, total shown in the tab]
+    const cnt = { todo: all.filter(r => r.status === 'new' || r.status === 'team_done' || (r.status === 'open' && r.last_by === 'rider')).length, open: all.filter(r => r.status !== 'resolved').length,
+      waiting: all.filter(r => r.status === 'waiting_rider').length, team: all.filter(r => r.status === 'assigned' || r.status === 'team_done').length, overdue: overdue.length,
+      resolved: all.filter(r => r.status === 'resolved').length, assigned: asg.length, mine: mine.length };
+    const everyone = H ? all : mine.concat(asg.filter(a => !mine.some(m => m.id === a.id)));
+    cnt.all = everyone.length;
+    if (H) tabs.push(['todo', 'To do', todo.handle], ['all', 'All'], ['open', 'All open'], ['waiting', 'Waiting for rider'], ['team', 'With team'], ['overdue', 'Overdue', overdue.length], ['resolved', 'Resolved']);
     if (staff && (asg.length || !H)) tabs.push(['assigned', 'Assigned to me', todo.assigned]);
     tabs.push(['mine', H || staff ? 'My own queries' : 'My queries', todo.mine]);
+    if (!H && tabs.length > 1) tabs.unshift(['all', 'All']);
     if (window.__hqTab != null) { const w = window.__hqTab; window.__hqTab = null; if (w && tabs.find(t => t[0] === w)) Q.tab = w; }
     if (!tabs.find(t => t[0] === Q.tab)) Q.tab = tabs[0][0];
     let rows = [];
     switch (Q.tab) {
+      case 'all': rows = everyone; break;
       case 'todo': rows = all.filter(r => r.status === 'new' || r.status === 'team_done' || (r.status === 'open' && r.last_by === 'rider')); break;
       case 'open': rows = all.filter(r => r.status !== 'resolved'); break;
       case 'waiting': rows = all.filter(r => r.status === 'waiting_rider'); break;
@@ -121,9 +133,11 @@
       case 'assigned': rows = asg; break;
       default: rows = mine;
     }
-    const pool = Q.tab === 'mine' ? mine : Q.tab === 'assigned' ? asg : all;
+    const pool = Q.tab === 'mine' ? mine : Q.tab === 'assigned' ? asg : Q.tab === 'all' ? everyone : all;
     rows = rows.filter(r => (!Q.cat || r.category_id === Q.cat) && (!Q.q || (r.ref + ' ' + r.subject + ' ' + (r.raised_name || '') + ' ' + (r.raised_emp || '') + ' ' + (r.region || '')).toLowerCase().includes(Q.q.toLowerCase())));
     const riderView = Q.tab === 'mine';
+    const D = canDelete() && (H || staff);
+    const shown = new Set(rows.map(r => r.id)); Q.sel.forEach(id => { if (!shown.has(id)) Q.sel.delete(id); });
     const open = all.filter(r => r.status !== 'resolved'), res = all.filter(r => r.status === 'resolved' && new Date(r.resolved_at) > Date.now() - 30 * 864e5);
     const pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '–');
     main.innerHTML = `
@@ -131,7 +145,7 @@
       ${H ? `<div class="hq-kpis"><div class="hq-kpi"><b>${open.length}</b><span>Open now</span></div><div class="hq-kpi"><b style="color:${overdue.length ? '#c0392b' : ''}">${overdue.length}</b><span>Overdue</span></div>
         <div class="hq-kpi"><b>${all.filter(r => r.status === 'waiting_rider').length}</b><span>Waiting for rider</span></div><div class="hq-kpi"><b>${all.filter(r => r.status === 'assigned' || r.status === 'team_done').length}</b><span>With team</span></div>
         <div class="hq-kpi"><b>${res.length}</b><span>Resolved (30 days)</span></div><div class="hq-kpi"><b>${pct(res.filter(r => tat(r).met).length, res.length)}</b><span>Within TAT (30 days)</span></div></div>` : ''}
-      <div class="hq-tabs">${tabs.map(([k, l, n]) => `<button class="hq-tab${Q.tab === k ? ' on' : ''}" type="button" data-tab="${k}">${h(l)}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>
+      <div class="hq-tabs">${tabs.map(([k, l, n]) => `<button class="hq-tab${Q.tab === k ? ' on' : ''}" type="button" data-tab="${k}">${h(l)}${n && +n === cnt[k] ? '' : `<i>${cnt[k] != null ? cnt[k] : 0}</i>`}${n ? `<b title="${+n === cnt[k] ? 'All need your action' : n + ' need your action'}">${n}</b>` : ''}</button>`).join('')}</div>
       <div class="hq-bar">
         <button class="btn" id="hq-new" type="button">＋ New query</button>
         <input id="hq-q" placeholder="Search number, subject, name…" value="${h(Q.q)}" style="min-width:200px">
@@ -140,16 +154,28 @@
         ${H ? `<button class="btn outline small" id="hq-rep" type="button">📊 Report</button><button class="btn outline small" id="hq-xl" type="button">⬇ Excel</button>` : ''}
         ${canSettings() ? `<button class="btn outline small" id="hq-set" type="button">⚙ Categories & TAT</button>` : ''}
       </div>
+      ${D ? `<div class="hq-bulk" id="hq-bulk" hidden><b id="hq-bn">0</b> selected <button class="btn small" type="button" id="hq-bdel" style="background:#c0392b">🗑 Delete selected permanently</button><button class="btn outline small" type="button" id="hq-bclr">Clear</button></div>` : ''}
       ${riderView && !(H || staff) ? `<div class="hq-cards">${rows.map(r => { const s = STR[r.status]; return `<div class="hq-card" data-open="${h(r.id)}"><div style="display:flex;gap:8px;align-items:center">${r.unread ? '<span class="hq-dot" title="New reply"></span>' : ''}<b style="flex:1">${h(r.subject)}</b><span class="hq-pill ${s[0]}">${h(s[1])}</span></div>
           <div class="hint" style="margin:4px 0 0;padding:0;background:none">${h(r.ref)} · ${h(r.category || '')} · updated ${h(ago(r.updated_at) || dt(r.updated_at))}</div></div>`; }).join('') || '<div class="empty-state">No queries yet. Press <b>＋ New query</b> to ask something.</div>'}</div>`
-        : `<div class="card" style="padding:0;overflow:auto"><table class="hq-t"><thead><tr><th>No.</th><th>Subject</th><th>From</th><th>Status</th><th>With</th><th>TAT</th><th>Updated</th></tr></thead><tbody>
-        ${rows.map(r => { const s = (riderView ? STR : ST)[r.status]; return `<tr data-open="${h(r.id)}"><td class="mono">${r.unread ? '<span class="hq-dot" title="New reply"></span>' : ''}${h(r.ref)}${r.priority === 'urgent' ? ' <span class="hq-pill r">urgent</span>' : ''}</td>
+        : `<div class="card" style="padding:0;overflow:auto"><table class="hq-t"><thead><tr>${D ? `<th class="hq-ck"><input type="checkbox" id="hq-all" title="Select all shown"></th>` : ''}<th>No.</th><th>Subject</th><th>From</th><th>Status</th><th>With</th><th>TAT</th><th>Updated</th>${D ? '<th></th>' : ''}</tr></thead><tbody>
+        ${rows.map(r => { const s = (riderView ? STR : ST)[r.status]; return `<tr data-open="${h(r.id)}">${D ? `<td class="hq-ck" data-stop="1"><input type="checkbox" class="hq-sel" value="${h(r.id)}"${Q.sel.has(r.id) ? ' checked' : ''}></td>` : ''}<td class="mono">${r.unread ? '<span class="hq-dot" title="New reply"></span>' : ''}${h(r.ref)}${r.priority === 'urgent' ? ' <span class="hq-pill r">urgent</span>' : ''}</td>
           <td><b>${h(r.subject)}</b><div class="hint" style="margin:0;padding:0;background:none;font-size:11.5px">${h(r.category || '')}${r.reopen_count ? ' · reopened ' + r.reopen_count + '×' : ''}</div></td>
           <td>${h(r.raised_name || '')}<div class="hint" style="margin:0;padding:0;background:none;font-size:11.5px">${h(r.raised_emp || '')}${r.region ? ' · ' + h(r.region) : ''}</div></td>
-          <td><span class="hq-pill ${s[0]}">${h(s[1])}</span></td><td>${h(r.assigned_name || '–')}</td><td>${dueHtml(r)}</td><td title="${h(dt(r.updated_at))}">${h(ago(r.updated_at) || dt(r.updated_at))}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty-state">Nothing here.</td></tr>`}
+          <td><span class="hq-pill ${s[0]}">${h(s[1])}</span></td><td>${h(r.assigned_name || '–')}</td><td>${dueHtml(r)}</td><td title="${h(dt(r.updated_at))}">${h(ago(r.updated_at) || dt(r.updated_at))}</td>${D ? `<td data-stop="1"><button class="hq-del" type="button" data-del="${h(r.id)}" title="Delete permanently">🗑</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${D ? 9 : 7}" class="empty-state">Nothing here.</td></tr>`}
         </tbody></table></div>`}
       ${Q.tab === 'resolved' || Q.tab === 'mine' ? `<p class="hint">Resolved queries of the last ${Q.days} days are shown. <a href="#" id="hq-more">Show 1 year</a></p>` : ''}`;
-    main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { Q.tab = b.dataset.tab; page(main); });
+    main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { Q.tab = b.dataset.tab; Q.sel.clear(); page(main); });
+    main.querySelectorAll('[data-stop]').forEach(td => td.onclick = (e) => e.stopPropagation());
+    if (D) {
+      const sync = () => { const n = Q.sel.size, bar = main.querySelector('#hq-bulk'); bar.hidden = !n; main.querySelector('#hq-bn').textContent = n;
+        const a = main.querySelector('#hq-all'); if (a) { a.checked = n > 0 && n === rows.length; a.indeterminate = n > 0 && n < rows.length; } };
+      main.querySelectorAll('.hq-sel').forEach(c => c.onchange = () => { c.checked ? Q.sel.add(c.value) : Q.sel.delete(c.value); sync(); });
+      const a = main.querySelector('#hq-all'); if (a) a.onchange = () => { main.querySelectorAll('.hq-sel').forEach(c => { c.checked = a.checked; a.checked ? Q.sel.add(c.value) : Q.sel.delete(c.value); }); sync(); };
+      main.querySelector('#hq-bclr').onclick = () => { Q.sel.clear(); main.querySelectorAll('.hq-sel').forEach(c => { c.checked = false; }); sync(); };
+      main.querySelector('#hq-bdel').onclick = () => delModal(rows.filter(r => Q.sel.has(r.id)));
+      main.querySelectorAll('[data-del]').forEach(b => b.onclick = (e) => { e.stopPropagation(); delModal(rows.filter(r => r.id === b.dataset.del)); });
+      sync();
+    }
     main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openQuery(b.dataset.open, pool.concat(all, mine, asg)));
     main.querySelector('#hq-new').onclick = () => newModal();
     let t; main.querySelector('#hq-q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { Q.q = e.target.value; page(main); }, 400); };
@@ -162,6 +188,28 @@
   }
   const refresh = () => { if (state.view === 'queries' && !document.getElementById('active-modal')) page(document.getElementById('main-content')); else badge(); };
   window.hqRefresh = refresh;
+
+  // ---------------------------------------------------------------- delete permanently (v255, migration_125)
+  function delModal(list) {
+    if (!list.length) return;
+    closeAll();
+    const many = list.length > 1;
+    openModal(`<h2>🗑 Delete ${many ? list.length + ' queries' : h(list[0].ref)} permanently?</h2>
+      <div class="hq-bulk" style="display:block">This removes ${many ? 'these queries' : 'this query'} <b>for good</b> — all messages, notes and old notifications about ${many ? 'them' : 'it'}. It cannot be undone and is not counted in the report any more.</div>
+      <div style="max-height:30vh;overflow:auto;border:1px solid #e6e8f2;border-radius:10px;margin:8px 0">${list.map(r => `<div style="padding:6px 10px;border-bottom:1px solid #eef0f6;font-size:13px"><span class="mono">${h(r.ref)}</span> · <b>${h(r.subject)}</b> · ${h(r.raised_name || '')}${r.raised_emp ? ' (' + h(r.raised_emp) + ')' : ''}</div>`).join('')}</div>
+      <div class="form-row"><label>Reason (the person who asked sees this)</label><select id="hq-dr"><option>Not relevant</option><option>Duplicate — already asked in another query</option><option>Test / sent by mistake</option><option value="">Other (write below)</option></select>
+        <input id="hq-dn" maxlength="200" placeholder="Extra note (optional)" style="margin-top:6px"></div>
+      <p class="hint">The person who asked gets a notification: <i>"Your query … was removed as not relevant / duplicate. Note: … If you still need help, please raise a new query."</i> One line is saved in the Activity Log.</p>
+      <div class="hq-acts"><button class="btn" type="button" id="hq-dok" style="background:#c0392b">🗑 Delete permanently</button><button class="btn outline" type="button" onclick="closeModal()">Cancel</button></div>`);
+    document.getElementById('hq-dok').onclick = async (e) => {
+      const note = [document.getElementById('hq-dr').value, document.getElementById('hq-dn').value.trim()].filter(Boolean).join(' — ');
+      e.target.disabled = true; e.target.textContent = 'Deleting…';
+      const { data, error } = await sb.rpc('hq_delete', { p_ids: list.map(r => r.id), p_note: note || null });
+      if (error) { e.target.disabled = false; e.target.textContent = '🗑 Delete permanently'; say(/hq_delete|schema cache|does not exist/i.test(em(error)) ? 'Please run migration_125.sql in Supabase first.' : em(error)); return; }
+      say((data || 0) + (data === 1 ? ' query' : ' queries') + ' deleted permanently');
+      list.forEach(r => Q.sel.delete(r.id)); closeAll(); refresh();
+    };
+  }
 
   // ---------------------------------------------------------------- new query
   function newModal() {
@@ -210,6 +258,7 @@
         ${!res && assignee && !H ? `<span style="flex:1"></span><button class="btn" type="button" data-a="resolve" style="background:#2e7d4f" title="Close it with the final answer; the rider and the Super Admin can see it">✓ Resolve & close</button>` : ''}
         ${!res && H ? `<span style="flex:1"></span><button class="btn outline" type="button" data-a="assign">👤 ${r.assigned_to ? 'Re-assign' : 'Assign to team'}</button>${r.status === 'team_done' ? '<button class="btn outline" type="button" data-a="team_back">↩ Send back to team member</button>' : ''}<button class="btn" type="button" data-a="resolve" style="background:#2e7d4f">✓ Resolve & close</button>` : ''}
         ${canReopen ? `<button class="btn outline" type="button" data-a="reopen">Not solved — reopen</button>` : ''}
+        ${canDelete() ? `<button class="btn outline" type="button" data-a="delete" style="color:#c0392b;border-color:#e9b3ac" title="Super Admin: remove it for good">🗑 Delete</button>` : ''}
       </div>
       ${res && r.raised_by === me && !r.rating ? `<div style="margin-top:10px"><b>How was the answer?</b> <span class="hq-stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" title="${n}">☆</button>`).join('')}</span></div>` : ''}`);
     const m = document.querySelector('#active-modal .modal'); if (m) m.style.maxWidth = 'min(760px,96vw)';
@@ -219,6 +268,7 @@
     const reload = async () => { const l = await sb.rpc('hq_list', { p_scope: H ? 'all' : (assignee ? 'assigned' : 'mine'), p_days: 365 }); const nr = (l.data || []).find(x => x.id === id) || r; openQuery(id, [nr]); };
     document.querySelectorAll('#active-modal [data-a]').forEach(b => b.onclick = async () => {
       const a = b.dataset.a;
+      if (a === 'delete') { delModal([r]); return; }
       if (['reply', 'ask', 'internal'].includes(a)) { if (!txt()) { say('Please write something first'); return; } if (await run('hq_reply', { p_id: id, p_body: txt(), p_mode: a }, a === 'internal' ? 'Note saved' : 'Sent')) reload(); }
       else if (a === 'team_done') { const n = txt() || prompt('What was done? (the Super Admin sees this)', ''); if (!n) return; if (await run('hq_team_done', { p_id: id, p_note: n }, 'Sent back to the Super Admin')) { closeAll(); refresh(); } }
       else if (a === 'team_back') { const n = txt() || prompt('What is still needed? (the team member sees this)', ''); if (!n) return; if (await run('hq_team_back', { p_id: id, p_note: n }, 'Sent back to the team member')) reload(); }
