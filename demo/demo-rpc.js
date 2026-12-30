@@ -298,6 +298,10 @@
     fr_unsaved_note: (a, c) => { D.ins('fr_unsaved', { person_id: a.p_person, day: a.p_day, kind: a.p_kind, value: a.p_value, problem: a.p_problem, tried_at: now() }); return null; },   // v228
     fr_correction_cancel: (a, c) => { const x = T('fr_corrections').find((y) => String(y.id) === String(a.p_id) && y.status === 'pending'); if (!x) throw new Error('This request cannot be cancelled.'); D.upd('fr_corrections', [x], { status: 'cancelled', decided_at: now() }); return null; },
     // v248 🩺 Data check (demo: a few of the real checks, worked out from the sample data)
+    // v254 device lock (demo: every device is the person's own, nothing is blocked)
+    fh_device_hello: (a, c) => { const ex = T('fh_devices').find((x) => x.device_id === a.p_device && x.user_id === c.uid); if (ex) D.upd('fh_devices', [ex], { last_seen: now() }); else D.ins('fh_devices', { id: a.p_device + '|' + c.uid, device_id: a.p_device, user_id: c.uid, fp: a.p_fp, label: a.p_label, kind: a.p_kind || 'phone', status: 'approved', note: 'demo', first_seen: now(), last_seen: now() }); return { ok: true, status: 'approved', locked: false, session: true, label: a.p_label }; },
+    fh_dev_locked_list: () => [],
+    fh_device_decide: (a, c) => { if (!isSuper(c)) throw new Error('Only the Super Admin can do this.'); const d = T('fh_devices').find((x) => x.id === a.p_id); if (!d) throw new Error('Device not found.'); if (a.p_action === 'remove') { D.del('fh_devices', [d]); return 'removed'; } D.upd('fh_devices', [d], { status: a.p_action === 'approve' ? 'approved' : 'blocked' }); return a.p_action; },
     fh_dc_mark: (a, c) => { if (!isSuper(c)) throw new Error('Only the Super Admin can do this.'); const ex = T('fh_dc_ok').filter((x) => x.check_key === a.p_check && x.item_key === a.p_item); if (a.p_ok === false) { D.del('fh_dc_ok', ex); return null; } if (!ex.length) D.ins('fh_dc_ok', { id: a.p_check + '|' + a.p_item, check_key: a.p_check, item_key: a.p_item, note: a.p_note || null, ok_by: c.uid, ok_at: now() }); return null; },
     fh_data_check: (a, c) => {
       if (!isSuper(c)) throw new Error('Only the Super Admin can see the data check.');
