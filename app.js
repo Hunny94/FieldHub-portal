@@ -7589,17 +7589,19 @@ async function renderTrashSettings(body){
   body.innerHTML = `<div class="mono">Loading…</div>`;
   const cutoff = new Date(Date.now() - 48*60*60*1000).toISOString();
 
-  const [reqRes, taskRes, circRes, expRes] = await Promise.all([
+  const [reqRes, taskRes, circRes, expRes, kpiRes] = await Promise.all([
     sb.from('requests').select('*, rider:profiles!rider_id(full_name), deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false}),
     sb.from('tasks').select('*, deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false}),
     sb.from('circulars').select('*, deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false}),
-    sb.from('expiry_items').select('*, deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false})
+    sb.from('expiry_items').select('*, deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false}),
+    sb.from('kpi_scores').select('id, employee_id, rider_name, perf_month, deleted_at, deleter:profiles!deleted_by(full_name)').not('deleted_at','is',null).order('deleted_at',{ascending:false}).then(r => r, () => ({ data: [] }))   // v263 (migration_130)
   ]);
 
   const rows = [
     ...(reqRes.data||[]).map(r => ({ table:'requests', id:r.id, label:`Request: ${r.category} (${r.rider?.full_name||'—'})`, deleted_at:r.deleted_at, deleter:r.deleter?.full_name })),
     ...(taskRes.data||[]).map(t => ({ table:'tasks', id:t.id, label:`Task: ${t.title}`, deleted_at:t.deleted_at, deleter:t.deleter?.full_name })),
     ...(circRes.data||[]).map(c => ({ table:'circulars', id:c.id, label:`Circular: ${c.title}`, deleted_at:c.deleted_at, deleter:c.deleter?.full_name })),
+    ...((kpiRes && kpiRes.data)||[]).map(k => ({ table:'kpi_scores', id:k.id, label:`KPI score: ${k.rider_name || k.employee_id} · ${new Date(String(k.perf_month).slice(0,7) + '-01T00:00:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' })}`, deleted_at:k.deleted_at, deleter:k.deleter?.full_name })),
     ...(expRes.data||[]).map(e => ({ table:'expiry_items', id:e.id, label:`Expiry Item: ${e.item_type}${e.item_label?' — '+e.item_label:''}`, deleted_at:e.deleted_at, deleter:e.deleter?.full_name }))
   ].sort((a,b) => new Date(b.deleted_at) - new Date(a.deleted_at));
 
@@ -7614,7 +7616,7 @@ async function renderTrashSettings(body){
   </tr>`;
 
   body.innerHTML = `
-    <p class="hint" style="margin-bottom:14px;">Deleted Requests, Tasks, Circulars, and Expiry items land here and can be restored within 48 hours. After that, they're no longer restorable through this page (the records still exist in the database, but this UI stops offering a one-click undo).</p>
+    <p class="hint" style="margin-bottom:14px;">Deleted Requests, Tasks, Circulars, Expiry items and KPI score cards land here and can be restored within 48 hours. After that, they're no longer restorable through this page (the records still exist in the database, but this UI stops offering a one-click undo).</p>
     <h3>Restorable now (${withinWindow.length})</h3>
     ${withinWindow.length ? `<table><thead><tr><th>Item</th><th>Deleted at</th><th>Deleted by</th><th></th></tr></thead><tbody>${withinWindow.map(r=>renderRow(r,true)).join('')}</tbody></table>` : emptyState('Nothing in the restorable window right now.')}
     ${expired.length ? `<h3 style="margin-top:20px;">Past 48 hours (${expired.length})</h3>
