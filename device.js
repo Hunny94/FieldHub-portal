@@ -1,3 +1,6 @@
+// device.js — v256 (30 Dec 2026): FIX — the device was never registered (looked for window.sb, but sb is not on window),
+//   so every locked person was refused. Now: registers on start, retries, re-checks when the app comes back, real phone
+//   model in Chrome, "Check again" on the refusal pop-up, and Devices waiting shown in Needs my action (Super Admin).
 // device.js — v254 (29 Dec 2026) — 📱 Device lock for sensitive work (needs migration_124)
 //  * Every phone / browser gets a hidden ID (saved in this browser / app). After sign-in the portal tells the database
 //    which device this sign-in uses (fh_device_hello). The database then refuses SENSITIVE saves (the actions the
@@ -31,16 +34,25 @@
     return { fp: [model, phone ? `${sw}x${sh}x${dpr}` : 'pc'].join('|'), label: `${model} · ${br}${pwa && !app ? ' (home-screen app)' : ''}`, kind: phone ? 'phone' : 'computer' };
   }
 
-  async function hello() {
-    if (!(window.sb && state && state.user)) return;
+  const hasSb = () => { try { return typeof sb !== 'undefined' && !!sb && typeof state !== 'undefined' && !!(state && state.user); } catch (_e) { return false; } };
+  let realModel = null;
+  async function model() {   // Chrome / Edge on Android hide the model in the user agent ("K"); ask for it
+    if (realModel !== null) return realModel; realModel = '';
+    try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) { const v = await navigator.userAgentData.getHighEntropyValues(['model']); realModel = (v && v.model || '').trim(); } } catch (_e) {}
+    return realModel;
+  }
+  async function hello(force) {
+    if (!hasSb()) return;
     const key = state.user.id;
-    if (DV.said === key) return; DV.said = key;
+    if (!force && DV.said === key) return; DV.said = key;
     const a = about();
+    const m = await model();
+    if (m && /^(K|Android)\|/.test(a.fp)) { a.fp = m + a.fp.slice(a.fp.indexOf('|')); a.label = a.label.replace(/^(K|Android) ·/, m + ' ·'); }
     try {
       const { data, error } = await sb.rpc('fh_device_hello', { p_device: devId(), p_fp: a.fp, p_label: a.label, p_kind: a.kind });
-      if (error) { DV.me = null; return; }   // migration_124 not run yet → nothing happens
-      DV.me = data; strip();
-    } catch (_e) {}
+      if (error) { DV.said = null; DV.me = null; return; }   // try again on the next check (or migration_124 not run yet)
+      DV.me = data; DV.at = Date.now(); strip();
+    } catch (_e) { DV.said = null; }
   }
   function strip() {
     const old = document.getElementById('fh-dev-strip'); if (old) old.remove();
@@ -58,18 +70,21 @@
     const orig = window.toast;
     const w = function (msg, ...rest) {
       const t = String(msg == null ? '' : msg);
-      if (/DEVICE\|/.test(t)) { notice('📱 Not saved — device not approved', t.split('DEVICE|')[1]); return; }
+      if (/DEVICE\|/.test(t)) { const txt = t.split('DEVICE|')[1].replace('Settings → Devices', 'Admin → Devices'); hello(true).then(() => notice('📱 Not saved — device not approved', txt, true)); return; }
       if (/TEAMDAY\|/.test(t)) { notice('🚫 Not saved — one team a day', t.split('TEAMDAY|')[1]); return; }
       return orig.call(this, msg, ...rest);
     };
     w.__dev = true; window.toast = w;
     try { toast = w; } catch (_e) {}   // the global function name used by app.js
   }
-  function notice(title, text) {
+  function notice(title, text, check) {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(15,20,50,.45);display:flex;align-items:center;justify-content:center;padding:14px';
-    ov.innerHTML = `<div style="background:#fff;color:#1b1f3b;border-radius:16px;max-width:480px;width:100%;padding:18px 20px;border-top:6px solid #b3261e;box-shadow:0 20px 60px rgba(0,0,0,.3);font:14px/1.5 system-ui"><h3 style="margin:0 0 8px;color:#b3261e;font-size:17px">${esc(title)}</h3><p style="margin:0 0 12px">${esc(text || '')}</p>${DV.me && DV.me.label ? `<p style="margin:0 0 12px;font-size:12.5px;color:#5b6290">This device: <b>${esc(DV.me.label)}</b></p>` : ''}<div style="text-align:right"><button type="button" class="btn">OK</button></div></div>`;
-    ov.querySelector('button').onclick = () => ov.remove();
+    ov.innerHTML = `<div style="background:#fff;color:#1b1f3b;border-radius:16px;max-width:480px;width:100%;padding:18px 20px;border-top:6px solid #b3261e;box-shadow:0 20px 60px rgba(0,0,0,.3);font:14px/1.5 system-ui"><h3 style="margin:0 0 8px;color:#b3261e;font-size:17px">${esc(title)}</h3><p style="margin:0 0 12px">${esc(text || '')}</p>${DV.me && DV.me.label ? `<p style="margin:0 0 12px;font-size:12.5px;color:#5b6290">This device: <b>${esc(DV.me.label)}</b></p>` : ''}<p data-st style="margin:0 0 12px;font-size:12.5px;color:#5b6290">${check && DV.me ? 'Status of this device: <b>' + esc(DV.me.status === 'approved' ? 'approved ✓ — please press Save again' : DV.me.status === 'blocked' ? 'blocked' : 'waiting for the Super Admin') + '</b>' : ''}</p><div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">${check ? '<button type="button" class="btn outline" data-ck>Check again</button>' : ''}<button type="button" class="btn" data-ok>OK</button></div></div>`;
+    ov.querySelector('[data-ok]').onclick = () => ov.remove();
+    const ck = ov.querySelector('[data-ck]');
+    if (ck) ck.onclick = async () => { ck.disabled = true; ck.textContent = 'Checking…'; await hello(true); ck.disabled = false; ck.textContent = 'Check again';
+      const st = ov.querySelector('[data-st]'); st.innerHTML = DV.me ? 'Status of this device: <b>' + esc(DV.me.status === 'approved' ? 'approved ✓ — please press Save again' : DV.me.status === 'blocked' ? 'blocked' : 'waiting for the Super Admin') + '</b>' + (DV.me.label ? ' · ' + esc(DV.me.label) : '') : 'Could not check — please check the internet and try again.'; };
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
   }
@@ -192,7 +207,35 @@
 
   // ---------------------------------------------------------------- start
   let t = 0;
-  const tick = () => { t = 0; wrapToast(); if (state && state.user) hello(); else DV.said = null; };
+  const tick = () => { t = 0; wrapToast(); if (hasSb()) { hello(); needs(); } else if (typeof state !== 'undefined' && state && !state.user) DV.said = null; };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hasSb() && (!DV.at || Date.now() - DV.at > 60000)) hello(true); });
+  setInterval(() => { if (hasSb() && document.visibilityState === 'visible') hello(true); }, 10 * 60000);
+
+  // ---------------------------------------------------------------- Super Admin: devices waiting, in "Needs my action" (title line only — the card keeps its size)
+  let needAt = 0;
+  async function needs() {
+    if (!isSA() || state.view !== 'dashboard') return;
+    const card = document.querySelector('#main-content .fh-needs'); if (!card) return;
+    const h3 = card.querySelector('h3'); if (!h3) return;
+    let chip = card.querySelector('.fh-dev-need');
+    if (chip && Date.now() - needAt < 60000) return;
+    needAt = Date.now();
+    const { count, error } = await sb.from('fh_devices').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+    if (error) return;   // migration_124 not run
+    DV.pend = count || 0;
+    chip = card.querySelector('.fh-dev-need');
+    if (!DV.pend) { if (chip) chip.remove(); return; }
+    if (!chip) {
+      if (!document.getElementById('fh-dev-need-css')) { const st = document.createElement('style'); st.id = 'fh-dev-need-css';
+        st.textContent = '.fh-needs h3.fh-dev-h{display:flex;align-items:center;gap:8px}.fh-dev-need{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;cursor:pointer;white-space:nowrap;border:1px solid #f3c4c4}.fh-dev-need:hover{background:#fbd5d5}html.fh-dark .fh-dev-need{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}';
+        document.head.appendChild(st); }
+      h3.classList.add('fh-dev-h');
+      chip = document.createElement('span'); chip.className = 'fh-dev-need'; chip.title = 'Phones / browsers waiting for your approval (Admin → Devices)';
+      chip.onclick = (e) => { e.stopPropagation(); try { PG.tab = 'pending'; } catch (_e) {} navigateTo('devices'); };
+      h3.appendChild(chip);
+    }
+    chip.innerHTML = '📱 ' + DV.pend + ' device' + (DV.pend === 1 ? '' : 's') + ' waiting ›';
+  }
   new MutationObserver(() => { if (!t) t = setTimeout(tick, 400); }).observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(tick, 1500);
   window.fhDevice = { id: devId, about, me: () => DV.me };
