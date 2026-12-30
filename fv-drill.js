@@ -176,5 +176,62 @@ html.fh-dark .fvd-tab.on,html.fh-dark .fvd-btn.pri{background:#c9d2ff;color:#141
     })));
   }
 
-  window.FVD = { visits, riders, issues, repeats, repeatPop, chart, tools, bindTools, plotSpec, pop, table, xl, esc, fd, sc };
+  // ---------------------------------------------------------------- frequently checked riders
+  // A rider is "frequent" when he was checked on at least MIN different dates inside any DAYS-day stretch of the
+  // selected dates (so a 4-month range does not flag a rider who was simply checked once a month).
+  const cfg = () => { const ss = (window.state && state.systemSettings) || {}; const m = Number(ss.fv_freq_min), d = Number(ss.fv_freq_days); return { min: m >= 2 && m <= 20 ? m : 2, days: d >= 1 && d <= 365 ? d : 30 }; };
+  function frequent(visitRows, issueRows, c) {
+    c = c || cfg();
+    const by = new Map();
+    (visitRows || []).forEach((v) => { const k = v.rider_id || v.rider_name; if (!k) return; if (!by.has(k)) by.set(k, { id: v.rider_id, name: v.rider_name, emp: v.rider_employee_id, team: v.region_name, rows: [] }); by.get(k).rows.push(v); });
+    const out = [];
+    by.forEach((o) => {
+      const dates = [...new Set(o.rows.map((v) => v.visit_date))].sort();
+      if (dates.length < c.min) return;
+      let best = 0, bestFrom = null;
+      for (let i = 0, j = 0; j < dates.length; j++) { while ((new Date(dates[j] + 'T12:00:00') - new Date(dates[i] + 'T12:00:00')) / 864e5 > c.days - 1) i++; if (j - i + 1 > best) { best = j - i + 1; bestFrom = dates[i]; } }
+      if (best < c.min) return;
+      const ids = new Set(o.rows.map((v) => v.id)), is = (issueRows || []).filter((i) => ids.has(i.visit_id));
+      const visits = dates.map((d) => { const rs = o.rows.filter((v) => v.visit_date === d), vi = is.filter((i) => rs.some((v) => v.id === i.visit_id)); return { d, score: rs.reduce((s2, v) => s2 + Number(v.score || 0), 0) / rs.length, by: [...new Set(rs.map((v) => v.submitted_by_name).filter(Boolean))].join(', '), it: vi.length, op: vi.filter((i) => i.status === 'open').length }; });
+      out.push(Object.assign(o, { dates, best, bestFrom, visits, n: dates.length, avg: o.rows.reduce((s2, v) => s2 + Number(v.score || 0), 0) / o.rows.length, latest: visits[visits.length - 1].score, it: is.length, op: is.filter((i) => i.status === 'open').length, issues: is }));
+    });
+    return out.sort((a, b) => b.best - a.best || b.n - a.n);
+  }
+  function freqPop(title, list, c) {
+    c = c || cfg();
+    const P = pop(title, `${list.length} rider${list.length === 1 ? '' : 's'} checked on ${c.min} or more different dates within ${c.days} days. Each date shows the score and issues. Too many checks on the same riders leave others unchecked.`);
+    table(P, list, [
+      { h: 'Rider', c: (o) => `<b>${esc(o.name || '—')}</b> <span class="fvd-s">${esc(o.emp || '')}</span>`, x: (o) => o.name },
+      { h: 'Team', c: (o) => esc(o.team || '—'), x: (o) => o.team || '' },
+      { h: 'Checks', c: (o) => `<b>${o.n}</b><div class="fvd-s">most: ${o.best} in ${c.days} days</div>`, x: (o) => o.n, cls: 'c' },
+      { h: 'Dates · score · issues', c: (o) => o.visits.map((x) => `<span style="display:inline-block;margin:1px 6px 1px 0;white-space:nowrap">${esc(fd(x.d))} ${sc(x.score)}${x.it ? ` <span class="fvd-pill ${x.op ? 'o' : 'r'}">${x.it} issue${x.it === 1 ? '' : 's'}${x.op ? ', ' + x.op + ' open' : ''}</span>` : ''}${x.by ? ` <span class="fvd-s">by ${esc(x.by)}</span>` : ''}</span>`).join('<br>'), x: (o) => o.visits.map((x) => `${x.d} ${N(x.score)}%${x.it ? ' (' + x.it + ' issues)' : ''}`).join('; ') },
+      { h: 'Avg / latest', c: (o) => `${sc(o.avg)}<div class="fvd-s">latest ${N(o.latest)}%</div>`, x: (o) => N(o.avg), cls: 'c' },
+      { h: 'Issues', c: (o) => o.it ? `<b style="color:#c0392b">${o.it}</b><div class="fvd-s">${o.op} open · ${o.it - o.op} resolved</div>` : '<span class="fvd-z">0</span>', x: (o) => o.it, cls: 'c' }
+    ], { file: 'field-visits-frequently-checked', tabs: [['All'], ['With open issues', (o) => o.op > 0], ['With issues', (o) => o.it > 0], ['No issues', (o) => !o.it], [`${c.min + 1}+ in ${c.days} days`, (o) => o.best > c.min]] });
+    return P;
+  }
+  // Add Visit: note under the chosen rider when he was checked recently
+  async function freqNote(riderId, host) {
+    if (!riderId || !host) return;
+    const c = cfg(), from = new Date(Date.now() - (c.days - 1) * 864e5 + 5 * 3600e3).toISOString().slice(0, 10);
+    host.innerHTML = '';
+    try {
+      const { data: vs } = await sb.from('fv_visits').select('id, visit_date, score, visit_type, submitted_by_name').eq('rider_id', riderId).gte('visit_date', from).order('visit_date', { ascending: false });
+      const rows = vs || []; if (!rows.length) return;
+      const { data: is } = await sb.from('fv_issues').select('id, visit_id, status').in('visit_id', rows.map((v) => v.id));
+      const dates = [...new Set(rows.map((v) => v.visit_date))];
+      const hot = dates.length + 1 >= c.min;   // this visit would make him "frequent"
+      const items = dates.map((d) => {
+        const rs = rows.filter((v) => v.visit_date === d), vi = (is || []).filter((i) => rs.some((v) => v.id === i.visit_id)), opn = vi.filter((i) => i.status === 'open').length;
+        const scv = N(rs.reduce((s2, v) => s2 + Number(v.score || 0), 0) / rs.length);
+        const iss = vi.length ? ' (' + vi.length + ' issue' + (vi.length === 1 ? '' : 's') + (opn ? ', ' + opn + ' open' : '') + ')' : '';
+        const who = rs[0].submitted_by_name ? ' <span style="opacity:.75">by ' + esc(rs[0].submitted_by_name) + '</span>' : '';
+        return esc(fd(d)) + ' <b>' + scv + '%</b>' + iss + who;
+      });
+      host.innerHTML = `<div style="margin-top:8px;padding:9px 12px;border-radius:10px;background:${hot ? '#fff3d6' : '#eef1fb'};color:${hot ? '#7a5a00' : '#1c2b6e'};font-size:13px;border:1px solid ${hot ? '#f3d29a' : '#d9def0'}">
+        <b>${hot ? '⚠ Frequently checked' : 'ℹ Checked recently'}:</b> ${dates.length} time${dates.length === 1 ? '' : 's'} in the last ${c.days} days — ${items.join(' · ')}.${hot ? ' Consider checking a rider who has not been visited.' : ''}</div>`;
+    } catch (_e) {}
+  }
+
+  window.FVD = { visits, riders, issues, repeats, repeatPop, frequent, freqPop, freqNote, freqCfg: cfg, chart, tools, bindTools, plotSpec, pop, table, xl, esc, fd, sc };
 })();
