@@ -14,15 +14,19 @@
 
   const css = document.createElement('style'); css.id = 'fnp-css';
   css.textContent = `
-  html body #main-content .fh-needs.fnp .fnp-g{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1 1 auto;align-content:start}
-  html body #main-content .fh-needs.fnp .fnp-g>.fh-need{display:flex!important;align-items:center;gap:9px!important;min-height:48px!important;max-height:none!important;flex:none!important;margin:0!important;
-    padding:7px 10px!important;border:1px solid rgba(30,42,110,.12)!important;border-radius:14px!important;background:rgba(255,255,255,.65)!important;cursor:pointer;transition:transform .12s,box-shadow .12s,background .12s}
-  html body #main-content .fh-needs.fnp .fnp-g>.fh-need:hover{transform:translateY(-1px);box-shadow:0 8px 18px -12px rgba(20,28,80,.45);background:#fff!important}
-  html body #main-content .fh-needs.fnp .fnp-g>.fh-need .tx{font-size:12.5px!important;line-height:1.25;white-space:normal}
-  html body #main-content .fh-needs.fnp .fnp-g>.fh-need .ar{margin-left:auto;opacity:.5}
-  html.fh-dark body #main-content .fh-needs.fnp .fnp-g>.fh-need{background:rgba(255,255,255,.04)!important;border-color:rgba(141,160,255,.2)!important}
-  html.fh-dark body #main-content .fh-needs.fnp .fnp-g>.fh-need:hover{background:rgba(255,255,255,.08)!important}
-  @media (max-width:520px){html body #main-content .fh-needs.fnp .fnp-g{grid-template-columns:1fr}}
+  html body #main-content .fh-needs.fnp>.fh-need{display:none!important}
+  html body #main-content .fhd-row>.fh-needs.fnp{align-self:start!important;height:auto!important;min-height:0!important}
+  .fnp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+  .fnp-c{all:unset;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;line-height:1;padding:7px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;
+    background:#E6F4EA;color:#1E6B3A;border:1px solid #bfe3c9;transition:transform .12s,box-shadow .12s}
+  .fnp-c:hover{transform:translateY(-1px);box-shadow:0 6px 14px -10px rgba(20,28,80,.5)}
+  .fnp-c.red{background:#FDE7E7;color:#A32D2D;border-color:#f3c4c4}.fnp-c.link{background:#EEF1FA;color:#1E2A6E;border-color:rgba(30,42,110,.18)}
+  .fnp-c b{font-weight:800}.fnp-c.cfg{background:transparent;border-style:dashed;color:#5b6290;font-weight:600}
+  html.fh-dark .fnp-c{background:#16341f;color:#bfe8cb;border-color:#2c5a39}html.fh-dark .fnp-c.red{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}
+  html.fh-dark .fnp-c.link{background:#222A5E;color:#E8ECFF;border-color:rgba(255,255,255,.16)}html.fh-dark .fnp-c.cfg{background:transparent;color:#aab3e0}
+  .fnp-menu{position:fixed;z-index:2147482500;background:#fff;color:#151C3F;border:1px solid #e3e7f3;border-radius:14px;box-shadow:0 20px 50px -15px rgba(10,15,45,.5);padding:10px 12px;min-width:260px;font-size:13px}
+  .fnp-menu h4{margin:0 0 6px;font-size:13px;color:#1E2A6E}.fnp-menu label{display:flex;gap:8px;align-items:center;padding:5px 2px;cursor:pointer}.fnp-menu input{width:auto}
+  .fnp-menu p{margin:6px 0 0;font-size:11.5px;color:#6a7397}html.fh-dark .fnp-menu{background:#171e46;color:#eef1ff;border-color:#2c3672}html.fh-dark .fnp-menu h4{color:#dfe4ff}
   #main-content .fh-row.fnp-off{display:none!important}
   .fnp-ua{all:unset;display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;border:1px solid #f3c4c4;cursor:pointer;position:relative;z-index:3;width:max-content}
   .fnp-ua:hover{background:#fbd5d5}html.fh-dark .fnp-ua{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}
@@ -176,24 +180,90 @@
     const tx = '⚠ ' + uaN + ' unassigned ›'; if (b.textContent !== tx) { b.textContent = tx; b.title = uaN + ' open request(s) have no handler — click to see them'; }
   }
 
-  const WHICH = (tx) => /assigned to me/i.test(tx) ? popMine : /accounts waiting/i.test(tx) ? popAccounts : /password reset/i.test(tx) ? popResets : /roster change/i.test(tx) ? popRoster : null;
+  // ---------------------------------------------------------------- request handlers (category routing) without leaving the page
+  async function popHandlers() {
+    const p = pop('🧭 Request handlers — who gets each request type', { go: ['Open Settings → Categories', 'settings'] });
+    try { p.ov.querySelector('[data-go]').onclick = () => { p.close(); try { settingsTab = 'categories'; } catch (_e) {} navigateTo('settings'); }; } catch (_e) {}
+    if (isSuperAdmin() && typeof fhRecheckHandlers === 'function') {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small outline'; b.textContent = '↻ Re-check handlers of open requests';
+      b.onclick = () => { p.close(); navigateTo('requests'); setTimeout(() => fhRecheckHandlers(), 1500); };
+      p.ov.querySelector('.fnp-tb').appendChild(b);
+    }
+    const [c, o] = await Promise.all([sb.from('categories').select('*').order('name'), sb.from('category_region_overrides').select('category_id, region_id, role')]);
+    if (c.error) { p.error('Could not load: ' + c.error.message); return; }
+    const ov = new Map(); (o.data || []).forEach((x) => { if (!ov.has(x.category_id)) ov.set(x.category_id, []); ov.get(x.category_id).push(x); });
+    const RL = (r) => r ? ((typeof ROLE_LABEL === 'object' && ROLE_LABEL[r]) || r) : '— No handler';
+    const can = typeof isAdmin === 'function' && (isAdmin() || (typeof hasPermission === 'function' && hasPermission('categories_edit')));
+    p.table(['Request type', 'Goes to', 'Regions set differently', 'TAT', ''], (c.data || []).map((x) => { const l = ov.get(x.id) || [];
+      return { text: [x.name, RL(x.primary_role)].join(' '),
+        cells: [`<b>${esc(x.name)}</b>${x.active ? '' : ' <span class="h">(inactive)</span>'}`, esc(RL(x.primary_role)),
+          l.length ? `<span class="h">${l.length} region${l.length === 1 ? '' : 's'}: ${esc(l.slice(0, 4).map((y) => { let n = ''; try { n = regionName(y.region_id) || ''; } catch (_e) {} return n + ' → ' + (y.role ? RL(y.role) : 'none'); }).join(', '))}${l.length > 4 ? ' …' : ''}</span>` : '<span class="h">—</span>',
+          esc(x.tat_hours ? x.tat_hours + ' h' : '—'), can ? '<button type="button" class="btn small outline" data-e>Edit</button>' : ''],
+        bind: (tr) => { const e = tr.querySelector('[data-e]'); if (e) e.onclick = () => editCat(x, p); } }; }), 'No request types yet.');
+  }
+  // the normal "Edit category" window; after Save we come back here instead of opening Settings
+  function editCat(cat, p) {
+    if (typeof openCategoryModal !== 'function') { navigateTo('settings'); return; }
+    p.close();
+    if (!window.__fnpRS && typeof window.renderSettings === 'function') {
+      const orig = window.renderSettings; window.__fnpRS = orig;
+      window.renderSettings = function () { if (window.__fnpBack && state.view !== 'settings') { window.__fnpBack = 0; popHandlers(); return; } return orig.apply(this, arguments); };
+    }
+    window.__fnpBack = 1;
+    openCategoryModal(cat);
+  }
+
+  // ---------------------------------------------------------------- the button bar (chips) and its menu
+  const CHIPS = [
+    { k: 'mine', l: 'Assigned to me', re: /assigned to me/i, fn: () => popMine() },
+    { k: 'accounts', l: 'Accounts waiting', re: /accounts waiting/i, fn: () => popAccounts() },
+    { k: 'resets', l: 'Password resets', re: /password reset/i, fn: () => popResets() },
+    { k: 'roster', l: 'Roster changes', re: /roster change/i, fn: () => popRoster() },
+    { k: 'devices', l: 'Devices', ico: '📱', sel: '.fnp-dev', fn: () => (window.fhDevPop ? window.fhDevPop() : navigateTo('devices')) },
+    { k: 'unassigned', l: 'Unassigned requests', ico: '⚠', can: () => typeof isAdmin === 'function' && isAdmin(), n: () => uaN, fn: () => popUnassigned() },
+    { k: 'handlers', l: 'Request handlers', ico: '🧭', link: true, can: () => typeof isAdmin === 'function' && isAdmin(), fn: () => popHandlers(), off: true }
+  ];
+  const prefKey = () => 'fh_needs_chips_' + ((state.user && state.user.id) || '');
+  function prefs() { try { return JSON.parse(localStorage.getItem(prefKey()) || '{}') || {}; } catch (_e) { return {}; } }
+  function savePrefs(o) { try { localStorage.setItem(prefKey(), JSON.stringify(o)); } catch (_e) {} }
+  function avail(card) {   // which buttons this person can have
+    return CHIPS.map((c) => {
+      let a = null; if (c.re) a = [...card.querySelectorAll(':scope > .fh-need')].find((x) => c.re.test(x.textContent || '')); else if (c.sel) a = card.querySelector(c.sel);
+      if ((c.re || c.sel) && !a) return null; if (c.can && !c.can()) return null;
+      const n = a ? (parseInt((a.querySelector('.nb') || {}).textContent, 10) || 0) : c.n ? c.n() : null;
+      const txt = a && c.re ? ((a.querySelector('.tx') || {}).textContent || '') : '';
+      return Object.assign({}, c, { cnt: n, l: /My roster/i.test(txt) ? 'My roster changes' : c.l });
+    }).filter(Boolean);
+  }
+  function shown(c, pr) { return pr[c.k] === undefined ? !c.off : !!pr[c.k]; }
+  function menu(card, at) {
+    document.querySelectorAll('.fnp-menu').forEach((x) => x.remove());
+    const pr = prefs(), list = avail(card);
+    const m = document.createElement('div'); m.className = 'fnp-menu';
+    m.innerHTML = '<h4>Buttons in Needs my action</h4>' + list.map((c) => `<label><input type="checkbox" data-k="${c.k}" ${shown(c, pr) ? 'checked' : ''}> ${c.ico ? c.ico + ' ' : ''}${esc(c.l)}</label>`).join('') + '<p>Only for you, on this device.</p>';
+    document.body.appendChild(m);
+    const r = at.getBoundingClientRect(); m.style.top = Math.min(window.innerHeight - m.offsetHeight - 8, r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+    m.querySelectorAll('[data-k]').forEach((x) => (x.onchange = () => { const o = prefs(); o[x.dataset.k] = x.checked; savePrefs(o); card.dataset.fnpH = ''; fix(); }));
+    setTimeout(() => { const off = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', off, true); } }; document.addEventListener('mousedown', off, true); }, 0);
+  }
+  function chips(card) {
+    card.classList.add('fnp');
+    let bar = card.querySelector(':scope > .fnp-bar');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'fnp-bar'; card.appendChild(bar); }
+    const pr = prefs(), list = avail(card).filter((c) => shown(c, pr));
+    const html = list.map((c) => `<button type="button" class="fnp-c${c.link ? ' link' : c.cnt ? ' red' : ''}" data-c="${c.k}" title="${esc(c.l)} — click to open">${c.link && c.ico ? c.ico + ' ' : ''}${c.link ? '' : c.cnt ? '<b>' + c.cnt + '</b> ' : '✓ '}${esc(c.l)} ›</button>`).join('')
+      + '<button type="button" class="fnp-c cfg" data-cfg title="Add or remove buttons">⚙ Buttons</button>';
+    if (card.dataset.fnpH === html) return;
+    card.dataset.fnpH = html; bar.innerHTML = html;
+    bar.querySelectorAll('[data-c]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const c = CHIPS.find((x) => x.k === b.dataset.c); if (c) c.fn(); }));
+    bar.querySelector('[data-cfg]').onclick = (e) => { e.preventDefault(); e.stopPropagation(); menu(card, e.currentTarget); };
+  }
 
   // ---------------------------------------------------------------- dashboard: tidy the card, bind the buttons, move the trend
   function fix() {
     const main = document.getElementById('main-content'); if (!main || state.view !== 'dashboard') return;
     const card = main.querySelector('.fh-needs');
-    if (card) {
-      card.classList.add('fnp');
-      let g = card.querySelector(':scope > .fnp-g');
-      if (!g) { g = document.createElement('div'); g.className = 'fnp-g'; card.appendChild(g); }
-      card.querySelectorAll(':scope > .fh-need').forEach((a) => g.appendChild(a));
-      const dev = g.querySelector('.fnp-dev'); if (dev && dev !== g.lastElementChild) g.appendChild(dev);
-      g.querySelectorAll('.fh-need:not([data-fnp])').forEach((a) => {
-        const fn = WHICH(a.textContent || ''); if (!fn) return;
-        a.dataset.fnp = '1'; a.removeAttribute('onclick'); a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
-        a.title = 'Click to see the list';
-      });
-    }
+    if (card) chips(card);
     unassignedBtn(main).catch(() => {});
     // Requests trend → part of the "Requests overview" summary (shown / hidden with it)
     const w = main.querySelector('.fhi'), row = main.querySelector('.fh-row');
