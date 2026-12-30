@@ -2,6 +2,7 @@
 //   Dashboard → "Needs my action": the items are compact buttons (2 per row) and each one opens its data in a pop-up
 //   (Requests assigned to me · Accounts waiting for role/region · Password reset requests · Roster change requests).
 //   The Devices button is added by device.js (Super Admin) and opens its own pop-up.
+//   v259: "Open requests" card: a small red button "⚠ N unassigned" when open requests have no handler → pop-up list.
 //   The "Requests trend" card now sits inside the "Requests overview" summary: Hide summary hides it too.
 (function () {
   'use strict';
@@ -23,6 +24,8 @@
   html.fh-dark body #main-content .fh-needs.fnp .fnp-g>.fh-need:hover{background:rgba(255,255,255,.08)!important}
   @media (max-width:520px){html body #main-content .fh-needs.fnp .fnp-g{grid-template-columns:1fr}}
   #main-content .fh-row.fnp-off{display:none!important}
+  .fnp-ua{all:unset;display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 9px;border-radius:999px;background:#FDE7E7;color:#A32D2D;border:1px solid #f3c4c4;cursor:pointer;position:relative;z-index:3;width:max-content}
+  .fnp-ua:hover{background:#fbd5d5}html.fh-dark .fnp-ua{background:#4a1f1f;color:#ffd0d0;border-color:#7a3b35}
   .fnp-ov{position:fixed;inset:0;z-index:2147482000;background:rgba(15,20,50,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
   .fnp-box{width:min(980px,100%);max-height:88vh;display:flex;flex-direction:column;background:#fff;color:#151C3F;border-radius:18px;box-shadow:0 30px 70px -20px rgba(10,15,45,.6);overflow:hidden}
   .fnp-hd{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #eceef6}.fnp-hd h3{margin:0;font-size:17px;color:#1E2A6E}
@@ -136,6 +139,43 @@
       click: () => { p.close(); navigateTo('rc_requests'); }
     })), 'Nothing waiting ✓');
   }
+  // ---------------------------------------------------------------- open requests with no handler (v259)
+  async function popUnassigned() {
+    const p = pop('Open requests with no handler', { go: ['Show them on the Requests page', 'requests'] });
+    p.ov.querySelector('[data-go]').onclick = () => { p.close(); try { RQ.h = 'none'; } catch (_e) {} navigateTo('requests'); };
+    const { data, error } = await sb.from('requests').select('id, category, status, store_pending, created_at, region_id, description, rider:profiles!rider_id(full_name, employee_id)')
+      .is('deleted_at', null).is('assigned_poc_id', null).in('status', ['open', 'in_progress']).order('created_at', { ascending: true }).limit(500);
+    if (error) { p.error('Could not load: ' + error.message); return; }
+    const reg = (id) => { try { return (typeof regionName === 'function' && regionName(id)) || ''; } catch (_e) { return ''; } };
+    if (isSuperAdmin() && (data || []).length && typeof fhRecheckHandlers === 'function') {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = '↻ Re-check handlers';
+      b.title = 'Give each one the handler from the routing rules (Settings → Categories / routing)';
+      b.onclick = () => { p.close(); navigateTo('requests'); setTimeout(() => fhRecheckHandlers(), 1500); };
+      p.ov.querySelector('.fnp-tb').appendChild(b);
+    }
+    p.table(['Request', 'Rider', 'Region', 'Status', 'Raised'], (data || []).map((r) => ({
+      text: [r.category, r.rider && r.rider.full_name, r.rider && r.rider.employee_id, reg(r.region_id), r.id].join(' '),
+      cells: [`<b>${esc(r.category || '—')}</b><div class="h">#${esc(r.id)}</div>`, `${esc((r.rider && r.rider.full_name) || '—')}<div class="h">${esc((r.rider && r.rider.employee_id) || '')}</div>`, esc(reg(r.region_id) || '—'),
+        `<span class="fnp-st ${esc(r.status)}">${esc(ST[r.status] || r.status)}</span>${r.store_pending ? '<div class="h">⏸ Pending from Store</div>' : ''}`, `${esc(dt(r.created_at))}<div class="h">${esc(ago(r.created_at))}</div>`],
+      click: () => { p.close(); try { RQ.h = ''; } catch (_e) {} openRequest(r.id); }
+    })), 'Every open request has a handler ✓');
+  }
+  let uaAt = 0, uaN = 0;
+  async function unassignedBtn(main) {
+    if (!(typeof isAdmin === 'function' && isAdmin())) return;
+    const card = [...main.querySelectorAll('.stat-card')].find((c) => /Open requests/i.test((c.querySelector('.stat-label') || {}).textContent || '')); if (!card) return;
+    if (!card.dataset.fnpUa || Date.now() - uaAt > 60000) {   // each new dashboard, then every minute
+      card.dataset.fnpUa = '1'; uaAt = Date.now();
+      const { count, error } = await sb.from('requests').select('id', { count: 'exact', head: true }).is('deleted_at', null).is('assigned_poc_id', null).in('status', ['open', 'in_progress']);
+      if (error) return; uaN = count || 0;
+    }
+    let b = card.querySelector('.fnp-ua');
+    if (!uaN) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fnp-ua'; b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); popUnassigned(); };
+      const lab = card.querySelector('.stat-label'); (lab || card).insertAdjacentElement('afterend', b); }
+    const tx = '⚠ ' + uaN + ' unassigned ›'; if (b.textContent !== tx) { b.textContent = tx; b.title = uaN + ' open request(s) have no handler — click to see them'; }
+  }
+
   const WHICH = (tx) => /assigned to me/i.test(tx) ? popMine : /accounts waiting/i.test(tx) ? popAccounts : /password reset/i.test(tx) ? popResets : /roster change/i.test(tx) ? popRoster : null;
 
   // ---------------------------------------------------------------- dashboard: tidy the card, bind the buttons, move the trend
@@ -154,6 +194,7 @@
         a.title = 'Click to see the list';
       });
     }
+    unassignedBtn(main).catch(() => {});
     // Requests trend → part of the "Requests overview" summary (shown / hidden with it)
     const w = main.querySelector('.fhi'), row = main.querySelector('.fh-row');
     if (w && row) {
