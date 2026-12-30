@@ -9250,7 +9250,7 @@ async function fvPageReport(host) {
         : fvStat(on, 'On Site Visits', '#2f4fd0') + fvStat(off, 'Online Visits', '#3a6b17') + fvStat(totalVisits, 'Total Visits', '#1c2b6e') + fvStat(ridersChecked, 'Riders Checked', '#5b3fa0')
           + fvStat(issues.length, 'Total Issues', '#a0522d') + fvStat(open, 'Open Issues', '#c0392b') + fvStat(done, 'Resolved Issues', '#0f7a56')
           + fvStat(fvNum(avg) + '%', 'Average Score', fvScoreColor(avg))
-          + (window.FVD ? fvStat(FVD.repeats(issues).length, 'Same issue again 🔁', '#b3261e') : '');   // v253
+          + (window.FVD ? fvStat(FVD.repeats(issues).length, 'Same issue again 🔁', '#b3261e') + fvStat(FVD.frequent(visits, issues).length, 'Frequently checked', '#7a5a00') : '');   // v253 / v254
 
       // ----- trend charts -----
       const t = fvTrend(visits, issues);
@@ -9347,7 +9347,7 @@ async function fvPageReport(host) {
              () => FVD.riders('Riders checked · ' + per, rmk(visits)), () => FVD.issues('All issues · ' + per, issues), () => FVD.issues('Open issues · ' + per, issues.filter(i => i.status === 'open')),
              () => FVD.issues('Resolved issues · ' + per, issues.filter(i => i.status !== 'open'))
              , () => FVD.riders('Riders checked — lowest score first · ' + per, rmk(visits).sort((a, b) => (a.avg == null ? 999 : a.avg) - (b.avg == null ? 999 : b.avg)), { tabs: [['All'], ['Under 75%', r => r.avg != null && r.avg < 75], ['75–89%', r => r.avg >= 75 && r.avg < 90], ['90%+', r => r.avg >= 90]] }),
-             () => FVD.repeatPop('Same issue again and again · ' + per, FVD.repeats(issues))];
+             () => FVD.repeatPop('Same issue again and again · ' + per, FVD.repeats(issues)), () => FVD.freqPop('Frequently checked riders · ' + per, FVD.frequent(visits, issues))];
         res.querySelectorAll('.fv-stats > .fv-stat').forEach((t, i) => { if (!acts[i]) return; t.classList.add('fvd-click'); t.title = 'Click to see the list'; t.onclick = acts[i]; });
       }
       res.querySelectorAll('[data-expand]').forEach(b => b.onclick = () => {
@@ -10342,7 +10342,8 @@ async function fvPageAdd(body) {
   const showInfo = async () => {
     const r = allowed.find(x => x.id === riderId);
     if (!r) { info.innerHTML = ''; return; }
-    info.innerHTML = `<strong>${escapeHtml(r.name)}</strong> · ${escapeHtml(r.emp)} · ${escapeHtml(r.designation)} · ${escapeHtml(r.region_name)}${r.sub_region_name ? ' / ' + escapeHtml(r.sub_region_name) : ''} <span class="fv-note">— region details are saved with this visit as they are today.</span><div id="fv-a-last" class="fv-note">Checking last visit…</div>`;
+    info.innerHTML = `<strong>${escapeHtml(r.name)}</strong> · ${escapeHtml(r.emp)} · ${escapeHtml(r.designation)} · ${escapeHtml(r.region_name)}${r.sub_region_name ? ' / ' + escapeHtml(r.sub_region_name) : ''} <span class="fv-note">— region details are saved with this visit as they are today.</span><div id="fv-a-last" class="fv-note">Checking last visit…</div><div id="fv-a-freq"></div>`;
+    if (window.FVD) FVD.freqNote(riderId, document.getElementById('fv-a-freq'));   // v254: checked often lately?
     const el = document.getElementById('fv-a-last'); if (!el) return;
     const l = lastMap.get(riderId);
     if (l) { const days = Math.round((new Date(fvToday() + 'T00:00:00') - new Date(l.visit_date + 'T00:00:00')) / 86400000);
@@ -10709,6 +10710,12 @@ async function fvPageTargets(body) {
       <p class="fv-note" style="margin:0 0 8px;">A team achieves its KPI only when the on-site visits target is met <strong>and</strong> at least this share of its riders (Roster) were checked in the month.</p>
       <div class="fv-filters"><label>At least <input type="number" id="fv-cov" min="1" max="100" step="1" value="${fvCoveragePct()}" style="width:80px;" ${isSuperAdmin() ? '' : 'disabled'}> % of riders checked per month</label>
         ${isSuperAdmin() ? '<button class="btn small" id="fv-cov-save" type="button">Save</button>' : '<span class="fv-note">Only the Super Admin can change this.</span>'}</div></div>
+    <div class="fv-panel"><h3>Frequently checked riders · teams per day</h3>
+      <p class="fv-note" style="margin:0 0 8px;">A rider is <b>frequently checked</b> when he was checked on this many different dates inside this many days (for long date ranges any such stretch counts). Add Visit shows his last dates, scores and issues when he is picked again. <b>Teams per day</b>: an Area Incharge's on-site visits of one day may cover at most this many teams (0 = no limit; online visits are not limited).</p>
+      <div class="fv-filters"><label>Checked <input type="number" id="fv-fq-n" min="2" max="20" value="${(state.systemSettings || {}).fv_freq_min || 2}" style="width:70px;" ${isSuperAdmin() ? '' : 'disabled'}> times or more</label>
+        <label>within <input type="number" id="fv-fq-d" min="1" max="365" value="${(state.systemSettings || {}).fv_freq_days || 30}" style="width:80px;" ${isSuperAdmin() ? '' : 'disabled'}> days</label>
+        <label>Teams per day <input type="number" id="fv-tpd" min="0" max="10" value="${(state.systemSettings || {}).fv_teams_per_day == null ? 1 : state.systemSettings.fv_teams_per_day}" style="width:70px;" ${isSuperAdmin() ? '' : 'disabled'}></label>
+        ${isSuperAdmin() ? '<button class="btn small" id="fv-fq-save" type="button">Save</button>' : ''}</div></div>
     <div class="fv-panel"><h3>Change a KPI / target</h3>
       <div class="fv-filters">
         <label>Applies to <select id="fv-t-who"><option value="">All Area Incharges (default)</option>${ais.map(a => fvOpt(a.id, a.full_name, '')).join('')}</select></label>
@@ -10722,6 +10729,16 @@ async function fvPageTargets(body) {
       ${targets.map(t => `<tr><td>${t.effective_from === '2000-01-01' ? 'Initial' : fvFmtDate(t.effective_from)}</td><td>${escapeHtml(nameOf(t.profile_id))}</td><td>${t.onsite_kpi}</td><td>${t.online_target}</td><td>${escapeHtml(t.note || '')}</td><td>${escapeHtml(t.created_by_name || '—')}<div class="fv-note">${formatDate(t.created_at)}</div></td></tr>`).join('')}
       </tbody></table></div></div>`;
   fvGo(body);
+  const fq = body.querySelector('#fv-fq-save'); if (fq) fq.onclick = async () => {   // v254
+    const n = parseInt(body.querySelector('#fv-fq-n').value, 10), dd = parseInt(body.querySelector('#fv-fq-d').value, 10), tp = parseInt(body.querySelector('#fv-tpd').value, 10);
+    if (!(n >= 2 && n <= 20) || !(dd >= 1 && dd <= 365) || !(tp >= 0 && tp <= 10)) { toast('Please check the numbers (times 2–20, days 1–365, teams 0–10).'); return; }
+    if (!confirm(`Frequently checked = ${n}+ dates within ${dd} days.\nTeams per day for Area Incharges = ${tp === 0 ? 'no limit' : tp}.\n\nSave?`)) return;
+    const { error } = await sb.from('system_settings').update({ fv_freq_min: n, fv_freq_days: dd, fv_teams_per_day: tp }).eq('id', 1);
+    if (error) { toast(/fv_freq|fv_teams/.test(error.message || '') ? 'Please run migration_124.sql first.' : 'Could not save: ' + error.message); return; }
+    Object.assign(state.systemSettings || {}, { fv_freq_min: n, fv_freq_days: dd, fv_teams_per_day: tp });
+    try { await sb.from('activity_log').insert({ actor_id: state.user.id, action: 'changed Field Visit settings', entity_type: 'settings', entity_label: `frequent ${n}+ in ${dd} days · teams per day ${tp}` }); } catch (_e) {}
+    toast('Saved'); fvPageTargets(body);
+  };
   const cs = body.querySelector('#fv-cov-save'); if (cs) cs.onclick = async () => {   // v251
     const n = parseInt(body.querySelector('#fv-cov').value, 10);
     if (!(n >= 1 && n <= 100)) { toast('Please enter a number from 1 to 100.'); return; }
