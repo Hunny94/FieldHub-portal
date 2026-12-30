@@ -241,13 +241,14 @@
         const go = document.getElementById('tpx-go'); go.disabled = true; go.textContent = 'Saving…';
         // 1) every row → monthly KPI score (kpi_scores, migration_129)
         const months = [...new Set(plan.map((r) => r.month + '-01'))];
-        const exq = await sb.from('kpi_scores').select('id, employee_id, perf_month').in('perf_month', months);
+        const exq = await sb.from('kpi_scores').select('*').in('perf_month', months);
         if (exq.error) bad.push('Monthly scores not saved: ' + (/kpi_scores|schema cache|does not exist/i.test(exq.error.message) ? 'please run migration_129.sql in Supabase first' : exq.error.message));
         else {
-          const have = new Map((exq.data || []).map((e) => [String(e.employee_id).trim().toLowerCase() + '|' + String(e.perf_month).slice(0, 7), e.id]));
+          const have = new Map((exq.data || []).map((e) => [String(e.employee_id).trim().toLowerCase() + '|' + String(e.perf_month).slice(0, 7), e]));
           for (const r of plan) {
             const row = { employee_id: r.emp, perf_month: r.month + '-01', kpis: r.kp, source: 'excel', profile_id: r.p ? r.p.id : null, rider_name: r.name || null };
-            const id = have.get(r.emp.toLowerCase() + '|' + r.month);
+            const ex = have.get(r.emp.toLowerCase() + '|' + r.month), id = ex && ex.id;
+            if (ex && ex.deleted_at) { row.deleted_at = null; row.deleted_by = null; }   // in the Trash → back with the new numbers
             const q = id ? await sb.from('kpi_scores').update(row).eq('id', id) : await sb.from('kpi_scores').insert(row);
             if (q.error) bad.push(r.emp + ' (monthly score): ' + q.error.message); else sc++;
           }
