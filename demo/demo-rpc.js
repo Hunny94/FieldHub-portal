@@ -795,6 +795,13 @@
         if (to && to.id !== c.uid) { const q = D.find('hq_queries', out.id); D.upd('hq_queries', [q], { assigned_to: to.id, assigned_at: now(), status: 'assigned' }); D.ins('hq_messages', { query_id: q.id, author_id: null, kind: 'event', body: 'Assigned automatically to ' + to.full_name + ' (category rule)', created_at: now() }); out.assigned_to = to.full_name; }
         return out; },
       hq_resolve: (a, c) => { const q = D.find('hq_queries', a.p_id); if (q && q.assigned_to === c.uid && !hqH(c)) { const me = c.me; c.me = Object.assign({}, me, { role: 'super_admin' }); const r = prevResolve(a, c); c.me = me; return r; } return prevResolve(a, c); },
+      hq_delete: (a, c) => { if (!(isSuper(c) || T('custom_permissions').some((x) => x.profile_id === c.uid && x.permission_key === 'queries_delete'))) return err('Only the Super Admin (or someone with "Queries — delete") can delete queries.');
+        const qs = T('hq_queries').filter((q) => (a.p_ids || []).includes(q.id)); const nt = (a.p_note || '').trim();
+        qs.forEach((q) => { const rf = 'Q-' + String(q.ref_no).padStart(6, '0');
+          D.del('hq_messages', T('hq_messages').filter((m) => m.query_id === q.id));
+          D.del('expiry_notices', T('expiry_notices').filter((n) => n.kind === 'query' && ((n.title || '').includes(rf) || (n.body || '').includes(rf))));
+          if (q.raised_by && q.raised_by !== c.uid) D.ins('expiry_notices', { user_id: q.raised_by, kind: 'query', title: 'Query ' + rf + ' removed', body: ('Your query "' + q.subject + '" was removed as not relevant / duplicate.' + (nt ? ' Note: ' + nt.replace(/\.$/, '') + '.' : '') + ' If you still need help, please raise a new query.').slice(0, 500), read_at: null }); });
+        D.del('hq_queries', qs); return qs.length; },
       hq_cat_save: (a, c) => { const id = prevCat(a, c); if (id && !id.error) { const cat = D.find('hq_categories', id); if (cat) D.upd('hq_categories', [cat], { route: (a.p || {}).route || 'me', route_user: (a.p || {}).route === 'person' ? (a.p || {}).route_user || null : null }); } return id; },
       hq_dash: (a, c) => { const Q = T('hq_queries'), H = hqH(c);
         const out = { handler: H, mine_reply: Q.filter((q) => q.raised_by === c.uid && (q.status === 'waiting_rider' || (q.last_by === 'staff' && q.status !== 'resolved' && (!q.rider_seen_at || q.updated_at > q.rider_seen_at)))).length,
