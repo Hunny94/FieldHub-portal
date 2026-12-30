@@ -15,7 +15,7 @@ window.FHDEMO_LOGINS = [
   { role: 'courier_supervisor', label: 'Courier Supervisor', phone: '03000000008', name: 'Zahid Rafiq' }
 ];
 window.FHDEMO_PASSWORD = 'demo1234';
-window.FHDEMO_DATA_VERSION = 13;   // raise when the sample data below changes (old demo changes are then cleared)
+window.FHDEMO_DATA_VERSION = 14;   // raise when the sample data below changes (old demo changes are then cleared)
 
 window.FHDEMO_SEED = function (todayIso) {
   'use strict';
@@ -532,5 +532,11 @@ window.FHDEMO_SEED = function (todayIso) {
   // clean helper fields
   T.profiles.forEach((p) => { delete p._region; delete p._sub; });
   regions.forEach((r) => delete r._subs);
+  // v254: device lock (switched off in the demo until someone is chosen)
+  add('fh_dev_settings', { id: 1, lock_all: false, lock_roles: [], lock_designations: [], lock_regions: [], lock_subregions: [], lock_users: [], max_phones: 1, max_computers: 1 });
+  [['fv_visits', 'Add / edit Field Visits', true], ['fv_issues', 'Resolve / update Field Visit issues', true], ['requests', 'Create / change requests', true], ['request_updates', 'Request updates (receive, confirm, comment)', true],
+   ['tool_issuance_acks', 'Tool receipt (confirm tools received)', true], ['circular_acks', 'Acknowledge circulars', true], ['fr_readings', 'Fuel readings (Opening / Closing)', true], ['fr_corrections', 'Fuel correction requests', false],
+   ['roster_change_requests', 'Roster change requests', false], ['tasks', 'Create / edit tasks', false], ['task_updates', 'Task updates', false], ['expiry_items', 'Expiry Tracker entries', false], ['disciplinary_actions', 'Warnings', false],
+   ['ebike_issues', 'E-Bike issue / return', false], ['ebike_faults', 'E-Bike repairs', false], ['pos_machines', 'POS machines', false], ['hq_messages', 'Ask HQ messages', false]].forEach(([key, label, enabled], i) => add('fh_dev_actions', { id: key, key, label, enabled, sort: i * 10 }));
   return T;
 };
