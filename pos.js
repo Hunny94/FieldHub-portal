@@ -12,6 +12,8 @@
   const REPAIR_STATUS = { reported: 'Reported by rider', with_accounts: 'With Accounts', repaired: 'Repaired', irreparable: 'Irreparable', cancelled: 'Cancelled' };
   const fd = (d) => (d ? formatDate(d) : '—');
   const DEV = { android: 'Android', non_android: 'Non-Android' };
+  if (window.FHF) window.FHF.def('pos', 'POS machines', [['rider_name', 'Rider Name'], ['employee_id', 'Employee ID'], ['nexus_id', 'Nexus ID'], ['region', 'Region Name'], ['sub_region', 'Sub Region/City Name'],
+    ['sn', 'S/N', { req: true }], ['mid', 'MID'], ['tid', 'TID'], ['bank', 'Bank Name'], ['model', 'Model'], ['device', 'Android / Non Android'], ['issued_date', 'Issued Date'], ['charger', 'Charger Given'], ['status', 'Status', { tpl: false }]]);
   const devOpts = (sel) => `<option value="">— choose —</option><option value="android" ${sel === 'android' ? 'selected' : ''}>Android</option><option value="non_android" ${sel === 'non_android' ? 'selected' : ''}>Non-Android</option>`;
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const SETUP_MSG = '<div class="empty-state"><p>POS Management is not set up yet.</p><p class="hint">Ask the admin to run <b>migration_56.sql</b> in Supabase (SQL Editor), then reopen this page.</p></div>';
@@ -33,7 +35,7 @@
     // v132: closed regions are not offered or listed; their name still shows on old records
     const d = P.data = { machines, repairs, faults, regs: regs.filter((r) => r.active !== false), subs: subs.filter((s) => s.active !== false || !regs.some((r) => r.id === s.region_id && r.active === false)), roster, hot, riders };
     d.rid = new Map(riders.map((r) => [r.id, r]));
-    d.cf = []; try { if (window.FHF) d.cf = await window.FHF.load('pos', true); } catch (_e) { d.cf = []; }
+    d.cf = []; try { if (window.FHF) d.cf = await window.FHF.load('pos'); } catch (_e) { d.cf = []; }
     d.regName = new Map(regs.map((r) => [r.id, r.name]));
     d.subName = new Map(subs.map((s) => [s.id, s.name]));
     d.mById = new Map(machines.map((m) => [m.id, m]));
@@ -187,11 +189,10 @@
       if (b.dataset.rep1) return repairModal([b.dataset.rep1]);
       if (b.dataset.unret) { if (confirm('Put this retired machine back in stock?') && await rpc('fh_pos_unretire', { p_ids: [b.dataset.unret] }, 'Back in stock')) reload(); return; }
       if (b.id === 'ps-up') return uploadModal();
-      if (b.id === 'ps-cols') return window.FHF ? window.FHF.manage('pos', 'POS machines', () => reload()) : toast('Please reload FieldHub.');
-      if (b.id === 'ps-tpl') { const ex = (o) => { (d.cf || []).forEach((f) => { o[f.label] = ''; }); return o; };
-        return xl([ex({ 'Rider Name': 'Ali Khan', 'Employee ID': '12345', 'Nexus ID': 'NX-001', 'Region Name': 'Lahore', 'Sub Region/City Name': 'Lahore', 'S/N': 'SN123456', MID: '000111222', TID: '12345678', 'Bank Name': 'HBL', Model: 'X990', 'Android / Non Android': 'Android', 'Issued Date': '01-11-2026', 'Charger Given': 'Yes' }),
-          ex({ 'Rider Name': '', 'Employee ID': '', 'Nexus ID': '', 'Region Name': '', 'Sub Region/City Name': '', 'S/N': 'SN123457', MID: '', TID: '', 'Bank Name': 'Meezan', Model: '', 'Android / Non Android': 'Non-Android', 'Issued Date': '', 'Charger Given': '' })], 'POS', 'pos-template.xlsx'); }
-      if (b.id === 'ps-dl') return xl(filtered(d).map((m) => ({ 'Rider Name': m.rider_name || '', 'Employee ID': m.employee_id || '', 'Nexus ID': m.nexus_id || '', 'Region Name': d.regName.get(regionOf(m, d)) || '', 'Sub Region/City Name': d.subName.get(subOf(m, d)) || '', 'S/N': m.sn, MID: m.mid || '', TID: m.tid || '', 'Bank Name': m.bank_name || '', Model: m.model || '', 'Android / Non Android': DEV[m.device_type] || '', 'Issued Date': m.issued_date || '', 'Charger Given': m.charger_given ? 'Yes' : 'No', ...Object.fromEntries((d.cf || []).map((f) => [f.label, (m.extra || {})[f.key] || ''])), Status: (STATUS[m.status] || [m.status])[0] })), 'POS', 'pos-machines.xlsx');
+      if (b.id === 'ps-cols') return window.FHF ? window.FHF.manage('pos', () => reload()) : toast('Please reload FieldHub.');
+      if (b.id === 'ps-tpl') return xl(window.FHF.json('pos', [{ rider_name: 'Ali Khan', employee_id: '12345', nexus_id: 'NX-001', region: 'Lahore', sub_region: 'Lahore', sn: 'SN123456', mid: '000111222', tid: '12345678', bank: 'HBL', model: 'X990', device: 'Android', issued_date: '01-11-2026', charger: 'Yes' },
+        { sn: 'SN123457', bank: 'Meezan', device: 'Non-Android' }], { template: true }), 'POS', 'pos-template.xlsx');
+      if (b.id === 'ps-dl') return xl(window.FHF.json('pos', filtered(d).map((m) => ({ rider_name: m.rider_name || '', employee_id: m.employee_id || '', nexus_id: m.nexus_id || '', region: d.regName.get(regionOf(m, d)) || '', sub_region: d.subName.get(subOf(m, d)) || '', sn: m.sn, mid: m.mid || '', tid: m.tid || '', bank: m.bank_name || '', model: m.model || '', device: DEV[m.device_type] || '', issued_date: m.issued_date || '', charger: m.charger_given ? 'Yes' : 'No', status: (STATUS[m.status] || [m.status])[0], __extra: m.extra || {} }))), 'POS', 'pos-machines.xlsx');
       if (b.id === 'ps-link') { const n = await rpc('fh_pos_link', {}, null); if (n !== false) { toast(n + ' machine(s) linked to rider logins'); reload(); } return; }
       if (b.dataset.bulk) {
         const ids = [...P.sel];
@@ -212,7 +213,7 @@
       <div class="form-row"><label>Android / Non-Android</label><select id="pe-dev">${devOpts(x.device_type)}</select></div>
       <div class="form-row"><label>MID</label><input id="pe-mid" value="${esc(x.mid)}"></div><div class="form-row"><label>TID</label><input id="pe-tid" value="${esc(x.tid)}"></div>
       <div class="form-row"><label>Model</label><input id="pe-model" value="${esc(x.model || '')}"></div>
-      ${(d.cf || []).map((f) => `<div class="form-row"><label>${esc(f.label)}</label><input data-cf="${esc(f.key)}" value="${esc((x.extra || {})[f.key] || '')}"></div>`).join('')}
+      ${window.FHF ? window.FHF.formHtml('pos', x.extra) : ''}
       <div class="form-row"><label>Rider Employee ID</label><input id="pe-emp" value="${esc(x.employee_id)}" placeholder="leave empty for stock"></div>
       <div class="form-row"><label>Rider name</label><input id="pe-name" value="${esc(x.rider_name)}"></div><div class="form-row"><label>Nexus ID</label><input id="pe-nx" value="${esc(x.nexus_id)}"></div>
       <div class="form-row"><label>Region</label><select id="pe-reg"><option value="">—</option>${d.regs.map((r) => `<option value="${r.id}" ${x.region_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
@@ -225,7 +226,7 @@
       const v = (id) => document.getElementById(id).value.trim() || null;
       const emp = v('pe-emp'); let rider = null;
       if (emp) { const r = await sb.from('profiles').select('id, full_name, employee_id').ilike('employee_id', emp).limit(1); rider = r.data && r.data[0]; }
-      const row = { sn: v('pe-sn'), bank_name: v('pe-bank'), mid: v('pe-mid'), tid: v('pe-tid'), employee_id: emp, rider_id: rider ? rider.id : null, rider_name: v('pe-name') || (rider ? rider.full_name : null), nexus_id: v('pe-nx'), device_type: v('pe-dev'), region_id: v('pe-reg'), sub_region_id: v('pe-sub'), issued_date: v('pe-date'), charger_given: document.getElementById('pe-chg').checked, model: v('pe-model'), extra: (() => { const e = Object.assign({}, x.extra || {}); document.querySelectorAll('#pe-form [data-cf]').forEach((i) => { const t = i.value.trim(); if (t) e[i.dataset.cf] = t; else delete e[i.dataset.cf]; }); return e; })(), updated_at: new Date().toISOString() };
+      const row = { sn: v('pe-sn'), bank_name: v('pe-bank'), mid: v('pe-mid'), tid: v('pe-tid'), employee_id: emp, rider_id: rider ? rider.id : null, rider_name: v('pe-name') || (rider ? rider.full_name : null), nexus_id: v('pe-nx'), device_type: v('pe-dev'), region_id: v('pe-reg'), sub_region_id: v('pe-sub'), issued_date: v('pe-date'), charger_given: document.getElementById('pe-chg').checked, model: v('pe-model'), extra: window.FHF ? window.FHF.formRead('pos', document.getElementById('pe-form'), x.extra) : (x.extra || {}), updated_at: new Date().toISOString() };
       if (!m) row.status = (emp || row.rider_name) ? 'issued' : 'in_stock';
       const r = m ? await sb.from('pos_machines').update(row).eq('id', m.id) : await sb.from('pos_machines').insert(row);
       if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'That S/N already exists' : /model|extra/i.test(r.error.message) ? 'Please run migration_131.sql in Supabase first' : 'Could not save: ' + r.error.message); return; }
@@ -404,7 +405,7 @@
   }
   function uploadModal() {
     const cf = (P.data && P.data.cf) || [];
-    const colList = 'Rider Name, Employee ID, Nexus ID, Region Name, Sub Region/City Name, S/N, MID, TID, Bank Name, Model, Android / Non Android, Issued Date, Charger Given' + cf.map((f) => ', ' + f.label).join('');
+    const colList = window.FHF ? window.FHF.cols('pos').filter((c) => !c.hidden && c.tpl).map((c) => c.label).join(', ') : 'S/N, MID, TID …';
     openModal(`<h2>Upload POS Excel</h2><p class="hint">Columns: ${esc(colList)}. <b>S/N is the key</b>: new S/N are added, existing ones are updated.
       <b>Blank cell = blank</b>: for a machine that is updated, an empty cell empties what was saved in that column (the rider is not removed — use Take back for that).
       Rows without a rider are added as stock. When an Employee ID is on the roster, the rider's <b>name, region and sub-region are taken from the roster</b>. Riders of Lahore / Kasur / Raiwind who are not on the roster are skipped.<br>
@@ -414,14 +415,15 @@
     document.getElementById('pu-file').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0]; if (!f) return; const prev = document.getElementById('pu-prev'); prev.innerHTML = '<span class="hint">Reading…</span>';
       try {
-        await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-        if (!raw.length) { prev.innerHTML = '<span class="badge open">The sheet is empty</span>'; return; }
+        await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const raw0 = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+        if (!raw0.length) { prev.innerHTML = '<span class="badge open">The sheet is empty</span>'; return; }
+        const raw = window.FHF ? window.FHF.remap('pos', raw0) : raw0;   // renamed columns → normal ones; your columns → __extra
         const heads = Object.keys(raw[0]), map = {}; Object.entries(COLS).forEach(([k, syn]) => { const h = heads.find((x) => syn.includes(norm(x))); if (h) map[k] = h; });
-        const xmap = {}; cf.forEach((c) => { const h = heads.find((x) => norm(x) === norm(c.label)); if (h) xmap[c.key] = h; });
+        const xmap = {}; (raw.present || []).forEach((k) => { const c = cf.find((f) => f.key === k); xmap[k] = c ? c.label : k; });
         if (!map.sn) { prev.innerHTML = '<span class="badge open">No S/N column found. Use the Template.</span>'; return; }
         const cell = (r, h) => String(r[h] == null ? '' : r[h]).trim();
         rows = raw.map((r, ix) => { const o = { _row: ix + 2 }; Object.keys(COLS).forEach((k) => { const v = map[k] ? r[map[k]] : ''; o[k] = k === 'issued_date' ? isoDate(v) : String(v == null ? '' : v).trim(); });
-          o.extra = {}; Object.entries(xmap).forEach(([k, h]) => { o.extra[k] = cell(r, h); }); return o; })
+          o.extra = {}; Object.keys(xmap).forEach((k) => { o.extra[k] = String((r.__extra || {})[k] == null ? '' : r.__extra[k]).trim(); }); return o; })
           .filter((r) => Object.keys(COLS).some((k) => r[k]) || Object.values(r.extra).some(Boolean));
         // ---- checks (nothing is sent for a stopped row)
         const stop = new Map(); const why = (r, t) => { if (!stop.has(r._row)) stop.set(r._row, { r, msg: [] }); stop.get(r._row).msg.push(t); };
@@ -446,7 +448,7 @@
             <button class="btn small outline" type="button" id="pu-stx" style="margin-top:6px">⬇ Stopped rows (Excel)</button>` : ''}
           <p class="hint">Columns found: ${Object.keys(map).map((k) => esc(map[k])).concat(Object.values(xmap).map(esc)).join(', ')}${cf.filter((c) => !xmap[c.key]).length ? ' · not in the file (left as they are): ' + cf.filter((c) => !xmap[c.key]).map((c) => esc(c.label)).join(', ') : ''}</p>
           ${ok.length ? `<button class="btn-primary" id="pu-go" type="button">Apply ${ok.length} row(s) to the portal</button>` : '<p class="hint">Nothing to save.</p>'}<div id="pu-res"></div>`;
-        const sx = document.getElementById('pu-stx'); if (sx) sx.onclick = () => xl(st.map((x) => { const o = Object.assign({ Row: x.r._row }, raw[x.r._row - 2] || {}); o['Why stopped'] = x.msg.join('; '); return o; }), 'Stopped', 'pos-stopped-rows.xlsx');
+        const sx = document.getElementById('pu-stx'); if (sx) sx.onclick = () => xl(st.map((x) => { const o = Object.assign({ Row: x.r._row }, raw0[x.r._row - 2] || {}); o['Why stopped'] = x.msg.join('; '); return o; }), 'Stopped', 'pos-stopped-rows.xlsx');
         const go0 = document.getElementById('pu-go'); if (go0) go0.onclick = async () => {
           const go = document.getElementById('pu-go'); go.disabled = true; go.textContent = 'Saving…';
           let ins = 0, up = 0, sk = 0; const warns = [];
