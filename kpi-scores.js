@@ -94,7 +94,7 @@
     const staff = !isRider();
     if (!K.tab) K.tab = staff && (canManage() || !K.mine.length) ? 'team' : 'mine';
     if (bar && canManage()) {
-      bar.innerHTML = `<button class="btn outline" type="button" id="kps-up">⬆ Upload KPI Excel</button> <button class="btn" type="button" id="kps-add">+ Add score card</button>`;
+      bar.innerHTML = `${window.FHF ? window.FHF.button('kpi', () => page(main)) : ''} <button class="btn outline" type="button" id="kps-up">⬆ Upload KPI Excel</button> <button class="btn" type="button" id="kps-add">+ Add score card</button>`;
       Q(bar, '#kps-up').onclick = () => { if (window.fhTopKpiUpload) window.fhTopKpiUpload(); else say('Upload is not available.'); };
       Q(bar, '#kps-add').onclick = () => addCard(main);
     }
@@ -212,7 +212,8 @@
     Q(host, '#kps-xl').onclick = async () => {
       const rows = rowsNow(); if (!rows.length) { say('Nothing to download.'); return; }
       const out = rows.map((r) => { const k = r.kpis || {}, o = { 'Employee ID': r.employee_id, Name: r.rider_name || '', Region: regName(r.region_id), Month: String(r.perf_month).slice(0, 7), 'Top performer': isTop(r) ? 'Yes' : '', Score: r2(scoreOf(r)), Eligible: eligOk(k) === true ? 'Yes' : eligOk(k) === false ? 'No' : '', 'All targets met': metAll(k) === true ? 'Yes' : metAll(k) === false ? 'No' : '' };
-        (k.elig || []).forEach((x) => { o[x.label] = x.value; }); (k.rank || []).forEach((x) => { o[x.label] = x.value; o[x.label + ' points'] = x.points; }); o.Note = k.note || ''; return o; });
+        (k.elig || []).forEach((x) => { o[x.label] = x.value; }); (k.rank || []).forEach((x) => { o[x.label] = x.value; o[x.label + ' points'] = x.points; }); o.Note = k.note || '';
+        Object.entries(k.extra || {}).forEach(([kk, v]) => { const c = window.FHF ? window.FHF.cols('kpi').find((x) => x.key === kk) : null; o[c ? c.label : kk] = v; }); return o; });
       try { await ensureXLSX(); const ws = XLSX.utils.json_to_sheet(out), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'KPI scores'); XLSX.writeFile(wb, 'kpi-scores.xlsx'); }
       catch (_e) { try { downloadCSV(toCSV(out), 'kpi-scores.csv'); } catch (_e2) { say('Could not make the file.'); } }
     };
