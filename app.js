@@ -8166,6 +8166,7 @@ async function fhToolDup(riderId, toolTypeId, date, serial){
 }
 function fhToolDupMsg(x, same){ return 'Already issued: this tool was recorded for this rider on ' + formatDate(x.issued_date) + (x.serial_number ? ' (serial ' + x.serial_number + ')' : '') + '. Not added again.'; }
 
+if (window.FHF) window.FHF.def('tools', 'Tool Issuance (bulk issue)', [['emp', 'Employee ID', { req: true }], ['tool', 'Tool'], ['date', 'Issued date'], ['serial', 'Serial number']]);
 function openBulkToolIssuanceModal(){
   // v129: two ways — paste Employee IDs (as before), or upload an Excel / CSV file with a row per issue (the file is read in the browser, never stored)
   openModal(`
@@ -8173,7 +8174,7 @@ function openBulkToolIssuanceModal(){
     <div class="bti-tabs" role="tablist"><button type="button" class="on" data-bti="file">📄 Upload Excel / CSV</button><button type="button" data-bti="paste">⌨ Paste Employee IDs</button></div>
     <div id="bti-file-pane">
       <p class="hint" style="margin-top:0">One row per tool to issue. Columns: <b>Employee ID</b>, <b>Tool</b>, <b>Issued date</b>, <b>Serial number</b> (optional). Different rows can have different tools. Rows with no tool use the tool chosen below; rows with no date use the default date.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn small outline" id="bti-tpl">⬇ Download template</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn small outline" id="bti-tpl">⬇ Download template</button>${window.FHF ? window.FHF.button('tools', () => { closeModal(); openBulkToolIssuanceModal(); }) : ''}</div>
       <div class="form-row"><label>Tool for rows with no tool</label><select id="bti-ftool"></select></div>
       <div class="form-row"><label>Default issued date</label><input type="date" id="bti-fdate" value="${new Date().toISOString().slice(0,10)}"></div>
       <div class="form-row"><label>Excel or CSV file</label><input type="file" id="bti-file" accept=".xlsx,.xls,.csv"></div>
@@ -8213,7 +8214,7 @@ EMP1003"></textarea></div>
   });
 
   // ---------- one issue (shared by both ways)
-  const issueOne = async (empId, toolTypeId, issuedDate, serial) => {
+  const issueOne = async (empId, toolTypeId, issuedDate, serial, extra) => {
     const rider = state.profilesInScope.find(p => (p.employee_id||'').toLowerCase() === (empId||'').toLowerCase());
     if (!rider) return { ok:false, msg:'No rider found with this Employee ID (or outside your access)' };
     if (!fhLive(rider)) return { ok:false, msg:'This person is disabled / removed — not issued' };
@@ -8224,6 +8225,7 @@ EMP1003"></textarea></div>
     if (early && !(wOn && wWhy)) return { ok:false, msg: `Not due yet: ${early.tool} issued on ${formatDate(early.last)}, next issue ${formatDate(early.next)}. Tick “Wild card issuance” (with a reason) to issue early.` };
     const row = { rider_id: rider.id, region_id: rider.region_id, tool_type_id: toolTypeId, issued_date: issuedDate, recorded_by: state.user.id, serial_number: serial || null };
     if (early) Object.assign(row, { early_issue: true, early_reason: wWhy, early_by: state.user.id });
+    if (extra && Object.keys(extra).length) row.extra = extra;   // v265 your columns
     const { error } = await sb.from('tool_issuances').insert(row);
     return { ok: !error, msg: error ? error.message : `Issued to ${rider.full_name} (${issuedDate})${early ? ' — wild card (early)' : ''}` };
   };
@@ -8259,8 +8261,9 @@ EMP1003"></textarea></div>
     try {
       await ensureXLSX();
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet([['Employee ID', 'Tool', 'Issued date', 'Serial number'], ['EMP1001', (toolTypes[0] || {}).name || 'Uniform', new Date().toISOString().slice(0, 10), ''], ['EMP1002', (toolTypes[1] || toolTypes[0] || {}).name || 'Helmet', new Date().toISOString().slice(0, 10), 'SN-12345']]);
-      ws['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 13 }, { wch: 16 }];
+      const d0 = new Date().toISOString().slice(0, 10);
+      const ws = XLSX.utils.aoa_to_sheet(window.FHF.table('tools', [{ emp: 'EMP1001', tool: (toolTypes[0] || {}).name || 'Uniform', date: d0 }, { emp: 'EMP1002', tool: (toolTypes[1] || toolTypes[0] || {}).name || 'Helmet', date: d0 }], { template: true }));
+      ws['!cols'] = window.FHF.cols('tools').map(() => ({ wch: 16 }));
       XLSX.utils.book_append_sheet(wb, ws, 'Bulk issue');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Tool names you can use'], ...toolTypes.map(t => [t.name])]), 'Tool names');
       await fhSaveXlsx(wb, 'bulk-tool-issue-template.xlsx');
@@ -8281,7 +8284,7 @@ EMP1003"></textarea></div>
     if (!f) { prev.innerHTML = ''; return; }
     prev.innerHTML = '<div class="mono">Reading the file…</div>';
     let raw;
-    try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
+    try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); if (window.FHF) raw = window.FHF.remap('tools', raw); }
     catch (e) { prev.innerHTML = `<p class="bti-bad">Could not read this file: ${escapeHtml(e.message || String(e))}</p>`; return; }
     if (!raw.length) { prev.innerHTML = '<p class="bti-bad">The file has no rows.</p>'; return; }
     if (raw.length > 2000) { prev.innerHTML = '<p class="bti-bad">Please upload at most 2,000 rows at a time.</p>'; return; }
@@ -8306,7 +8309,7 @@ EMP1003"></textarea></div>
       else if (!fhLive(rider)) problem = 'This person is disabled / removed';
       const k = empId.toLowerCase() + '|' + (tool ? tool.id : '') + '|' + date + '|' + serial.toLowerCase();
       if (!problem && seen.has(k)) problem = 'Same row appears twice in the file'; seen.add(k);
-      return { n: i + 2, empId, name: rider ? rider.full_name : '', tool, toolName: tool ? tool.name : toolTxt, date, serial, problem };
+      return { n: i + 2, empId, name: rider ? rider.full_name : '', tool, toolName: tool ? tool.name : toolTxt, date, serial, problem, ex: o.__extra || {} };
     }).filter(r => r.empId || r.toolName || r.serial);
     const good = parsed.filter(r => !r.problem);
     prev.innerHTML = `<p style="margin:6px 0"><b>${parsed.length} rows</b> · <span class="bti-ok">${good.length} ready</span>${parsed.length - good.length ? ` · <span class="bti-bad">${parsed.length - good.length} with a problem (they will be skipped)</span>` : ''}</p>
@@ -8316,7 +8319,7 @@ EMP1003"></textarea></div>
     const go = document.getElementById('bti-go'); if (go) go.onclick = async () => {
       if (!confirm(`Issue ${good.length} tool${good.length === 1 ? '' : 's'} now?`)) return;
       go.disabled = true; const results = [];
-      for (let i = 0; i < good.length; i++) { const r = good[i]; go.textContent = `Issuing ${i + 1} of ${good.length}…`; const x = await issueOne(r.empId, r.tool.id, r.date, r.serial); results.push({ n: r.n, empId: r.empId, tool: r.toolName, ...x }); }
+      for (let i = 0; i < good.length; i++) { const r = good[i]; go.textContent = `Issuing ${i + 1} of ${good.length}…`; const x = await issueOne(r.empId, r.tool.id, r.date, r.serial, (raw.present || []).length ? window.FHF.merge(null, r.ex, raw.present) : null); results.push({ n: r.n, empId: r.empId, tool: r.toolName, ...x }); }
       parsed.filter(r => r.problem).forEach(r => results.push({ n: r.n, empId: r.empId, tool: r.toolName, ok: false, msg: r.problem }));
       results.sort((a, b) => a.n - b.n);
       prev.innerHTML = ''; document.getElementById('bti-file').value = '';
@@ -12712,18 +12715,21 @@ async function renderRosterMain(){
     <div style="display:flex; gap:8px; margin-bottom:10px;">
       <button class="btn small outline" id="roster-download-filtered-btn">Download Filtered</button>
       <button class="btn small outline" id="roster-download-all-btn">Download All</button>
+      ${window.FHF ? window.FHF.button('roster', () => renderRosterMain()) : ''}
       ${state.profile.role !== 'rider' ? '<button class="btn small" id="roster-ai-btn" type="button">🧠 AI analysis &amp; day-off plan</button>' : ''}
     </div>
     <div id="roster-list">${renderRows(entries)}</div>`;
 
-  const toCsvRows = (list) => list.map(e => ({
-    Rider: e.profiles?.full_name||'', 'Employee ID': e.profiles?.employee_id||'', Designation: entryDesig(e),
-    Region: e.regions?.name||'', 'Sub-Region': e.sub_regions?.name||'', Hotspot: e.hotspot||'',
-    Shift: e.shift_types?.name||'', 'Day Off': e.day_off||'',
-    'Official Mobile': toLocalPhone(e.official_mobile)||e.official_mobile||'', 'Personal Mobile': toLocalPhone(e.personal_mobile)||e.personal_mobile||'',
-    Status: e.status==='removed' ? (e.removal_reason||'Removed') : 'Working',
-    'Status Date': e.status_date||''
-  }));
+  if (window.FHF) window.FHF.def('roster', 'Roster', [['rider', 'Rider', { req: true }], ['emp', 'Employee ID', { req: true }], ['designation', 'Designation'], ['region', 'Region'], ['sub_region', 'Sub-Region'], ['hotspot', 'Hotspot'],
+    ['shift', 'Shift'], ['day_off', 'Day Off'], ['official_mobile', 'Official Mobile'], ['personal_mobile', 'Personal Mobile'], ['status', 'Status'], ['status_date', 'Status Date']]);
+  const toCsvRows = (list) => { const rows = list.map(e => ({
+    rider: e.profiles?.full_name||'', emp: e.profiles?.employee_id||'', designation: entryDesig(e),
+    region: e.regions?.name||'', sub_region: e.sub_regions?.name||'', hotspot: e.hotspot||'',
+    shift: e.shift_types?.name||'', day_off: e.day_off||'',
+    official_mobile: toLocalPhone(e.official_mobile)||e.official_mobile||'', personal_mobile: toLocalPhone(e.personal_mobile)||e.personal_mobile||'',
+    status: e.status==='removed' ? (e.removal_reason||'Removed') : 'Working',
+    status_date: e.status_date||'', __extra: e.extra || {}
+  })); return window.FHF ? window.FHF.json('roster', rows) : rows; };
   let currentFiltered = entries;
   document.getElementById('roster-download-all-btn').onclick = () => {
     downloadCSV(`roster-all-${new Date().toISOString().slice(0,10)}.csv`, toCSV(toCsvRows(entries)));
@@ -12968,6 +12974,7 @@ async function openRosterModal(entry, prefill){
         <div class="form-row"><label>Official Mobile</label><input type="text" id="ro-official" value="${entry?escapeHtml(entry.official_mobile||''):''}" required></div>
         <div class="form-row"><label>Personal Mobile (optional)</label><input type="text" id="ro-personal" value="${entry?escapeHtml(entry.personal_mobile||''):''}"></div>
       </div>
+      ${window.FHF ? window.FHF.formHtml('roster', entry && entry.extra) : ''}
       <button class="btn-primary" type="submit">Save</button>
     </form>
   `);
@@ -13057,6 +13064,7 @@ async function openRosterModal(entry, prefill){
       personal_mobile: document.getElementById('ro-personal').value.trim(),
       official_mobile: document.getElementById('ro-official').value.trim()
     };
+    if (window.FHF && window.FHF.extras('roster').length) payload.extra = window.FHF.formRead('roster', document.getElementById('roster-form'), entry && entry.extra);   // v265 your columns
     const { error } = entry
       ? await sb.from('roster_entries').update(payload).eq('id', entry.id)
       : await sb.from('roster_entries').insert({ ...payload, created_by: state.user.id });
@@ -13082,6 +13090,7 @@ async function openRosterModal(entry, prefill){
 // ---------------------------------------------------------
 const OJT = { status: 'in_training', region: '', q: '' };
 async function renderRosterOjt(){
+  if (window.FHF) window.FHF.def('ojt', 'On Job Training', [['name', 'Name', { req: true }], ['emp', 'Employee ID'], ['mobile', 'Mobile'], ['designation', 'Designation'], ['region', 'Region'], ['sub_region', 'Sub-Region'], ['joined', 'Joined'], ['days', 'Days in training'], ['end', 'Expected end'], ['trainer', 'Trainer'], ['status', 'Status'], ['notes', 'Notes']]);
   const main = document.getElementById('main-content');
   document.getElementById('view-title').textContent = 'Roster — On Job Training';
   document.getElementById('topbar-actions').innerHTML = `<button class="btn outline" id="ojt-back" type="button">← Back to Roster</button><button class="btn" id="ojt-add" type="button">+ Add Trainee</button>`;
@@ -13109,7 +13118,7 @@ async function renderRosterOjt(){
       <select id="ojt-f-status"><option value="">All statuses</option>${Object.entries(statLabel).map(([k, v]) => `<option value="${k}" ${OJT.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="ojt-f-region"><option value="">All regions</option>${regionOpts.map(([id, n]) => `<option value="${id}" ${OJT.region === id ? 'selected' : ''}>${escapeHtml(n || '')}</option>`).join('')}</select>
       <input type="text" id="ojt-f-q" placeholder="Search name, mobile or Employee ID…" value="${escapeHtml(OJT.q)}" style="flex:1;min-width:160px;">
-      <button class="btn small outline" id="ojt-dl" type="button">Download</button>
+      <button class="btn small outline" id="ojt-dl" type="button">Download</button>${window.FHF ? window.FHF.button('ojt', () => renderRosterOjt()) : ''}
     </div>
     <div id="ojt-list"></div>`;
 
@@ -13180,8 +13189,9 @@ async function renderRosterOjt(){
   document.getElementById('ojt-f-q').oninput = (e) => { OJT.q = e.target.value; draw(); };
   document.getElementById('ojt-dl').onclick = () => {
     const list = filtered(); if (!list.length){ toast('Nothing to download.'); return; }
-    downloadCSV(`on-job-training-${today}.csv`, toCSV(list.map(r => ({ Name: r.full_name, 'Employee ID': r.employee_id || '', Mobile: toLocalPhone(r.mobile) || r.mobile || '', Designation: desig(r),
-      Region: r.regions?.name || '', 'Sub-Region': r.sub_regions?.name || '', Joined: r.joining_date, 'Days in training': days(r), 'Expected end': r.expected_end || '', Trainer: r.trainer_name || '', Status: statLabel[r.status], Notes: r.notes || '' }))));
+    const rows0 = list.map(r => ({ name: r.full_name, emp: r.employee_id || '', mobile: toLocalPhone(r.mobile) || r.mobile || '', designation: desig(r),
+      region: r.regions?.name || '', sub_region: r.sub_regions?.name || '', joined: r.joining_date, days: days(r), end: r.expected_end || '', trainer: r.trainer_name || '', status: statLabel[r.status], notes: r.notes || '', __extra: r.extra || {} }));
+    downloadCSV(`on-job-training-${today}.csv`, toCSV(window.FHF ? window.FHF.json('ojt', rows0) : rows0));
   };
 }
 
@@ -13207,6 +13217,7 @@ async function openOjtModal(row){
       </div>
       <div class="form-row"><label>Trainer / buddy rider (optional)</label><input type="text" id="oj-trainer" value="${escapeHtml(row?.trainer_name || '')}"></div>
       <div class="form-row"><label>Notes (optional)</label><textarea id="oj-notes" rows="2">${escapeHtml(row?.notes || '')}</textarea></div>
+      ${window.FHF ? window.FHF.formHtml('ojt', row && row.extra) : ''}
       <button class="btn-primary" type="submit">Save</button>
     </form>`);
   const loadSubs = async (rid, sel) => {
@@ -13232,6 +13243,7 @@ async function openOjtModal(row){
       notes: document.getElementById('oj-notes').value.trim() || null,
       updated_at: new Date().toISOString()
     };
+    if (window.FHF && window.FHF.extras('ojt').length) payload.extra = window.FHF.formRead('ojt', document.getElementById('active-modal') || document, row && row.extra);   // v265 your columns
     if (payload.employee_id) {
       const e0 = payload.employee_id;
       const { data: dupO } = await sb.from('roster_ojt').select('id, full_name, status').ilike('employee_id', e0).in('status', ['in_training']).limit(5);
