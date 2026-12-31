@@ -1,4 +1,6 @@
-/* FieldHub — POS Management (v75). Loaded after app.js and uses its globals (sb, state, toast, openModal, ...).
+/* v264: Model column; your own extra columns (⚙ Columns, fh-fields.js); upload: blank = blank, repeated S/N / TID /
+   Nexus ID / Employee ID stop all those rows, rider rows without S/N / MID / TID are stopped (needs migration_131.sql).
+   FieldHub — POS Management (v75). Loaded after app.js and uses its globals (sb, state, toast, openModal, ...).
    Super Admin: Coverage, Machines (Excel upload, issue, charger tracking), Repairs (send to Accounts, replace).
    Riders: see their own machine on the Dashboard and My Profile, and can report a fault.
    Needs migration_56.sql. */
@@ -31,6 +33,7 @@
     // v132: closed regions are not offered or listed; their name still shows on old records
     const d = P.data = { machines, repairs, faults, regs: regs.filter((r) => r.active !== false), subs: subs.filter((s) => s.active !== false || !regs.some((r) => r.id === s.region_id && r.active === false)), roster, hot, riders };
     d.rid = new Map(riders.map((r) => [r.id, r]));
+    d.cf = []; try { if (window.FHF) d.cf = await window.FHF.load('pos', true); } catch (_e) { d.cf = []; }
     d.regName = new Map(regs.map((r) => [r.id, r.name]));
     d.subName = new Map(subs.map((s) => [s.id, s.name]));
     d.mById = new Map(machines.map((m) => [m.id, m]));
@@ -153,7 +156,7 @@
       <select id="ps-bk" class="input" style="max-width:120px;padding:4px 6px;font-size:13px"><option value="">All banks</option>${banks.map((b) => `<option ${norm(f.bank) === norm(b) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>
       <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;background:none;padding:0"><input type="checkbox" id="ps-lk" ${f.link ? 'checked' : ''}> No login yet</label>
       <span id="ps-chips" style="display:contents">${chipsHtml()}</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn small" id="ps-issue" type="button">💳 Issue POS</button><button class="btn small outline" id="ps-add" type="button">Add to stock</button><button class="btn small outline" id="ps-up" type="button">⬆ Upload Excel</button><button class="btn small outline" id="ps-tpl" type="button">Template</button><button class="btn small outline" id="ps-dl" type="button">⬇ Download</button><button class="btn small outline" id="ps-link" type="button" title="Match Employee IDs to rider logins">Link riders</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn small" id="ps-issue" type="button">💳 Issue POS</button><button class="btn small outline" id="ps-add" type="button">Add to stock</button><button class="btn small outline" id="ps-up" type="button">⬆ Upload Excel</button><button class="btn small outline" id="ps-tpl" type="button">Template</button><button class="btn small outline" id="ps-cols" type="button" title="Add your own columns to the template, upload and form">⚙ Columns</button><button class="btn small outline" id="ps-dl" type="button">⬇ Download</button><button class="btn small outline" id="ps-link" type="button" title="Match Employee IDs to rider logins">Link riders</button>
         <span style="flex:1"></span><span id="ps-selinfo" style="font-size:12px;background:none;padding:0"></span>
         <button class="btn small outline" data-bulk="chg1" type="button">Charger given</button><button class="btn small outline" data-bulk="chg0" type="button">Charger pending</button><button class="btn small outline" data-bulk="rep" type="button">Send to Accounts…</button>${isSuperAdmin() ? '<button class="btn small outline" data-bulk="del" type="button" style="color:#c0392b;border-color:#c0392b">Delete selected</button>' : ''}</div>
       <div id="ps-res"></div><div id="ps-table"></div></div>`;
@@ -184,8 +187,11 @@
       if (b.dataset.rep1) return repairModal([b.dataset.rep1]);
       if (b.dataset.unret) { if (confirm('Put this retired machine back in stock?') && await rpc('fh_pos_unretire', { p_ids: [b.dataset.unret] }, 'Back in stock')) reload(); return; }
       if (b.id === 'ps-up') return uploadModal();
-      if (b.id === 'ps-tpl') return xl([{ 'Rider Name': 'Ali Khan', 'Employee ID': '12345', 'Nexus ID': 'NX-001', 'Region Name': 'Lahore', 'Sub Region/City Name': 'Lahore', 'S/N': 'SN123456', MID: '000111222', TID: '12345678', 'Bank Name': 'HBL', 'Android / Non Android': 'Android', 'Issued Date': '01-11-2026', 'Charger Given': 'Yes' }, { 'Rider Name': '', 'Employee ID': '', 'Nexus ID': '', 'Region Name': '', 'Sub Region/City Name': '', 'S/N': 'SN123457', MID: '', TID: '', 'Bank Name': 'Meezan', 'Android / Non Android': 'Non-Android', 'Issued Date': '', 'Charger Given': '' }], 'POS', 'pos-template.xlsx');
-      if (b.id === 'ps-dl') return xl(filtered(d).map((m) => ({ 'Rider Name': m.rider_name || '', 'Employee ID': m.employee_id || '', 'Nexus ID': m.nexus_id || '', 'Region Name': d.regName.get(regionOf(m, d)) || '', 'Sub Region/City Name': d.subName.get(subOf(m, d)) || '', 'S/N': m.sn, MID: m.mid || '', TID: m.tid || '', 'Bank Name': m.bank_name || '', 'Android / Non Android': DEV[m.device_type] || '', 'Issued Date': m.issued_date || '', 'Charger Given': m.charger_given ? 'Yes' : 'No', Status: (STATUS[m.status] || [m.status])[0] })), 'POS', 'pos-machines.xlsx');
+      if (b.id === 'ps-cols') return window.FHF ? window.FHF.manage('pos', 'POS machines', () => reload()) : toast('Please reload FieldHub.');
+      if (b.id === 'ps-tpl') { const ex = (o) => { (d.cf || []).forEach((f) => { o[f.label] = ''; }); return o; };
+        return xl([ex({ 'Rider Name': 'Ali Khan', 'Employee ID': '12345', 'Nexus ID': 'NX-001', 'Region Name': 'Lahore', 'Sub Region/City Name': 'Lahore', 'S/N': 'SN123456', MID: '000111222', TID: '12345678', 'Bank Name': 'HBL', Model: 'X990', 'Android / Non Android': 'Android', 'Issued Date': '01-11-2026', 'Charger Given': 'Yes' }),
+          ex({ 'Rider Name': '', 'Employee ID': '', 'Nexus ID': '', 'Region Name': '', 'Sub Region/City Name': '', 'S/N': 'SN123457', MID: '', TID: '', 'Bank Name': 'Meezan', Model: '', 'Android / Non Android': 'Non-Android', 'Issued Date': '', 'Charger Given': '' })], 'POS', 'pos-template.xlsx'); }
+      if (b.id === 'ps-dl') return xl(filtered(d).map((m) => ({ 'Rider Name': m.rider_name || '', 'Employee ID': m.employee_id || '', 'Nexus ID': m.nexus_id || '', 'Region Name': d.regName.get(regionOf(m, d)) || '', 'Sub Region/City Name': d.subName.get(subOf(m, d)) || '', 'S/N': m.sn, MID: m.mid || '', TID: m.tid || '', 'Bank Name': m.bank_name || '', Model: m.model || '', 'Android / Non Android': DEV[m.device_type] || '', 'Issued Date': m.issued_date || '', 'Charger Given': m.charger_given ? 'Yes' : 'No', ...Object.fromEntries((d.cf || []).map((f) => [f.label, (m.extra || {})[f.key] || ''])), Status: (STATUS[m.status] || [m.status])[0] })), 'POS', 'pos-machines.xlsx');
       if (b.id === 'ps-link') { const n = await rpc('fh_pos_link', {}, null); if (n !== false) { toast(n + ' machine(s) linked to rider logins'); reload(); } return; }
       if (b.dataset.bulk) {
         const ids = [...P.sel];
@@ -205,6 +211,8 @@
       <div class="form-row"><label>Bank name</label><input id="pe-bank" value="${esc(x.bank_name)}"></div>
       <div class="form-row"><label>Android / Non-Android</label><select id="pe-dev">${devOpts(x.device_type)}</select></div>
       <div class="form-row"><label>MID</label><input id="pe-mid" value="${esc(x.mid)}"></div><div class="form-row"><label>TID</label><input id="pe-tid" value="${esc(x.tid)}"></div>
+      <div class="form-row"><label>Model</label><input id="pe-model" value="${esc(x.model || '')}"></div>
+      ${(d.cf || []).map((f) => `<div class="form-row"><label>${esc(f.label)}</label><input data-cf="${esc(f.key)}" value="${esc((x.extra || {})[f.key] || '')}"></div>`).join('')}
       <div class="form-row"><label>Rider Employee ID</label><input id="pe-emp" value="${esc(x.employee_id)}" placeholder="leave empty for stock"></div>
       <div class="form-row"><label>Rider name</label><input id="pe-name" value="${esc(x.rider_name)}"></div><div class="form-row"><label>Nexus ID</label><input id="pe-nx" value="${esc(x.nexus_id)}"></div>
       <div class="form-row"><label>Region</label><select id="pe-reg"><option value="">—</option>${d.regs.map((r) => `<option value="${r.id}" ${x.region_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
@@ -217,10 +225,10 @@
       const v = (id) => document.getElementById(id).value.trim() || null;
       const emp = v('pe-emp'); let rider = null;
       if (emp) { const r = await sb.from('profiles').select('id, full_name, employee_id').ilike('employee_id', emp).limit(1); rider = r.data && r.data[0]; }
-      const row = { sn: v('pe-sn'), bank_name: v('pe-bank'), mid: v('pe-mid'), tid: v('pe-tid'), employee_id: emp, rider_id: rider ? rider.id : null, rider_name: v('pe-name') || (rider ? rider.full_name : null), nexus_id: v('pe-nx'), device_type: v('pe-dev'), region_id: v('pe-reg'), sub_region_id: v('pe-sub'), issued_date: v('pe-date'), charger_given: document.getElementById('pe-chg').checked, updated_at: new Date().toISOString() };
+      const row = { sn: v('pe-sn'), bank_name: v('pe-bank'), mid: v('pe-mid'), tid: v('pe-tid'), employee_id: emp, rider_id: rider ? rider.id : null, rider_name: v('pe-name') || (rider ? rider.full_name : null), nexus_id: v('pe-nx'), device_type: v('pe-dev'), region_id: v('pe-reg'), sub_region_id: v('pe-sub'), issued_date: v('pe-date'), charger_given: document.getElementById('pe-chg').checked, model: v('pe-model'), extra: (() => { const e = Object.assign({}, x.extra || {}); document.querySelectorAll('#pe-form [data-cf]').forEach((i) => { const t = i.value.trim(); if (t) e[i.dataset.cf] = t; else delete e[i.dataset.cf]; }); return e; })(), updated_at: new Date().toISOString() };
       if (!m) row.status = (emp || row.rider_name) ? 'issued' : 'in_stock';
       const r = m ? await sb.from('pos_machines').update(row).eq('id', m.id) : await sb.from('pos_machines').insert(row);
-      if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'That S/N already exists' : 'Could not save: ' + r.error.message); return; }
+      if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'That S/N already exists' : /model|extra/i.test(r.error.message) ? 'Please run migration_131.sql in Supabase first' : 'Could not save: ' + r.error.message); return; }
       closeModal(); toast('Saved'); reload();
     };
   }
@@ -386,7 +394,7 @@
   }
 
   // ---------------------------------------------------------------- Excel upload
-  const COLS = { rider_name: ['ridername', 'name', 'employeename', 'fullname', 'rider'], employee_id: ['employeeid', 'empid', 'employeeno', 'empno', 'eid', 'employeecode'], nexus_id: ['nexusid', 'nexus'], region: ['regionname', 'region'], sub_region: ['subregioncityname', 'subregioncity', 'subregion', 'cityname', 'city', 'subregionorcity'], sn: ['sn', 'serialno', 'serialnumber', 'serial', 'snno'], mid: ['mid', 'merchantid'], tid: ['tid', 'terminalid'], bank: ['bankname', 'bank'], device: ['androidornonandroid', 'androidnonandroid', 'androidnonandroid', 'devicetype', 'device', 'android', 'type'], issued_date: ['issueddate', 'issueddata', 'dateissued', 'issuedon', 'issued'], charger: ['chargergiven', 'charger', 'chargerstatus'] };
+  const COLS = { rider_name: ['ridername', 'name', 'employeename', 'fullname', 'rider'], employee_id: ['employeeid', 'empid', 'employeeno', 'empno', 'eid', 'employeecode'], nexus_id: ['nexusid', 'nexus'], region: ['regionname', 'region'], sub_region: ['subregioncityname', 'subregioncity', 'subregion', 'cityname', 'city', 'subregionorcity'], sn: ['sn', 'serialno', 'serialnumber', 'serial', 'snno'], mid: ['mid', 'merchantid'], tid: ['tid', 'terminalid'], bank: ['bankname', 'bank'], model: ['model', 'machinemodel', 'posmodel', 'devicemodel', 'modelno'], device: ['androidornonandroid', 'androidnonandroid', 'androidnonandroid', 'devicetype', 'device', 'android', 'type'], issued_date: ['issueddate', 'issueddata', 'dateissued', 'issuedon', 'issued'], charger: ['chargergiven', 'charger', 'chargerstatus'] };
   function isoDate(v) {
     if (v == null || v === '') return '';
     if (typeof v === 'number') { const dt = new Date(Math.round((v - 25569) * 86400000)); return isNaN(dt) ? '' : dt.toISOString().slice(0, 10); }
@@ -395,7 +403,12 @@
     const dt = new Date(s); return isNaN(dt) ? '' : dt.toISOString().slice(0, 10);
   }
   function uploadModal() {
-    openModal(`<h2>Upload POS Excel</h2><p class="hint">Columns: Rider Name, Employee ID, Nexus ID, Region Name, Sub Region/City Name, S/N, MID, TID, Bank Name, Android / Non Android, Issued Date, Charger Given. <b>S/N is the key</b>: new S/N are added, existing ones are updated. Empty cells never erase saved data. Rows without a rider are added as stock. When an Employee ID is on the roster, the rider's <b>name, region and sub-region are taken from the roster</b>. Riders of Lahore / Kasur / Raiwind who are not on the roster are skipped.</p>
+    const cf = (P.data && P.data.cf) || [];
+    const colList = 'Rider Name, Employee ID, Nexus ID, Region Name, Sub Region/City Name, S/N, MID, TID, Bank Name, Model, Android / Non Android, Issued Date, Charger Given' + cf.map((f) => ', ' + f.label).join('');
+    openModal(`<h2>Upload POS Excel</h2><p class="hint">Columns: ${esc(colList)}. <b>S/N is the key</b>: new S/N are added, existing ones are updated.
+      <b>Blank cell = blank</b>: for a machine that is updated, an empty cell empties what was saved in that column (the rider is not removed — use Take back for that).
+      Rows without a rider are added as stock. When an Employee ID is on the roster, the rider's <b>name, region and sub-region are taken from the roster</b>. Riders of Lahore / Kasur / Raiwind who are not on the roster are skipped.<br>
+      <b>Stopped (not saved):</b> a repeated S/N, TID, Nexus ID or Employee ID in the file (all those rows), a clash with another machine already in FieldHub, and rider rows without S/N, MID or TID (they stay counted as riders without a POS).</p>
       <input type="file" id="pu-file" accept=".xlsx,.xls,.csv"><div id="pu-prev" style="margin-top:10px"></div>`);
     let rows = [];
     document.getElementById('pu-file').onchange = async (ev) => {
@@ -404,19 +417,46 @@
         await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
         if (!raw.length) { prev.innerHTML = '<span class="badge open">The sheet is empty</span>'; return; }
         const heads = Object.keys(raw[0]), map = {}; Object.entries(COLS).forEach(([k, syn]) => { const h = heads.find((x) => syn.includes(norm(x))); if (h) map[k] = h; });
+        const xmap = {}; cf.forEach((c) => { const h = heads.find((x) => norm(x) === norm(c.label)); if (h) xmap[c.key] = h; });
         if (!map.sn) { prev.innerHTML = '<span class="badge open">No S/N column found. Use the Template.</span>'; return; }
-        rows = raw.map((r) => { const o = {}; Object.keys(COLS).forEach((k) => { const v = map[k] ? r[map[k]] : ''; o[k] = k === 'issued_date' ? isoDate(v) : String(v == null ? '' : v).trim(); }); return o; }).filter((r) => Object.values(r).some(Boolean));
-        const have = new Set(P.data.machines.map((m) => norm(m.sn))), upd = rows.filter((r) => have.has(norm(r.sn))).length;
-        const dup = rows.length - new Set(rows.map((r) => norm(r.sn))).size;
-        prev.innerHTML = `<p><b>${rows.length}</b> rows: about <b>${rows.length - upd}</b> new, <b>${upd}</b> updates${dup ? ` · <span style="color:#c0392b">${dup} repeated S/N in the file (the last one wins)</span>` : ''}.</p><p class="hint">Columns found: ${Object.keys(map).map((k) => esc(map[k])).join(', ')}</p><button class="btn-primary" id="pu-go" type="button">Apply to the portal</button><div id="pu-res"></div>`;
-        document.getElementById('pu-go').onclick = async () => {
+        const cell = (r, h) => String(r[h] == null ? '' : r[h]).trim();
+        rows = raw.map((r, ix) => { const o = { _row: ix + 2 }; Object.keys(COLS).forEach((k) => { const v = map[k] ? r[map[k]] : ''; o[k] = k === 'issued_date' ? isoDate(v) : String(v == null ? '' : v).trim(); });
+          o.extra = {}; Object.entries(xmap).forEach(([k, h]) => { o.extra[k] = cell(r, h); }); return o; })
+          .filter((r) => Object.keys(COLS).some((k) => r[k]) || Object.values(r.extra).some(Boolean));
+        // ---- checks (nothing is sent for a stopped row)
+        const stop = new Map(); const why = (r, t) => { if (!stop.has(r._row)) stop.set(r._row, { r, msg: [] }); stop.get(r._row).msg.push(t); };
+        const L = { sn: 'S/N', tid: 'TID', nexus_id: 'Nexus ID', employee_id: 'Employee ID' };
+        Object.keys(L).forEach((k) => { const cnt = new Map(); rows.forEach((r) => { const v = norm(r[k]); if (v) cnt.set(v, (cnt.get(v) || 0) + 1); });
+          rows.forEach((r) => { const v = norm(r[k]); if (v && cnt.get(v) > 1) why(r, L[k] + ' ' + r[k] + ' is repeated in the file (' + cnt.get(v) + ' rows)'); }); });
+        const M = P.data.machines.filter((m) => m.status !== 'retired'), bySn = new Map(P.data.machines.map((m) => [norm(m.sn), m]));
+        rows.forEach((r) => {
+          const rider = r.employee_id || r.rider_name || r.nexus_id;
+          if (rider && (!r.sn || !r.mid || !r.tid)) why(r, 'Rider without full machine details (' + ['S/N', 'MID', 'TID'].filter((x, i) => ![r.sn, r.mid, r.tid][i]).join(', ') + ' missing) — counted as no POS');
+          const own = bySn.get(norm(r.sn));
+          if (r.tid) { const o = M.find((m) => norm(m.tid) === norm(r.tid) && m !== own); if (o) why(r, 'TID ' + r.tid + ' is already on S/N ' + o.sn + (o.rider_name ? ' (' + o.rider_name + ')' : '')); }
+          if (r.nexus_id) { const o = M.find((m) => norm(m.nexus_id) === norm(r.nexus_id) && m !== own); if (o) why(r, 'Nexus ID ' + r.nexus_id + ' is already on S/N ' + o.sn + (o.rider_name ? ' (' + o.rider_name + ')' : '')); }
+          if (r.employee_id) { const o = M.find((m) => m.status === 'issued' && norm(m.employee_id) === norm(r.employee_id) && m !== own); if (o) why(r, 'Employee ID ' + r.employee_id + ' already holds S/N ' + o.sn); }
+          if (own && own.status === 'retired') why(r, 'S/N ' + r.sn + ' is retired — put it back in stock first');
+        });
+        const ok = rows.filter((r) => !stop.has(r._row)), st = [...stop.values()].sort((a, b) => a.r._row - b.r._row);
+        const upd = ok.filter((r) => bySn.has(norm(r.sn))).length;
+        const cols = Object.keys(map).concat(Object.keys(xmap).map((k) => 'x:' + k));
+        prev.innerHTML = `<p><b>${rows.length}</b> rows: <b>${ok.length - upd}</b> new, <b>${upd}</b> updates${st.length ? ` · <span style="color:#c0392b"><b>${st.length}</b> stopped</span>` : ''}.</p>
+          ${st.length ? `<div style="max-height:200px;overflow:auto;border:1px solid #f3c7c0;background:#fff7f5;border-radius:10px;padding:6px 10px;font-size:12.5px">${st.map((x) => `<div style="padding:3px 0;border-bottom:1px solid #f6dcd6"><b>Row ${x.r._row}</b> · ${esc(x.r.rider_name || x.r.employee_id || 'stock')} · S/N ${esc(x.r.sn || '—')} — ${esc(x.msg.join('; '))}</div>`).join('')}</div>
+            <button class="btn small outline" type="button" id="pu-stx" style="margin-top:6px">⬇ Stopped rows (Excel)</button>` : ''}
+          <p class="hint">Columns found: ${Object.keys(map).map((k) => esc(map[k])).concat(Object.values(xmap).map(esc)).join(', ')}${cf.filter((c) => !xmap[c.key]).length ? ' · not in the file (left as they are): ' + cf.filter((c) => !xmap[c.key]).map((c) => esc(c.label)).join(', ') : ''}</p>
+          ${ok.length ? `<button class="btn-primary" id="pu-go" type="button">Apply ${ok.length} row(s) to the portal</button>` : '<p class="hint">Nothing to save.</p>'}<div id="pu-res"></div>`;
+        const sx = document.getElementById('pu-stx'); if (sx) sx.onclick = () => xl(st.map((x) => { const o = Object.assign({ Row: x.r._row }, raw[x.r._row - 2] || {}); o['Why stopped'] = x.msg.join('; '); return o; }), 'Stopped', 'pos-stopped-rows.xlsx');
+        const go0 = document.getElementById('pu-go'); if (go0) go0.onclick = async () => {
           const go = document.getElementById('pu-go'); go.disabled = true; go.textContent = 'Saving…';
           let ins = 0, up = 0, sk = 0; const warns = [];
-          for (let i = 0; i < rows.length; i += 200) {
-            const r = await sb.rpc('fh_pos_bulk', { p_rows: rows.slice(i, i + 200) }); if (r.error) { toast('Stopped: ' + r.error.message); break; }
-            ins += r.data.inserted; up += r.data.updated; sk += r.data.skipped; (r.data.warnings || []).forEach((w) => warns.push(`Row ${i + w.row}: ${w.msg}`));
+          for (let i = 0; i < ok.length; i += 200) {
+            const part = ok.slice(i, i + 200);
+            const r = await sb.rpc('fh_pos_bulk2', { p_rows: part.map((x) => { const o = Object.assign({}, x); delete o._row; return o; }), p_cols: cols });
+            if (r.error) { toast(/fh_pos_bulk2|schema cache|function/i.test(r.error.message) ? 'Please run migration_131.sql in Supabase first' : 'Stopped: ' + r.error.message); break; }
+            ins += r.data.inserted; up += r.data.updated; sk += r.data.skipped; (r.data.warnings || []).forEach((w) => warns.push(`Row ${(part[w.row - 1] || {})._row || '?'}: ${w.msg}`));
           }
-          document.getElementById('pu-res').innerHTML = `<p style="margin-top:10px"><span class="badge active">${ins} added · ${up} updated${sk ? ' · ' + sk + ' skipped' : ''}</span></p>${warns.length ? `<div style="max-height:180px;overflow:auto" class="hint">${warns.slice(0, 80).map(esc).join('<br>')}${warns.length > 80 ? '<br>…' : ''}</div>` : ''}`;
+          document.getElementById('pu-res').innerHTML = `<p style="margin-top:10px"><span class="badge active">${ins} added · ${up} updated${sk ? ' · ' + sk + ' skipped' : ''}${st.length ? ' · ' + st.length + ' stopped before sending' : ''}</span></p>${warns.length ? `<div style="max-height:180px;overflow:auto" class="hint">${warns.slice(0, 80).map(esc).join('<br>')}${warns.length > 80 ? '<br>…' : ''}</div>` : ''}`;
           go.remove(); reload();
         };
       } catch (e) { prev.innerHTML = '<span class="badge open">' + esc(e.message || e) + '</span>'; }
