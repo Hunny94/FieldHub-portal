@@ -562,7 +562,7 @@
       ${filterBar(d, { search: true, status: true })}
       <div class="eb-acts">
         ${canAdd() ? '<button class="btn outline small" type="button" id="eb-up">⬆ Upload bikes (Excel)</button>' : ''}
-        <button class="btn outline small" type="button" id="eb-dl">⬇ Download Excel</button>
+        <button class="btn outline small" type="button" id="eb-dl">⬇ Download Excel</button>${FX() ? FX().button('ebikes', () => refresh()) : ''}
         ${full() || role() === 'admin' ? '<button class="btn outline small" type="button" id="eb-lgall">🕘 Activity log</button>' : ''}
         ${isSuperAdmin() && lastUp ? `<button class="btn outline small" type="button" id="eb-undo" title="Delete the bikes added by the last Excel upload">🗑 Delete last upload (${n0(lastUp.bikes.length)})</button>` : ''}
         ${isSuperAdmin() ? `<button class="btn small" type="button" id="eb-bdel" style="background:#b3261e;border-color:#b3261e;color:#fff" ${E.bsel.size ? '' : 'disabled'}>🗑 Delete selected${E.bsel.size ? ' (' + E.bsel.size + ')' : ''}</button>` : ''}
@@ -657,6 +657,11 @@
   // v208: colours (Red, Blue, Black + the Super Admin's own, ebike_settings key 'colours'); JBR app login; registration like fuel bikes
   const COLOURS = () => { const extra = Array.isArray(E.d && E.d.set && E.d.set.colours) ? E.d.set.colours : []; return [...new Set(['Red', 'Blue', 'Black', ...extra].map((c) => String(c).trim()).filter(Boolean))]; };
   const isJbr = (coId) => { const c = E.d.coById.get(coId) || {}; return /jbr/i.test((c.code || '') + ' ' + (c.name || '')); };
+  const FX = () => window.FHF;
+  if (window.FHF) window.FHF.def('ebikes', 'E-bikes', [['company', 'Company', { req: true }], ['reg_no', 'Reg no', { req: true }], ['engine_no', 'Engine no', { req: true }], ['chassis_no', 'Chassis no', { req: true }], ['battery_no', 'Battery no'],
+    ['model', 'Model', { req: true }], ['colour', 'Colour'], ['used_for', 'Used for'], ['status', 'Status', { tpl: false }], ['issued_to', 'Issued to', { tpl: false }], ['issue_type', 'Issue type', { tpl: false }], ['emp', 'Employee ID(s)', { tpl: false }],
+    ['mobile', 'Mobile(s)', { tpl: false }], ['issued_on', 'Issued on', { tpl: false }], ['region', 'Region'], ['hs_region', 'Home Sampling region', { tpl: false }], ['city', 'City'], ['received_on', 'Received on'],
+    ['purchase_cost', 'Purchase cost', { tpl: false }], ['monthly_rent', 'Monthly rent', { tpl: false }], ['open_fault', 'Open fault', { tpl: false }], ['remark', 'Remark']]);
   async function editBike(b) {
     const d = E.d; const uses = b ? Object.keys(USE) : useChoices();
     let lg = null; if (b) { try { const r = await sb.from('ebike_logins').select('login_name, username, password').eq('bike_id', b.id).maybeSingle(); if (!r.error) lg = r.data; } catch (_e) {} }
@@ -681,6 +686,7 @@
           <div class="form-row"><label>Issued to rider on</label><input value="${esc(b && d.openIssue.get(b.id) ? fd(d.openIssue.get(b.id).issued_date) : 'Set when issued')}" disabled></div></div>
         <p class="hint" style="margin:-4px 0 8px">The monthly rent is not kept here: it can change every month, so it comes from <b>Billing → Charges schedule</b> and each month's bill.</p>
         <div class="form-row"><label>Receiving note / remark</label><input id="eb-rm" value="${esc(b ? b.remark || b.received_note || '' : '')}" placeholder="e.g. received with charger and 2 keys"></div>
+        ${FX() ? FX().formHtml('ebikes', b && b.extra) : ''}
         ${b && full() ? `<div class="form-row"><label>Status</label><select id="eb-st">${Object.keys(ST).map((k) => `<option value="${k}" ${b.status === k ? 'selected' : ''}>${ST[k][0]}</option>`).join('')}</select><p class="hint" style="margin:4px 0 0">Normally the status changes by itself (Issue, Take back, Repairs). Change it here only to correct a mistake.</p></div>` : ''}
         <button class="btn-primary" type="submit" id="eb-go">${b ? 'Save' : 'Add to stock'}</button>
       </form>`);
@@ -715,6 +721,7 @@
       }
       const colv = $('eb-col').value === '__new' ? null : ($('eb-col').value || null);
       const p = { company_id: $('eb-co').value, use_for: $('eb-use').value || null, reg_no: reg, engine_no: t('eb-eng'), chassis_no: t('eb-chs'), model: t('eb-mod'), color: colv, battery_no: t('eb-bat'), ...pl.get(), received_date: $('eb-rd').value || null, remark: t('eb-rm') };
+      if (FX() && FX().extras('ebikes').length) p.extra = FX().formRead('ebikes', $('eb-ef'), b && b.extra);
       if (b && $('eb-st')) p.status = $('eb-st').value;
       if (b && b.status === 'issued' && p.status && p.status !== 'issued' && E.d.openIssue.get(b.id)) { toast('Use “Take back” to bring an issued bike back to stock.'); return; }
       const dup = (k, label) => p[k] && E.d.bikes.some((x) => x.id !== (b && b.id) && lc(x[k]) === lc(p[k])) ? label : null;
@@ -911,13 +918,14 @@
   async function download(list) {
     try {
       await ensureXLSX();
-      const rows = list.map((b) => { const i = E.d.openIssue.get(b.id); const f = E.d.openFault.get(b.id); return {
-        Company: coOf(b).name || '', 'Reg no': b.reg_no || '', 'Engine no': b.engine_no || '', 'Chassis no': b.chassis_no || '', 'Battery no': b.battery_no || '', Model: b.model || '', Colour: b.color || '',
-        'Used for': (USE[b.use_for] || [b.use_for])[0], Status: (ST[b.status] || [b.status])[0], 'Issued to': holders(i), 'Issue type': i ? KIND[i.kind] : '', 'Employee ID(s)': i ? [i.holder1_emp, i.holder2_emp].filter(Boolean).join(' & ') : '',
-        'Mobile(s)': i ? [i.holder1_phone, i.holder2_phone].filter(Boolean).join(' & ') : '', 'Issued on': i ? i.issued_date : '', Region: placeName(b), 'Home Sampling region': regName(b.region_id), City: b.city || '', 'Received on': b.received_date || '',
-        'Purchase cost': b.purchase_cost ?? '', 'Monthly rent': b.monthly_rent ?? '', 'Open fault': f ? f.fault + ' (' + FST[f.status][0] + ')' : '', Remark: b.remark || '' }; });
+      const rows0 = list.map((b) => { const i = E.d.openIssue.get(b.id); const f = E.d.openFault.get(b.id); return {
+        company: coOf(b).name || '', reg_no: b.reg_no || '', engine_no: b.engine_no || '', chassis_no: b.chassis_no || '', battery_no: b.battery_no || '', model: b.model || '', colour: b.color || '',
+        used_for: (USE[b.use_for] || [b.use_for])[0], status: (ST[b.status] || [b.status])[0], issued_to: holders(i), issue_type: i ? KIND[i.kind] : '', emp: i ? [i.holder1_emp, i.holder2_emp].filter(Boolean).join(' & ') : '',
+        mobile: i ? [i.holder1_phone, i.holder2_phone].filter(Boolean).join(' & ') : '', issued_on: i ? i.issued_date : '', region: placeName(b), hs_region: regName(b.region_id), city: b.city || '', received_on: b.received_date || '',
+        purchase_cost: b.purchase_cost ?? '', monthly_rent: b.monthly_rent ?? '', open_fault: f ? f.fault + ' (' + FST[f.status][0] + ')' : '', remark: b.remark || '', __extra: b.extra || {} }; });
+      const rows = FX() ? FX().json('ebikes', rows0) : rows0;
       const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Company: 'No e-bikes' }]);
-      ws['!cols'] = [16, 14, 16, 18, 14, 12, 10, 14, 12, 28, 18, 16, 24, 12, 16, 14, 12, 12, 12, 26, 26].map((w) => ({ wch: w }));
+      ws['!cols'] = Object.keys(rows[0] || {}).map(() => ({ wch: 16 }));
       XLSX.utils.book_append_sheet(wb, ws, 'E-bikes'); XLSX.writeFile(wb, 'e-bikes-' + today() + '.xlsx');
     } catch (e) { toast('Could not make the file: ' + (e.message || e)); }
   }
@@ -930,15 +938,15 @@
     const $ = (x) => document.getElementById(x);
     $('eb-tpl').onclick = async () => {
       try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const r0 = (regAll()[0] || {}).name || 'Lahore Center';
-        const ws = XLSX.utils.aoa_to_sheet([['Company', 'Reg no', 'Engine no', 'Chassis no', 'Battery no', 'Model', 'Colour', 'Used for', 'Region', 'City', 'Received on', 'Remark'],
-          ['JBR', 'LEA-1001', 'MTR00123', 'CHS00987', 'BT-5501', 'E-Swap 60V', 'Blue', 'Home Sampling', r0, 'Lahore', today(), ''], ['ZYP', 'LEB-2002', 'ZM-4455', 'ZC-7788', '', 'ZYP Cargo', 'Red', 'Courier', r0, 'Lahore', today(), '']]);
-        ws['!cols'] = [10, 14, 14, 14, 12, 14, 10, 14, 18, 12, 12, 20].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'E-bikes');
+        const ws = XLSX.utils.aoa_to_sheet(FX().table('ebikes', [{ company: 'JBR', reg_no: 'LEA-1001', engine_no: 'MTR00123', chassis_no: 'CHS00987', battery_no: 'BT-5501', model: 'E-Swap 60V', colour: 'Blue', used_for: 'Home Sampling', region: r0, city: 'Lahore', received_on: today() },
+          { company: 'ZYP', reg_no: 'LEB-2002', engine_no: 'ZM-4455', chassis_no: 'ZC-7788', model: 'ZYP Cargo', colour: 'Red', used_for: 'Courier', region: r0, city: 'Lahore', received_on: today() }], { template: true }));
+        ws['!cols'] = FX().cols('ebikes').map(() => ({ wch: 14 })); XLSX.utils.book_append_sheet(wb, ws, 'E-bikes');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Companies'], ...d.companies.map((c) => [c.code + ' = ' + c.name]), [''], ['Region names'], ...(EBR.list.length ? EBR.list.map((g) => [g.name]) : regAll().map((g) => [g.name]))]), 'Names you can use');
         XLSX.writeFile(wb, 'e-bike-upload-template.xlsx'); } catch (e) { toast(String(e.message || e)); }
     };
     $('eb-file').onchange = async () => {
       const f = $('eb-file').files[0]; if (!f) return;
-      let raw; try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); } catch (e) { toast('Could not read the file'); return; }
+      let raw; try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); if (FX()) raw = FX().remap('ebikes', raw); } catch (e) { toast('Could not read the file'); return; }
       const g = (r, ...names) => { const keys = Object.keys(r); for (const n of names) { const k = keys.find((x) => lc(x).replace(/[^a-z]/g, '') === n); if (k != null && String(r[k]).trim() !== '') return String(r[k]).trim(); } return ''; };
       const dt = (v) => { if (!v) return null; if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); const s = String(v).trim(); const m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null; };
       const have = { reg: new Set(d.bikes.map((b) => lc(b.reg_no)).filter(Boolean)), eng: new Set(d.bikes.map((b) => lc(b.engine_no)).filter(Boolean)), chs: new Set(d.bikes.map((b) => lc(b.chassis_no)).filter(Boolean)) };
@@ -960,7 +968,7 @@
         if (why.length) { bad.push(`Row ${line}: ${why.join(', ')}`); return; }
         if (reg) have.reg.add(lc(reg)); have.eng.add(lc(eng)); have.chs.add(lc(chs));
         const num = (v) => (v === '' ? null : +String(v).replace(/[, ]/g, '') || 0);
-        ok.push({ company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: mdl, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedatclon', 'receivedon', 'received', 'receiveddate')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
+        ok.push({ ...(FX() && (raw.present || []).length ? { extra: FX().merge(null, r.__extra, raw.present) } : {}), company_id: c.id, reg_no: reg || null, engine_no: eng, chassis_no: chs, battery_no: g(r, 'batteryno', 'battery') || null, model: mdl, color: g(r, 'colour', 'color') || null, use_for: use, region_id: rg ? rg.id : null, ...(EBR.ok ? { eb_region_id: er ? er.id : (rg ? ((hsToEb(rg.id, use) || {}).id || null) : null) } : {}), city: g(r, 'city') || null, received_date: dt(g(r, 'receivedatclon', 'receivedon', 'received', 'receiveddate')), remark: g(r, 'remark', 'remarks') || null, status: 'in_stock' });
       });
       $('eb-prev').innerHTML = `<p><span class="eb-good">${ok.length} ready to add</span>${bad.length ? ` · <span class="eb-bad">${bad.length} with problems</span>` : ''}</p>
         ${bad.length ? `<div class="eb-box" style="max-height:160px;overflow:auto;font-size:12.5px">${bad.slice(0, 200).map(esc).join('<br>')}</div>` : ''}
