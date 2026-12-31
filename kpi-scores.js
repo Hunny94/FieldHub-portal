@@ -19,6 +19,8 @@
   const SETUP = 'KPI scores are not switched on yet — please run migration_129.sql in Supabase first.';
   const K = { tab: '', months: null, regs: new Set(), tp: false, elig: '', met: '', smin: '', smax: '', sort: 'score', month: '', reg: '', q: '', sel: new Set(), mine: null, all: null, trash: [], names: new Map(), my: '' };
   const WIN = 48 * 3600e3;
+  const Q = (root, sel) => (root && root.querySelector(sel)) || {};   // a missing button never breaks the page
+  let RUN = 0;
 
   // ---------------------------------------------------------------- menu
   try {
@@ -84,15 +86,17 @@
   }
 
   async function page(main) {
+    const run = ++RUN;
     const bar = document.getElementById('topbar-actions'); if (bar) bar.innerHTML = '';
     main.innerHTML = '<p class="hint">Loading…</p>';
-    try { await load(); } catch (e) { main.innerHTML = `<div class="card"><b>${esc(SETUP)}</b><p class="hint">${esc(e.message || e)}</p></div>`; return; }
+    try { await load(); } catch (e) { if (run === RUN && state.view === 'kpi_scores') main.innerHTML = `<div class="card"><b>${esc(SETUP)}</b><p class="hint">${esc(e.message || e)}</p></div>`; return; }
+    if (run !== RUN || state.view !== 'kpi_scores') return;   // opened again, or another page was opened while loading
     const staff = !isRider();
     if (!K.tab) K.tab = staff && (canManage() || !K.mine.length) ? 'team' : 'mine';
     if (bar && canManage()) {
       bar.innerHTML = `<button class="btn outline" type="button" id="kps-up">⬆ Upload KPI Excel</button> <button class="btn" type="button" id="kps-add">+ Add score card</button>`;
-      bar.querySelector('#kps-up').onclick = () => { if (window.fhTopKpiUpload) window.fhTopKpiUpload(); else say('Upload is not available.'); };
-      bar.querySelector('#kps-add').onclick = () => addCard(main);
+      Q(bar, '#kps-up').onclick = () => { if (window.fhTopKpiUpload) window.fhTopKpiUpload(); else say('Upload is not available.'); };
+      Q(bar, '#kps-add').onclick = () => addCard(main);
     }
     main.innerHTML = `${staff ? `<div class="kps-tabs"><button type="button" data-t="mine" class="${K.tab === 'mine' ? 'on' : ''}">My score</button><button type="button" data-t="team" class="${K.tab === 'team' ? 'on' : ''}">${canManage() ? 'All riders' : 'My team'}</button>${canManage() ? `<button type="button" data-t="trash" class="${K.tab === 'trash' ? 'on' : ''}">🗑 Trash${K.trash.length ? ' (' + K.trash.length + ')' : ''}</button>` : ''}</div>` : ''}<div id="kps-body"></div>`;
     main.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { K.tab = b.dataset.t; K.sel.clear(); page(main); }));
@@ -130,8 +134,8 @@
     const r = btn.getBoundingClientRect(); pop.style.top = Math.min(window.innerHeight - pop.offsetHeight - 8, r.bottom + 4) + 'px'; pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
     const fire = () => { set.clear(); pop.querySelectorAll('input:checked').forEach((c) => set.add(c.value)); onChange(); };
     pop.querySelectorAll('input').forEach((c) => (c.onchange = fire));
-    pop.querySelector('[data-all]').onclick = () => { pop.querySelectorAll('input').forEach((c) => { c.checked = true; }); fire(); };
-    pop.querySelector('[data-none]').onclick = () => { pop.querySelectorAll('input').forEach((c) => { c.checked = false; }); fire(); };
+    Q(pop, '[data-all]').onclick = () => { pop.querySelectorAll('input').forEach((c) => { c.checked = true; }); fire(); };
+    Q(pop, '[data-none]').onclick = () => { pop.querySelectorAll('input').forEach((c) => { c.checked = false; }); fire(); };
     setTimeout(() => { const off = (e) => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); document.removeEventListener('mousedown', off, true); } }; document.addEventListener('mousedown', off, true); }, 0);
   }
   const scoreOf = (r) => Number((r.kpis || {}).score != null ? r.kpis.score : r.score) || 0;
@@ -197,15 +201,15 @@
     bm.onclick = () => multi(bm, months.map((m) => [m, ML(m)]), K.months, () => { bm.textContent = '📅 ' + mLab() + ' ▾'; list(); refreshDelm(); });
     br.onclick = () => multi(br, regs, K.regs, () => { br.textContent = '📍 ' + rLab() + ' ▾'; list(); });
     const refreshDelm = () => { const d = host.querySelector('#kps-delm'); if (!d) return; d.hidden = K.months.size !== 1; if (K.months.size === 1) d.textContent = '🗑 Delete all of ' + ML([...K.months][0]) + (K.regs.size ? ' (chosen regions)' : ''); };
-    host.querySelector('#kps-tp').onclick = (e) => { K.tp = !K.tp; e.currentTarget.classList.toggle('on', K.tp); list(); };
-    host.querySelector('#kps-q').oninput = (e) => { K.q = e.target.value; list(); };
-    host.querySelector('#kps-el').onchange = (e) => { K.elig = e.target.value; list(); };
-    host.querySelector('#kps-mt').onchange = (e) => { K.met = e.target.value; list(); };
-    host.querySelector('#kps-min').oninput = (e) => { K.smin = e.target.value; list(); };
-    host.querySelector('#kps-max').oninput = (e) => { K.smax = e.target.value; list(); };
-    host.querySelector('#kps-so').onchange = (e) => { K.sort = e.target.value; list(); };
-    host.querySelector('#kps-clr').onclick = () => { K.months = new Set(); K.regs = new Set(); K.tp = false; K.elig = ''; K.met = ''; K.smin = ''; K.smax = ''; K.q = ''; K.sort = 'score'; drawTeam(host, main); };
-    host.querySelector('#kps-xl').onclick = async () => {
+    Q(host, '#kps-tp').onclick = (e) => { K.tp = !K.tp; e.currentTarget.classList.toggle('on', K.tp); list(); };
+    Q(host, '#kps-q').oninput = (e) => { K.q = e.target.value; list(); };
+    Q(host, '#kps-el').onchange = (e) => { K.elig = e.target.value; list(); };
+    Q(host, '#kps-mt').onchange = (e) => { K.met = e.target.value; list(); };
+    Q(host, '#kps-min').oninput = (e) => { K.smin = e.target.value; list(); };
+    Q(host, '#kps-max').oninput = (e) => { K.smax = e.target.value; list(); };
+    Q(host, '#kps-so').onchange = (e) => { K.sort = e.target.value; list(); };
+    Q(host, '#kps-clr').onclick = () => { K.months = new Set(); K.regs = new Set(); K.tp = false; K.elig = ''; K.met = ''; K.smin = ''; K.smax = ''; K.q = ''; K.sort = 'score'; drawTeam(host, main); };
+    Q(host, '#kps-xl').onclick = async () => {
       const rows = rowsNow(); if (!rows.length) { say('Nothing to download.'); return; }
       const out = rows.map((r) => { const k = r.kpis || {}, o = { 'Employee ID': r.employee_id, Name: r.rider_name || '', Region: regName(r.region_id), Month: String(r.perf_month).slice(0, 7), 'Top performer': isTop(r) ? 'Yes' : '', Score: r2(scoreOf(r)), Eligible: eligOk(k) === true ? 'Yes' : eligOk(k) === false ? 'No' : '', 'All targets met': metAll(k) === true ? 'Yes' : metAll(k) === false ? 'No' : '' };
         (k.elig || []).forEach((x) => { o[x.label] = x.value; }); (k.rank || []).forEach((x) => { o[x.label] = x.value; o[x.label + ' points'] = x.points; }); o.Note = k.note || ''; return o; });
@@ -214,8 +218,8 @@
     };
     if (M) {
       const dm = host.querySelector('#kps-delm'); if (dm) dm.onclick = () => { const m = [...K.months][0]; delCards(all.filter((r) => String(r.perf_month).slice(0, 7) === m && (!K.regs.size || K.regs.has(r.region_id))), main, true); };
-      host.querySelector('#kps-bdel').onclick = () => delCards(all.filter((r) => K.sel.has(r.id)), main);
-      host.querySelector('#kps-bclr').onclick = () => { K.sel.clear(); list(); };
+      Q(host, '#kps-bdel').onclick = () => delCards(all.filter((r) => K.sel.has(r.id)), main);
+      Q(host, '#kps-bclr').onclick = () => { K.sel.clear(); list(); };
     }
     list();
   }
@@ -244,7 +248,7 @@
     ei.oninput = async () => { const v = ei.value.trim(); who = null; an.textContent = ''; if (!v) return;
       const { data } = await sb.from('profiles').select('id, full_name, employee_id').eq('employee_id', v).limit(1);
       if (ei.value.trim() !== v) return; who = (data || [])[0] || null; an.textContent = who ? '✓ ' + who.full_name : 'No account with this Employee ID yet — the score is kept and shows once the account has it.'; };
-    document.getElementById('kps-ago').onclick = () => {
+    (document.getElementById('kps-ago') || {}).onclick = () => {
       const emp = ei.value.trim(), mo = document.getElementById('kps-am').value;
       if (!emp || !/^\d{4}-\d{2}$/.test(mo)) { say('Please type the Employee ID and choose the month.'); return; }
       const tr = (K.trash || []).find((r) => String(r.employee_id).trim().toLowerCase() === emp.toLowerCase() && String(r.perf_month).slice(0, 7) === mo);
@@ -265,7 +269,7 @@
       <p>${month ? 'All score cards of <b>' + esc(ML(list[0].perf_month)) + '</b>' + (K.regs.size ? ' in the chosen region(s)' : '') + ' (' + list.length + ').' : list.slice(0, 8).map((r) => esc((r.rider_name || r.employee_id) + ' · ' + ML(r.perf_month))).join('<br>') + (list.length > 8 ? '<br>…' : '')}</p>
       <p class="hint">${list.length === 1 ? 'It goes' : 'They go'} to the <b>Trash</b>: the rider no longer sees ${list.length === 1 ? 'it' : 'them'}, and you can restore ${list.length === 1 ? 'it' : 'them'} within 48 hours (KPI scores → Trash). Top performers are not changed.</p>
       <div style="display:flex;gap:8px"><button type="button" class="btn" id="kps-dgo" style="background:#c0392b">🗑 Delete</button><button type="button" class="btn outline" onclick="closeModal()">Cancel</button></div>`);
-    document.getElementById('kps-dgo').onclick = async (e) => {
+    (document.getElementById('kps-dgo') || {}).onclick = async (e) => {
       e.target.disabled = true; e.target.textContent = 'Deleting…';
       const ids = list.map((r) => r.id); let bad = '';
       for (let i = 0; i < ids.length; i += 200) { const q = await sb.from('kpi_scores').update({ deleted_at: new Date().toISOString(), deleted_by: state.user.id }).in('id', ids.slice(i, i + 200)); if (q.error) { bad = q.error.message; break; } }
@@ -299,7 +303,7 @@
       if (!ids.length) return;
       openModal(`<h2 style="margin-top:0">Delete ${ids.length === 1 ? 'this score card' : ids.length + ' score cards'} permanently?</h2><p class="hint">This cannot be undone — not even from the Trash.</p>
         <div style="display:flex;gap:8px"><button type="button" class="btn" id="kps-pgo" style="background:#c0392b">Delete permanently</button><button type="button" class="btn outline" onclick="closeModal()">Cancel</button></div>`);
-      document.getElementById('kps-pgo').onclick = async (e) => {
+      (document.getElementById('kps-pgo') || {}).onclick = async (e) => {
         e.target.disabled = true;
         for (let i = 0; i < ids.length; i += 200) { const q = await sb.from('kpi_scores').delete().in('id', ids.slice(i, i + 200)); if (q.error) { e.target.disabled = false; say(q.error.message); return; } }
         try { await sb.from('activity_log').insert({ actor_id: state.user.id, action: 'deleted KPI score cards permanently', entity_type: 'KPI scores', entity_label: ids.length + ' score card(s)' }); } catch (_e) {}
@@ -311,9 +315,9 @@
     if (SA && rows.length) {
       const sync = () => { host.querySelector('#kps-tb').hidden = !sel.size; host.querySelector('#kps-tn').textContent = sel.size; };
       host.querySelectorAll('.kps-tc').forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.value) : sel.delete(c.value); sync(); }));
-      host.querySelector('#kps-ta').onchange = (e) => { host.querySelectorAll('.kps-tc').forEach((c) => { c.checked = e.target.checked; e.target.checked ? sel.add(c.value) : sel.delete(c.value); }); sync(); };
-      host.querySelector('#kps-tres').onclick = () => restore([...sel]);
-      host.querySelector('#kps-tdel').onclick = () => purge([...sel]);
+      Q(host, '#kps-ta').onchange = (e) => { host.querySelectorAll('.kps-tc').forEach((c) => { c.checked = e.target.checked; e.target.checked ? sel.add(c.value) : sel.delete(c.value); }); sync(); };
+      Q(host, '#kps-tres').onclick = () => restore([...sel]);
+      Q(host, '#kps-tdel').onclick = () => purge([...sel]);
     }
   }
 })();
