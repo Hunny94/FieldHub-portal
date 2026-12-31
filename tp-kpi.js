@@ -98,6 +98,8 @@
   const mark = (ok) => (ok === true ? '<span class="ok">✓</span>' : ok === false ? '<span class="no">✗</span>' : '');
   const res = (ok) => (ok === true ? '<span class="ok">✓ Pass</span>' : ok === false ? '<span class="no">✗ Not met</span>' : '—');
   function cardHtml(k) {
+    const ex = k && k.extra && Object.keys(k.extra).length ? k.extra : null;
+    const lab = (key) => { try { const c = window.FHF.cols('kpi').find((x) => x.key === key); return c ? c.label : key; } catch (_e) { return key; } };
     return `
 
       <div class="score"><b>${esc(r2(k.score || 0))}</b><span>Ranking score<br>${allOk(k.elig || []) ? 'Eligible on every check' : 'Eligibility: see below'} · ${allOk(k.rank || []) ? 'all targets met' : 'not all targets met'}</span></div>
@@ -105,7 +107,8 @@
         ${k.elig.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)}</td><td>${res(r.ok)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${(k.rank || []).length ? `<h4>2. Ranking score</h4><div style="overflow:auto"><table><thead><tr><th>Measure</th><th>This rider</th><th>Target</th><th class="n">Weight</th><th class="n">Points</th></tr></thead><tbody>
         ${k.rank.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${esc(r.target)} ${mark(r.ok)}</td><td class="n">${esc(r.weight)}</td><td class="n">${esc(r2(r.points || 0).toFixed(2))}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="2">Ranking score</td><td>${allOk(k.rank) ? 'All met' : 'Not all met'}</td><td class="n">${esc(k.rank.reduce((a, b) => a + (Number(b.weight) || 0), 0))}</td><td class="n">${esc(r2(k.score || 0).toFixed(2))}</td></tr></tfoot></table></div>` : ''}`
+        <tfoot><tr><td colspan="2">Ranking score</td><td>${allOk(k.rank) ? 'All met' : 'Not all met'}</td><td class="n">${esc(k.rank.reduce((a, b) => a + (Number(b.weight) || 0), 0))}</td><td class="n">${esc(r2(k.score || 0).toFixed(2))}</td></tr></tfoot></table></div>` : ''}
+      ${ex ? `<h4>Other details</h4><div style="overflow:auto"><table><tbody>${Object.entries(ex).map(([kk, v]) => `<tr><td>${esc(lab(kk))}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>` : ''}`
 ;
   }
 
@@ -186,6 +189,9 @@
   const HEAD = ['Employee ID', 'Name', 'Month (YYYY-MM)', 'Top performer (Yes/No)', 'Show until (YYYY-MM-DD)', 'Orders', 'HS Rider (Yes/No)', 'Non-Tech Complaints', 'Pre-Analytical Errors', 'On-Time %', 'Online %', 'Pin Accuracy %', 'Feedback count', 'Feedback rating', 'Hotspot %', 'Feedback points', 'Score', 'Note'];
   const MAP = [[/^top/i, 'tp'], [/^employee|^emp|^id$/i, 'emp'], [/^name/i, 'name'], [/^month/i, 'month'], [/^show/i, 'until'], [/^orders?|minimum orders/i, 'orders'], [/^hs/i, 'hs'], [/non.?tech/i, 'ntc'], [/pre.?anal/i, 'pae'],
     [/on.?time/i, 'ontime'], [/^online/i, 'online'], [/^pin/i, 'pin'], [/feedback.*(count|no|number|qty)/i, 'fbN'], [/feedback.*(rating|avg|average|score of)/i, 'fbR'], [/hotspot/i, 'hot'], [/feedback.*points?/i, 'fbPts'], [/^(ranking )?score|^total/i, 'score'], [/^note|remark/i, 'note']];
+  if (window.FHF) window.FHF.def('kpi', 'KPI scores (Excel)', [['emp', 'Employee ID', { req: true }], ['name', 'Name'], ['month', 'Month (YYYY-MM)', { req: true }], ['tp', 'Top performer (Yes/No)'], ['until', 'Show until (YYYY-MM-DD)'],
+    ['orders', 'Orders'], ['hs', 'HS Rider (Yes/No)'], ['ntc', 'Non-Tech Complaints'], ['pae', 'Pre-Analytical Errors'], ['ontime', 'On-Time %'], ['online', 'Online %'], ['pin', 'Pin Accuracy %'], ['fbN', 'Feedback count'], ['fbR', 'Feedback rating'],
+    ['hot', 'Hotspot %'], ['fbPts', 'Feedback points'], ['score', 'Score'], ['note', 'Note']]);
   const keyOf = (h) => { for (const [re, k] of MAP) if (re.test(String(h).trim())) return k; return null; };
   function ym(v) {
     if (v == null || v === '') return null;
@@ -209,17 +215,18 @@
     document.getElementById('tpx-tpl').onclick = async () => {
       try { await ensureXLSX(); } catch (_e) { toast('Could not load the Excel tool'); return; }
       const now = new Date(), m = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-      const ws = XLSX.utils.aoa_to_sheet([HEAD, ['12345', 'Example Rider', m, 'Yes', '', 246, 'Yes', 0, 0, '98.80%', '94.72%', '95.26%', 38, 5, '100%', 17.43, '', 'Best on-time in the region']]);
+      const ex = { emp: '12345', name: 'Example Rider', month: m, tp: 'Yes', until: '', orders: 246, hs: 'Yes', ntc: 0, pae: 0, ontime: '98.80%', online: '94.72%', pin: '95.26%', fbN: 38, fbR: 5, hot: '100%', fbPts: 17.43, score: '', note: 'Best on-time in the region' };
+      const ws = XLSX.utils.aoa_to_sheet(window.FHF ? window.FHF.table('kpi', [ex], { template: true }) : [HEAD, Object.values(ex)]);
       ws['!cols'] = HEAD.map((h) => ({ wch: Math.max(12, h.length + 2) }));
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Top performers KPIs'); XLSX.writeFile(wb, 'top-performers-kpi-format.xlsx');
     };
     document.getElementById('tpx-file').onchange = async (ev) => {
       const f = ev.target.files[0]; if (!f) return; const out = document.getElementById('tpx-out'); out.innerHTML = '<p class="hint">Reading…</p>';
       let rows;
-      try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
+      try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); if (window.FHF) rows = window.FHF.remap('kpi', rows); }
       catch (e) { out.innerHTML = `<p class="hint">Could not read the file: ${esc(e.message || e)}</p>`; return; }
       if (!rows.length) { out.innerHTML = '<p class="hint">The file is empty.</p>'; return; }
-      const items = rows.map((r) => { const x = {}; Object.keys(r).forEach((h) => { const k = keyOf(h); if (k && x[k] == null) x[k] = r[h]; }); return x; }).filter((x) => String(x.emp || '').trim());
+      const items = rows.map((r) => { const x = {}; Object.keys(r).forEach((h) => { const k = keyOf(h); if (k && x[k] == null) x[k] = r[h]; }); x.__extra = r.__extra || {}; return x; }).filter((x) => String(x.emp || '').trim());
       const emps = [...new Set(items.map((x) => String(x.emp).trim()))];
       const [{ data: profs }, { data: tps, error: te }] = await Promise.all([sb.from('profiles').select('id, full_name, employee_id, region_id').in('employee_id', emps), sb.from('top_performers').select('id, rider_id, employee_id, perf_month, rider_name')]);
       if (te) { out.innerHTML = `<p class="hint">${esc(te.message)}</p>`; return; }
@@ -228,7 +235,8 @@
         const emp = String(x.emp).trim(), month = ym(x.month) || thisM;
         const p = (profs || []).find((q) => String(q.employee_id).trim().toLowerCase() === emp.toLowerCase());
         const ex = (tps || []).find((q) => String(q.perf_month).slice(0, 7) === month && ((p && q.rider_id === p.id) || String(q.employee_id || '').trim().toLowerCase() === emp.toLowerCase()));
-        const kp = build(x); const tp = /^(y|yes|1|true|✓)$/i.test(String(x.tp == null ? '' : x.tp).trim());
+        const kp = build(x); { const e = {}; Object.entries(x.__extra || {}).forEach(([k, v]) => { if (String(v).trim() !== '') e[k] = String(v).trim(); }); if (Object.keys(e).length) kp.extra = e; }   // your columns
+        const tp = /^(y|yes|1|true|✓)$/i.test(String(x.tp == null ? '' : x.tp).trim());
         return { emp, month, p, ex, kp, tp, until: day(x.until), name: (ex && ex.rider_name) || (p && p.full_name) || x.name || '' };
       });
       const st = (r) => r.ex ? ['Monthly score + score card on his top-performer entry', '#1f6b3a'] : (r.tp && r.p) ? ['Monthly score + new top performer', '#2c4aa8']
