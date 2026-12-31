@@ -274,6 +274,14 @@
       rows.forEach((m) => D.ins('pos_events', { machine_id: m.id, action: 'deleted', detail: 'S/N ' + (m.sn || '—') + (m.rider_name ? ' (was with ' + m.rider_name + (m.employee_id ? ' ' + m.employee_id : '') + ')' : ''), by_user: c && c.uid, created_at: now() }));
       D.del('pos_repairs', T('pos_repairs').filter((r) => ids.has(r.machine_id))); D.del('pos_machines', rows); return rows.length;
     },
+    fh_pos_bulk2: (a) => { let ins = 0, upd = 0; const has = a.p_cols || [];
+      (a.p_rows || []).forEach((r) => { const ex = T('pos_machines').find((m) => String(m.sn).toLowerCase() === String(r.sn).toLowerCase());
+        const row = {}; [['mid', 'mid'], ['tid', 'tid'], ['bank', 'bank_name'], ['nexus_id', 'nexus_id'], ['model', 'model'], ['employee_id', 'employee_id'], ['rider_name', 'rider_name'], ['issued_date', 'issued_date']].forEach(([k, c]) => { if (has.includes(k) && (ex || r[k])) row[c] = r[k] || null; });
+        if (has.includes('charger')) row.charger_given = /^(y|yes|1|true)$/i.test(r.charger || '');
+        const e = Object.assign({}, (ex && ex.extra) || {}); has.filter((c) => c.startsWith('x:')).forEach((c) => { const k = c.slice(2), v = (r.extra || {})[k]; if (v) e[k] = v; else delete e[k]; }); row.extra = e;
+        if (ex) { if (!r.employee_id) delete row.employee_id; if (!r.rider_name) delete row.rider_name; D.upd('pos_machines', [ex], row); upd++; }
+        else { D.ins('pos_machines', Object.assign({ sn: r.sn, status: r.employee_id || r.rider_name ? 'issued' : 'in_stock', charger_given: false }, row)); ins++; } });
+      return { inserted: ins, updated: upd, skipped: 0, warnings: [] }; },
     fh_pos_bulk: (a) => { let n = 0; (a.p_rows || []).forEach((r) => { const ex = T('pos_machines').find((m) => m.sn === r.sn); if (ex) D.upd('pos_machines', [ex], r); else D.ins('pos_machines', Object.assign({ status: r.rider_id || r.employee_id ? 'issued' : 'in_stock' }, r)); n++; }); return { added: n, updated: 0, done: n }; },
     // ---------------- top performers
     fh_top_cleanup: () => 0,
