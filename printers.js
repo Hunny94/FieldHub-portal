@@ -107,7 +107,7 @@
     host.innerHTML = `${datalists(d)}
       <div class="pr-kpis">${k.map(([v, l, c]) => `<div class="pr-k ${P.f.st === v && v ? 'on' : ''}" data-k="${v}"><small>${l}</small><b>${c}</b></div>`).join('')}</div>
       <div class="pr-acts"><button class="btn" id="pr-issue" type="button">＋ Issue a printer</button><button class="btn outline" id="pr-add" type="button">＋ Add printer</button><button class="btn outline" id="pr-up" type="button">⬆ Upload Excel</button>
-        <button class="btn outline" id="pr-imp" type="button" title="Create printer records from barcode printers already issued in Tool Issuance">⇩ Copy from Tool Issuance</button><button class="btn outline" id="pr-dl" type="button">⬇ Download Excel</button></div>
+        <button class="btn outline" id="pr-imp" type="button" title="Create printer records from barcode printers already issued in Tool Issuance">⇩ Copy from Tool Issuance</button><button class="btn outline" id="pr-dl" type="button">⬇ Download Excel</button>${FX() ? FX().button('printers', () => refresh()) : ''}</div>
       <div class="pr-bar"><input type="search" id="pr-q" placeholder="Search S/N, company, model, rider, Employee ID…" value="${esc(P.f.q)}">
         <select id="pr-st"><option value="">All statuses</option>${Object.entries(ST).map(([v, [l]]) => `<option value="${v}" ${P.f.st === v ? 'selected' : ''}>${l}</option>`).join('')}<option value="rider" ${P.f.st === 'rider' ? 'selected' : ''}>Issued to riders</option><option value="area" ${P.f.st === 'area' ? 'selected' : ''}>Issued to region / city</option><option value="charger" ${P.f.st === 'charger' ? 'selected' : ''}>Charger pending</option></select>
         <select id="pr-reg"><option value="">All regions</option><option value="-" ${P.f.reg === '-' ? 'selected' : ''}>No region (main store)</option>${regs.map(([id, nm]) => `<option value="${id}" ${P.f.reg === id ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select>
@@ -140,6 +140,9 @@
     }));
   }
 
+  const FX = () => window.FHF;
+  if (window.FHF) window.FHF.def('printers', 'Barcode printers', [['company', 'Company', { req: true }], ['model', 'Model', { req: true }], ['sn', 'S/N', { req: true }], ['employee_id', 'Employee ID'], ['region', 'Region'], ['city', 'City'],
+    ['issued_date', 'Issued date'], ['charger', 'Charger given'], ['status', 'Status'], ['issued_to', 'Issued to', { tpl: false }], ['rider', 'Rider', { tpl: false }], ['remark', 'Remark']]);
   function editModal(d, x) {
     openModal(`<h2 style="margin-top:0">${x ? 'Edit printer' : 'Add printer'}</h2>${datalists(d)}<form id="pr-ef">
       <div class="form-row"><label>Company *</label><input id="pr-e-co" list="pr-dl-co" required maxlength="60" value="${esc(x ? x.company : '')}" placeholder="e.g. Zebra"></div>
@@ -149,12 +152,14 @@
       <div class="form-row"><label>City</label><input id="pr-e-city" list="pr-dl-city" maxlength="60" value="${esc(x ? x.city : '')}"></div>` : ''}
       ${x && x.status === 'issued' ? `<div class="form-row"><label>Issued date</label><input type="date" id="pr-e-dt" max="${today()}" value="${x.issued_date || ''}"></div>` : ''}
       <div class="form-row"><label>Remark</label><input id="pr-e-rm" maxlength="200" value="${esc(x ? x.remark : '')}"></div>
+      ${FX() ? FX().formHtml('printers', x && x.extra) : ''}
       ${x && (x.status === 'in_stock' || x.status === 'retired') ? `<div class="form-row"><label><input type="checkbox" id="pr-e-ret" ${x.status === 'retired' ? 'checked' : ''}> Retired (not usable any more)</label></div>` : ''}
       <button class="btn-primary" type="submit">Save</button></form>`);
     document.getElementById('pr-ef').onsubmit = async (e) => {
       e.preventDefault();
       const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
       const patch = { company: v('pr-e-co'), model: v('pr-e-mo'), sn: v('pr-e-sn'), remark: v('pr-e-rm') || null };
+      if (FX() && FX().extras('printers').length) patch.extra = FX().formRead('printers', document.getElementById('pr-ef'), x && x.extra);
       if (document.getElementById('pr-e-reg')) { patch.region_id = v('pr-e-reg') || null; patch.city = v('pr-e-city') || null; if (x && toArea(x) && !patch.region_id) { toast('Choose the region it is issued to'); return; } }
       if (document.getElementById('pr-e-dt')) patch.issued_date = v('pr-e-dt') || null;
       const ret = document.getElementById('pr-e-ret'); if (ret) patch.status = ret.checked ? 'retired' : 'in_stock';
@@ -243,7 +248,8 @@
   }
 
   async function download(list) {
-    const rows = list.map((x) => ({ 'S/N': x.sn || '', Company: x.company || '', Model: x.model || '', Status: (ST[x.status] || [x.status])[0], 'Issued to': x.rider_id ? 'Rider' : toArea(x) ? 'Region / city' : '', Rider: x.rider_name || '', 'Employee ID': x.employee_id || '', Region: regName(x.region_id), City: x.city || '', 'Issued date': x.issued_date || '', 'Charger given': x.status === 'issued' ? (x.charger_given ? 'Yes' : 'No') : '', Remark: x.remark || '' }));
+    const rows0 = list.map((x) => ({ sn: x.sn || '', company: x.company || '', model: x.model || '', status: (ST[x.status] || [x.status])[0], issued_to: x.rider_id ? 'Rider' : toArea(x) ? 'Region / city' : '', rider: x.rider_name || '', employee_id: x.employee_id || '', region: regName(x.region_id), city: x.city || '', issued_date: x.issued_date || '', charger: x.status === 'issued' ? (x.charger_given ? 'Yes' : 'No') : '', remark: x.remark || '', __extra: x.extra || {} }));
+    const rows = FX() ? FX().json('printers', rows0) : rows0;
     if (!rows.length) { toast('Nothing to download'); return; }
     try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [16, 12, 14, 11, 13, 22, 12, 16, 14, 12, 12, 30].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Barcode printers'); await fhSaveXlsx(wb, `barcode-printers-${today()}.xlsx`); }
     catch (_e) { downloadCSV(`barcode-printers-${today()}.csv`, toCSV(rows)); }
@@ -261,17 +267,16 @@
       <div class="form-row"><label>Excel or CSV file</label><input type="file" id="pr-file" accept=".xlsx,.xls,.csv"></div><div id="pr-up-prev"></div>`);
     document.getElementById('pr-tpl').onclick = async () => {
       try { await ensureXLSX(); const wb = XLSX.utils.book_new(); const r0 = (state.regions || [])[0] ? state.regions[0].name : 'Lahore';
-        const ws = XLSX.utils.aoa_to_sheet([['Company', 'Model', 'S/N', 'Employee ID', 'Region', 'City', 'Issued date', 'Charger given', 'Status', 'Remark'],
-          ['Zebra', 'ZD220', 'ZB-0001', '', r0, '', '', '', 'In stock', 'In regional store'],
-          ['Zebra', 'ZD220', 'ZB-0002', 'EMP1001', '', '', today(), 'Yes', '', 'Roster rider'],
-          ['Zebra', 'ZD220', 'ZB-0003', '', r0, 'Sahiwal', today(), 'No', 'Issued', 'Rider not on the roster']]);
-        ws['!cols'] = [12, 12, 14, 13, 16, 14, 12, 13, 10, 26].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Printers');
+        const ws = XLSX.utils.aoa_to_sheet(FX().table('printers', [{ company: 'Zebra', model: 'ZD220', sn: 'ZB-0001', region: r0, status: 'In stock', remark: 'In regional store' },
+          { company: 'Zebra', model: 'ZD220', sn: 'ZB-0002', employee_id: 'EMP1001', issued_date: today(), charger: 'Yes', remark: 'Roster rider' },
+          { company: 'Zebra', model: 'ZD220', sn: 'ZB-0003', region: r0, city: 'Sahiwal', issued_date: today(), charger: 'No', status: 'Issued', remark: 'Rider not on the roster' }], { template: true }));
+        ws['!cols'] = FX().cols('printers').map(() => ({ wch: 14 })); XLSX.utils.book_append_sheet(wb, ws, 'Printers');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Region names you can use'], ...(state.regions || []).map((g) => [g.name])]), 'Region names');
         await fhSaveXlsx(wb, 'barcode-printers-template.xlsx'); } catch (e) { toast('Could not make the template: ' + (e.message || e)); }
     };
     document.getElementById('pr-file').onchange = async (ev) => {
       const f = ev.target.files[0], box = document.getElementById('pr-up-prev'); if (!f) return;
-      let raw; try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); } catch (e) { box.innerHTML = `<p class="pr-bad">Could not read this file: ${esc(e.message || e)}</p>`; return; }
+      let raw; try { await ensureXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true, raw: /\.csv$/i.test(f.name) }); raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); if (FX()) raw = FX().remap('printers', raw); } catch (e) { box.innerHTML = `<p class="pr-bad">Could not read this file: ${esc(e.message || e)}</p>`; return; }
       if (!raw.length || raw.length > 3000) { box.innerHTML = `<p class="pr-bad">${raw.length ? 'Please upload at most 3,000 rows at a time.' : 'The file has no rows.'}</p>`; return; }
       const key = (o, ...names) => { const k = Object.keys(o).find((x) => names.includes(x.toLowerCase().replace(/[^a-z]/g, ''))); if (!k) return ''; const v = o[k]; return v instanceof Date ? new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : String(v).trim(); };
       const iso = (t) => { if (!t) return ''; let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (/^\d{5}$/.test(t)) return new Date(Math.round((+t - 25569) * 864e5)).toISOString().slice(0, 10); return 'bad'; };
@@ -280,7 +285,7 @@
       const rows = raw.map((o, i) => {
         const r = { n: i + 2, co: key(o, 'company', 'brand', 'make'), mo: key(o, 'model'), sn: key(o, 'sn', 'serialnumber', 'serial', 'serialno'), emp: key(o, 'employeeid', 'empid', 'employee'),
           dt: iso(key(o, 'issueddate', 'date', 'issuedate')), ch: key(o, 'chargergiven', 'charger').toLowerCase(), reg: key(o, 'region', 'regionname'), city: key(o, 'city', 'cityname', 'subregion', 'subregioncity', 'subregioncityname'),
-          st: key(o, 'status').toLowerCase(), rm: key(o, 'remark', 'remarks', 'note') };
+          st: key(o, 'status').toLowerCase(), rm: key(o, 'remark', 'remarks', 'note'), ex: o.__extra || {} };
         r.old = r.sn ? bySn.get(r.sn.toLowerCase()) : null; r.rider = r.emp ? findRider(d, r.emp) : null;
         r.regId = r.reg ? ((state.regions || []).find((g) => g.name.toLowerCase() === r.reg.toLowerCase()) || {}).id : null;
         const wantStock = /stock|store/.test(r.st), wantIssue = /issu/.test(r.st);
@@ -308,6 +313,7 @@
           const r = good[i]; go.textContent = `Saving ${i + 1} of ${good.length}…`;
           const p = {}; if (r.co) p.company = r.co; if (r.mo) p.model = r.mo; if (r.rm) p.remark = r.rm; if (r.regId) p.region_id = r.regId; if (r.city) p.city = r.city;
           if (!r.old) { p.sn = r.sn; p.charger_given = false; }
+          if (FX() && (raw.present || []).length) p.extra = FX().merge(r.old && r.old.extra, r.ex, raw.present);   // your columns: blank = blank
           if (r.mode === 'rider') Object.assign(p, { status: 'issued', rider_id: r.rider.id, rider_name: r.rider.full_name, employee_id: r.rider.employee_id, region_id: r.rider.region_id || p.region_id || null, city: r.city || null, issued_date: r.dt || (r.old && r.old.rider_id === r.rider.id ? r.old.issued_date : null) || today() });
           else if (r.mode === 'area') Object.assign(p, { status: 'issued', rider_id: null, rider_name: null, employee_id: null, issued_date: r.dt || (r.old && r.old.status === 'issued' ? r.old.issued_date : null) || today() });
           else if (r.mode === 'stock') Object.assign(p, { status: 'in_stock' }, r.old && r.old.status === 'issued' ? { rider_id: null, rider_name: null, employee_id: null, issued_date: null } : {});
